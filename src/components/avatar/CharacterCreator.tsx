@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Flame,
   Lock,
   Shield,
@@ -83,6 +85,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   );
 
   const [activeTab, setActiveTab] = useState<CreatorTab>('identity');
+  const [showSimTools, setShowSimTools] = useState<boolean>(mode === 'create');
   const [evoIndex, setEvoIndex] = useState<number>(() => {
     if (mode === 'edit' && fighter) {
       const idx = EVOLUTION_LEVELS.findIndex((lv) => lv >= fighter.level);
@@ -90,12 +93,17 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
     }
     return 0;
   });
-  const [previewFormIndex, setPreviewFormIndex] = useState<number>(0);
+  const [previewFormIndex, setPreviewFormIndex] = useState<number>(
+    mode === 'edit' && fighter ? fighter.activeFormIndex : 0
+  );
   const [previewRust, setPreviewRust] = useState<boolean>(false);
   const [previewCharging, setPreviewCharging] = useState<boolean>(false);
   const [nameError, setNameError] = useState<string>('');
 
-  const previewLevel = EVOLUTION_LEVELS[evoIndex];
+  const previewLevel =
+    mode === 'edit' && !showSimTools && fighter
+      ? fighter.level
+      : EVOLUTION_LEVELS[evoIndex];
   const physiqueTier = getPhysiqueTier(previewLevel);
   const unlockedForms = useMemo(
     () => getUnlockedTransformations(lineage, previewLevel),
@@ -108,6 +116,9 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   const activeForm = unlockedForms[safeFormIndex] || unlockedForms[0];
 
   const estimatedPowerLevel = useMemo(() => {
+    if (mode === 'edit' && !showSimTools && fighter && !previewRust) {
+      return computePowerLevel(fighter.level, fighter.stats, activeForm.powerMult);
+    }
     const simulatedStats = {
       str: Math.round(10 + (previewLevel - 1) * 1.9),
       spd: Math.round(10 + (previewLevel - 1) * 1.5),
@@ -116,7 +127,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
     };
     const mult = previewRust ? 0.85 : activeForm.powerMult;
     return computePowerLevel(previewLevel, simulatedStats, mult);
-  }, [previewLevel, activeForm.powerMult, previewRust]);
+  }, [mode, showSimTools, fighter, previewLevel, activeForm.powerMult, previewRust]);
 
   const isCosmeticUnlocked = (item: CosmeticItem): boolean => {
     if (item.source === 'starter') return true;
@@ -137,18 +148,22 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   };
 
   const handleSelectLineage = (next: LineageId) => {
+    if (mode === 'edit') return;
     setLineage(next);
-    if (mode === 'create') {
-      const preset = STARTER_APPEARANCE[next];
-      setAppearance((prev) => ({
-        ...prev,
-        skinColor: preset.skinColor,
-        auraColor: preset.auraColor,
-        tailEnabled: next === 'primal' || next === 'frost',
-        eyeColor: preset.eyeColor,
-        scarStyle: next === 'cyber' ? 'cyber_lines' : prev.scarStyle === 'cyber_lines' ? 'none' : prev.scarStyle,
-      }));
-    }
+    const preset = STARTER_APPEARANCE[next];
+    setAppearance((prev) => ({
+      ...prev,
+      skinColor: preset.skinColor,
+      auraColor: preset.auraColor,
+      tailEnabled: next === 'primal' || next === 'frost',
+      eyeColor: preset.eyeColor,
+      scarStyle:
+        next === 'cyber'
+          ? 'cyber_lines'
+          : prev.scarStyle === 'cyber_lines'
+          ? 'none'
+          : prev.scarStyle,
+    }));
     setPreviewFormIndex(0);
   };
 
@@ -173,7 +188,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
     e.preventDefault();
     const cleaned = name.trim();
     if (!cleaned) {
-      setNameError('Enter a fighter codename to continue.');
+      setNameError('Enter a fighter name to continue.');
       setActiveTab('identity');
       return;
     }
@@ -201,8 +216,9 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
         disabled={!unlocked}
         onClick={onSelect}
         style={{
+          minHeight: 44,
           textAlign: 'left',
-          padding: '10px 11px',
+          padding: '9px 11px',
           borderRadius: 8,
           border: `2px solid ${
             selected ? '#fbbf24' : unlocked ? '#2c3a4f' : '#1b2432'
@@ -210,8 +226,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
           background: selected
             ? 'rgba(245, 158, 11, 0.14)'
             : unlocked
-              ? '#0e141d'
-              : '#0b0f16',
+            ? '#0e141d'
+            : '#0b0f16',
           opacity: unlocked ? 1 : 0.62,
           cursor: unlocked ? 'pointer' : 'not-allowed',
           display: 'flex',
@@ -269,24 +285,26 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   };
 
   return (
-    <form onSubmit={handleFormSubmit} className="hg-col" style={{ gap: 18 }}>
-      <div
-        className="deck-grid"
-        style={{ alignItems: 'start' }}
-      >
+    <form onSubmit={handleFormSubmit} className="hg-col" style={{ gap: 14 }}>
+      <div className="deck-grid">
         {/* =========================
-            LIVE PREVIEW STAGE
+            LIVE PREVIEW STAGE (Desktop-only sticky via .fighter-stage-sticky)
            ========================= */}
         <div
-          className={`fighter-stage ${previewRust ? 'rusty' : ''}`}
-          style={{ position: 'sticky', top: 76 }}
+          className={`fighter-stage fighter-stage-sticky ${
+            previewRust ? 'rusty' : ''
+          }`}
         >
           <div className={`power-readout-box ${previewRust ? 'rusty' : ''}`}>
             <div>
               <div className="hg-section-kicker">
-                {previewRust ? 'SCANNED // RUSTY DECAY' : 'EST. POWER LEVEL'}
+                {previewRust
+                  ? 'RUST PREVIEW'
+                  : mode === 'edit' && !showSimTools
+                  ? 'POWER LEVEL'
+                  : 'EST. POWER LEVEL'}
               </div>
-              <div className="hg-text-xs hg-secondary" style={{ marginTop: 2 }}>
+              <div className="hg-text-xs hg-secondary" style={{ marginTop: 1 }}>
                 {name.trim() || 'Unnamed Fighter'} · {lineageDef.shortName}
               </div>
             </div>
@@ -295,9 +313,9 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
             </div>
           </div>
 
-          <div className="hg-row-wrap" style={{ justifyContent: 'center', marginBottom: 4 }}>
+          <div className="hg-row-wrap" style={{ justifyContent: 'center', marginBottom: 2 }}>
             <span className="hg-badge hg-badge-cyan">
-              LV {previewLevel === 175 ? '175+' : previewLevel}
+              LV {previewLevel === 175 && showSimTools ? '175+' : previewLevel}
             </span>
             <span className="hg-badge hg-badge-amber">
               T{physiqueTier.tier} · {physiqueTier.label}
@@ -307,137 +325,149 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 previewRust
                   ? 'hg-badge-red'
                   : activeForm.index > 0
-                    ? 'hg-badge-emerald'
-                    : 'hg-badge-muted'
+                  ? 'hg-badge-emerald'
+                  : 'hg-badge-muted'
               }`}
             >
-              {previewRust ? 'RUSTY' : activeForm.shortTag}
+              {previewRust ? 'RUST' : activeForm.shortTag}
             </span>
           </div>
 
-          <FighterAvatarSVG
-            lineage={lineage}
-            appearance={appearance}
-            level={previewLevel}
-            activeFormIndex={safeFormIndex}
-            isRusty={previewRust}
-            charging={previewCharging && !previewRust}
-            size={285}
-          />
+          <div className="hg-avatar-stage-svg">
+            <FighterAvatarSVG
+              lineage={lineage}
+              appearance={appearance}
+              level={previewLevel}
+              activeFormIndex={safeFormIndex}
+              isRusty={previewRust}
+              charging={previewCharging && !previewRust}
+              size={272}
+            />
+          </div>
           <div className="fighter-stage-ground" />
 
-          {/* Evolution Preview Slider */}
-          <div
-            style={{
-              width: '100%',
-              marginTop: 14,
-              padding: '12px',
-              background: 'rgba(10, 14, 20, 0.78)',
-              border: '2px solid #040609',
-              borderRadius: 8,
-            }}
-          >
-            <div className="hg-between" style={{ marginBottom: 8 }}>
-              <span className="hg-section-kicker" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                <Zap size={13} /> Evolution Preview
-              </span>
-              <span className="font-mono hg-text-xs" style={{ color: '#fbbf24', fontWeight: 700 }}>
-                {previewRust ? 'Decay Active' : activeForm.name}
-              </span>
-            </div>
-
-            <input
-              type="range"
-              min={0}
-              max={EVOLUTION_LEVELS.length - 1}
-              step={1}
-              value={evoIndex}
-              onChange={(e) => handleEvoChange(Number(e.target.value))}
-              aria-label="Evolution preview level"
-              style={{ width: '100%', accentColor: '#f59e0b', cursor: 'pointer' }}
-            />
-
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: 4,
-                marginTop: 8,
+          {/* Evolution Preview Controls (Collapsible in edit mode so wardrobe stays compact) */}
+          {mode === 'edit' && (
+            <button
+              type="button"
+              className="hg-btn hg-btn-ghost hg-btn-sm"
+              style={{ width: '100%', marginTop: 10 }}
+              onClick={() => {
+                setShowSimTools((v) => {
+                  const next = !v;
+                  if (!next && fighter) {
+                    setPreviewRust(false);
+                    setPreviewCharging(false);
+                    setPreviewFormIndex(fighter.activeFormIndex);
+                  }
+                  return next;
+                });
               }}
             >
-              {EVOLUTION_LEVELS.map((lv, idx) => (
-                <button
-                  key={lv}
-                  type="button"
-                  onClick={() => handleEvoChange(idx)}
-                  style={{
-                    padding: '4px 2px',
-                    fontSize: '0.68rem',
-                    fontFamily: 'var(--font-mono)',
-                    fontWeight: 700,
-                    borderRadius: 4,
-                    border: `1.5px solid ${evoIndex === idx ? '#fbbf24' : '#2c3a4f'}`,
-                    background: evoIndex === idx ? 'rgba(245, 158, 11, 0.2)' : '#0e141d',
-                    color: evoIndex === idx ? '#fde047' : '#a8b5c8',
-                  }}
+              <Zap size={13} />
+              {showSimTools ? 'Hide Evolution Simulator' : 'Evolution & Aura Simulator'}
+              {showSimTools ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+          )}
+
+          {showSimTools && (
+            <div
+              style={{
+                width: '100%',
+                marginTop: 10,
+                padding: '11px',
+                background: 'rgba(10, 14, 20, 0.78)',
+                border: '2px solid #040609',
+                borderRadius: 8,
+              }}
+            >
+              <div className="hg-between" style={{ marginBottom: 6 }}>
+                <span
+                  className="hg-section-kicker"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
                 >
-                  Lv {lv === 175 ? '175+' : lv}
-                </button>
-              ))}
-            </div>
-
-            {/* Form Switcher when preview level unlocks forms */}
-            {unlockedForms.length > 1 && !previewRust && (
-              <div className="hg-row-wrap" style={{ marginTop: 10 }}>
-                {unlockedForms.map((f) => (
-                  <button
-                    key={f.index}
-                    type="button"
-                    onClick={() => setPreviewFormIndex(f.index)}
-                    className={`hg-btn hg-btn-sm ${
-                      safeFormIndex === f.index ? 'hg-btn-primary' : 'hg-btn-ghost'
-                    }`}
-                    style={{ fontSize: '0.68rem', padding: '4px 8px' }}
-                  >
-                    {f.shortTag}
-                  </button>
-                ))}
+                  <Zap size={13} /> Evolution Preview
+                </span>
+                <span
+                  className="font-mono hg-text-xs"
+                  style={{ color: '#fbbf24', fontWeight: 700 }}
+                >
+                  Lv {previewLevel === 175 ? '175+' : previewLevel} ·{' '}
+                  {previewRust ? 'Rust' : activeForm.shortTag}
+                </span>
               </div>
-            )}
 
-            {/* Toggle Controls */}
-            <div className="hg-grid-2" style={{ marginTop: 10, gap: 8 }}>
-              <button
-                type="button"
-                onClick={() => setPreviewRust((v) => !v)}
-                className={`hg-btn hg-btn-sm ${
-                  previewRust ? 'hg-btn-danger' : 'hg-btn-ghost'
-                }`}
-                style={{ width: '100%' }}
+              <input
+                type="range"
+                min={0}
+                max={EVOLUTION_LEVELS.length - 1}
+                step={1}
+                value={evoIndex}
+                onChange={(e) => handleEvoChange(Number(e.target.value))}
+                aria-label="Evolution preview level"
+                style={{ width: '100%', accentColor: '#f59e0b', cursor: 'pointer' }}
+              />
+
+              <div
+                className="hg-between font-mono hg-text-xs hg-muted"
+                style={{ marginTop: 2 }}
               >
-                <AlertTriangle size={14} />
-                {previewRust ? 'Rust Preview ON' : 'Preview Rust Decay'}
-              </button>
-              <button
-                type="button"
-                disabled={previewRust}
-                onClick={() => setPreviewCharging((v) => !v)}
-                className={`hg-btn hg-btn-sm ${
-                  previewCharging && !previewRust ? 'hg-btn-cyan' : 'hg-btn-ghost'
-                }`}
-                style={{ width: '100%' }}
-              >
-                <Flame size={14} />
-                {previewCharging ? 'Aura Flare ON' : 'Power Up Aura'}
-              </button>
+                <span>Lv 1</span>
+                <span>Lv 50 (Ascension)</span>
+                <span>Lv 175+</span>
+              </div>
+
+              {unlockedForms.length > 1 && !previewRust && (
+                <div className="hg-pill-strip" style={{ marginTop: 8 }}>
+                  {unlockedForms.map((f) => (
+                    <button
+                      key={f.index}
+                      type="button"
+                      onClick={() => setPreviewFormIndex(f.index)}
+                      className={`hg-btn hg-btn-sm ${
+                        safeFormIndex === f.index ? 'hg-btn-primary' : 'hg-btn-ghost'
+                      }`}
+                      style={{ fontSize: '0.68rem', minHeight: 32, padding: '4px 9px' }}
+                    >
+                      {f.shortTag}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="hg-grid-2" style={{ marginTop: 8, gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setPreviewRust((v) => !v)}
+                  className={`hg-btn hg-btn-sm ${
+                    previewRust ? 'hg-btn-danger' : 'hg-btn-ghost'
+                  }`}
+                  style={{ width: '100%' }}
+                >
+                  <AlertTriangle size={14} />
+                  {previewRust ? 'Rust On' : 'Preview Rust'}
+                </button>
+                <button
+                  type="button"
+                  disabled={previewRust}
+                  onClick={() => setPreviewCharging((v) => !v)}
+                  className={`hg-btn hg-btn-sm ${
+                    previewCharging && !previewRust ? 'hg-btn-cyan' : 'hg-btn-ghost'
+                  }`}
+                  style={{ width: '100%' }}
+                >
+                  <Flame size={14} />
+                  {previewCharging ? 'Aura On' : 'Flare Aura'}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* =========================
             CUSTOMIZER PANEL
            ========================= */}
-        <div className="hg-panel hg-col" style={{ gap: 16 }}>
+        <div className="hg-panel hg-col" style={{ gap: 14 }}>
           <div className="hg-panel-header" style={{ marginBottom: 0 }}>
             <div>
               <div className="hg-section-kicker">
@@ -445,22 +475,16 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
               </div>
               <h2 className="hg-panel-title" style={{ marginTop: 2 }}>
                 <User size={18} color="#fbbf24" />
-                {mode === 'create' ? 'Forge Your Fighter' : 'Edit Appearance & Profile'}
+                {mode === 'create' ? 'Customize Fighter' : 'Restyle Fighter'}
               </h2>
             </div>
           </div>
 
           {/* Section Tabs */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: 6,
-            }}
-          >
+          <div className="hg-pill-strip">
             {(
               [
-                { id: 'identity', label: 'Lineage' },
+                { id: 'identity', label: mode === 'edit' ? 'Profile' : 'Lineage' },
                 { id: 'body', label: 'Body & Face' },
                 { id: 'hair', label: 'Hair & Aura' },
                 { id: 'gear', label: 'Gear' },
@@ -473,7 +497,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 className={`hg-btn hg-btn-sm ${
                   activeTab === t.id ? 'hg-btn-primary' : 'hg-btn-ghost'
                 }`}
-                style={{ padding: '8px 6px', fontSize: '0.73rem' }}
+                style={{ flex: 1 }}
               >
                 {t.label}
               </button>
@@ -500,7 +524,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     setName(e.target.value);
                     if (nameError) setNameError('');
                   }}
-                  placeholder="e.g., Kael, Vex, Sonya"
+                  placeholder="e.g. Kael, Vex, Sonya"
                   className="hg-input"
                 />
                 {nameError && (
@@ -512,12 +536,21 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
               <div>
                 <div className="hg-between" style={{ marginBottom: 6 }}>
-                  <span className="hg-section-kicker">Weekly Training Target</span>
-                  <span className="font-mono hg-text-xs" style={{ color: '#fbbf24', fontWeight: 700 }}>
+                  <span className="hg-section-kicker">Weekly Target</span>
+                  <span
+                    className="font-mono hg-text-xs"
+                    style={{ color: '#fbbf24', fontWeight: 700 }}
+                  >
                     {weeklyTarget} sessions / week
                   </span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gap: 6,
+                  }}
+                >
                   {WEEKLY_TARGETS.map((days) => (
                     <button
                       key={days}
@@ -527,97 +560,172 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                         weeklyTarget === days ? 'hg-btn-primary' : 'hg-btn-ghost'
                       }`}
                     >
-                      {days}x
+                      {days}×
                     </button>
                   ))}
                 </div>
                 <p className="hg-text-xs hg-muted" style={{ margin: '6px 0 0' }}>
-                  Hit your weekly session quota to maintain your streak multiplier and avoid Rust penalties.
+                  Hit your weekly target to build your streak multiplier and avoid Rust decay.
                 </p>
               </div>
 
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 8 }}>
-                  Select Lineage (5 Martial Bloodlines)
-                </span>
-                <div className="hg-col" style={{ gap: 8 }}>
-                  {LINEAGE_LIST.map((def) => {
-                    const selected = lineage === def.id;
-                    return (
-                      <button
-                        key={def.id}
-                        type="button"
-                        onClick={() => handleSelectLineage(def.id)}
-                        style={{
-                          textAlign: 'left',
-                          padding: '12px',
-                          borderRadius: 8,
-                          border: `2px solid ${selected ? '#fbbf24' : '#2c3a4f'}`,
-                          background: selected ? 'rgba(245, 158, 11, 0.12)' : '#0e141d',
-                          boxShadow: selected ? '0 3px 0 #040609' : 'none',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 5,
-                        }}
-                      >
-                        <div className="hg-between" style={{ width: '100%' }}>
-                          <div className="hg-row" style={{ gap: 8 }}>
-                            <span
-                              style={{
-                                width: 12,
-                                height: 12,
-                                borderRadius: '50%',
-                                background: def.defaultAura,
-                                border: '1.5px solid #040609',
-                              }}
-                            />
-                            <span
-                              className="font-display"
-                              style={{
-                                fontWeight: 700,
-                                fontSize: '0.96rem',
-                                color: selected ? '#fef08a' : '#f3f6fb',
-                              }}
-                            >
-                              {def.name}
-                            </span>
-                            <span className="hg-badge hg-badge-muted">{def.homageLabel}</span>
-                          </div>
-                          {selected && <span className="hg-badge hg-badge-amber">Active</span>}
-                        </div>
-                        <div className="hg-text-xs" style={{ color: '#34d399', fontWeight: 600 }}>
-                          <Shield size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
-                          {def.perkName}: <span className="hg-secondary" style={{ fontWeight: 400 }}>{def.perkDescription}</span>
-                        </div>
-                        <div className="hg-row-wrap" style={{ gap: 4, marginTop: 2 }}>
-                          {def.namedForms.map((nf) => (
-                            <span
-                              key={nf.level}
-                              style={{
-                                fontSize: '0.62rem',
-                                fontFamily: 'var(--font-mono)',
-                                padding: '2px 5px',
-                                borderRadius: 4,
-                                background: '#141b26',
-                                border: `1px solid ${nf.auraColor}66`,
-                                color: '#e2e8f0',
-                              }}
-                            >
-                              Lv{nf.level} {nf.shortTag}
-                            </span>
-                          ))}
-                        </div>
-                      </button>
-                    );
-                  })}
+              {/* Audit Fix #4: In edit mode, lineage is immutable in Firestore -> render locked read-only card */}
+              {mode === 'edit' ? (
+                <div>
+                  <span
+                    className="hg-section-kicker"
+                    style={{ display: 'block', marginBottom: 6 }}
+                  >
+                    Martial Lineage
+                  </span>
+                  <div
+                    style={{
+                      padding: '12px',
+                      borderRadius: 8,
+                      border: '2px solid var(--border-steel)',
+                      background: 'var(--bg-input)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    <div className="hg-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                      <div className="hg-row" style={{ gap: 8 }}>
+                        <span
+                          style={{
+                            width: 12,
+                            height: 12,
+                            borderRadius: '50%',
+                            background: lineageDef.defaultAura,
+                            border: '1.5px solid #040609',
+                          }}
+                        />
+                        <span
+                          className="font-display"
+                          style={{ fontWeight: 700, fontSize: '0.96rem' }}
+                        >
+                          {lineageDef.name}
+                        </span>
+                        <span className="hg-badge hg-badge-muted">
+                          {lineageDef.homageLabel}
+                        </span>
+                      </div>
+                      <span className="hg-badge hg-badge-muted">
+                        <Lock size={11} /> Locked
+                      </span>
+                    </div>
+                    <div className="hg-text-xs" style={{ color: '#34d399', fontWeight: 600 }}>
+                      <Shield size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
+                      {lineageDef.perkName}:{' '}
+                      <span className="hg-secondary" style={{ fontWeight: 400 }}>
+                        {lineageDef.perkDescription}
+                      </span>
+                    </div>
+                    <div className="hg-text-xs hg-muted">
+                      Lineage is permanently bound to your fighter once forged.
+                    </div>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <span
+                    className="hg-section-kicker"
+                    style={{ display: 'block', marginBottom: 8 }}
+                  >
+                    Select Lineage (Permanent)
+                  </span>
+                  <div className="hg-col" style={{ gap: 8 }}>
+                    {LINEAGE_LIST.map((def) => {
+                      const selected = lineage === def.id;
+                      return (
+                        <button
+                          key={def.id}
+                          type="button"
+                          onClick={() => handleSelectLineage(def.id)}
+                          style={{
+                            textAlign: 'left',
+                            padding: '11px 12px',
+                            borderRadius: 8,
+                            border: `2px solid ${selected ? '#fbbf24' : '#2c3a4f'}`,
+                            background: selected ? 'rgba(245, 158, 11, 0.12)' : '#0e141d',
+                            boxShadow: selected ? '0 3px 0 #040609' : 'none',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 5,
+                          }}
+                        >
+                          <div className="hg-between" style={{ width: '100%' }}>
+                            <div className="hg-row-wrap" style={{ gap: 7 }}>
+                              <span
+                                style={{
+                                  width: 12,
+                                  height: 12,
+                                  borderRadius: '50%',
+                                  background: def.defaultAura,
+                                  border: '1.5px solid #040609',
+                                }}
+                              />
+                              <span
+                                className="font-display"
+                                style={{
+                                  fontWeight: 700,
+                                  fontSize: '0.95rem',
+                                  color: selected ? '#fef08a' : '#f3f6fb',
+                                }}
+                              >
+                                {def.name}
+                              </span>
+                              <span className="hg-badge hg-badge-muted">
+                                {def.homageLabel}
+                              </span>
+                            </div>
+                            {selected && (
+                              <span className="hg-badge hg-badge-amber">Active</span>
+                            )}
+                          </div>
+                          <div
+                            className="hg-text-xs"
+                            style={{ color: '#34d399', fontWeight: 600 }}
+                          >
+                            <Shield
+                              size={11}
+                              style={{ verticalAlign: -1, marginRight: 4 }}
+                            />
+                            {def.perkName}:{' '}
+                            <span className="hg-secondary" style={{ fontWeight: 400 }}>
+                              {def.perkDescription}
+                            </span>
+                          </div>
+                          <div className="hg-row-wrap" style={{ gap: 4, marginTop: 2 }}>
+                            {def.namedForms.map((nf) => (
+                              <span
+                                key={nf.level}
+                                style={{
+                                  fontSize: '0.62rem',
+                                  fontFamily: 'var(--font-mono)',
+                                  padding: '2px 5px',
+                                  borderRadius: 4,
+                                  background: '#141b26',
+                                  border: `1px solid ${nf.auraColor}66`,
+                                  color: '#e2e8f0',
+                                }}
+                              >
+                                Lv{nf.level} {nf.shortTag}
+                              </span>
+                            ))}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {/* TAB 2: BODY & FACE */}
           {activeTab === 'body' && (
-            <div className="hg-col" style={{ gap: 16 }}>
+            <div className="hg-col" style={{ gap: 15 }}>
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
                   Body Frame
@@ -625,8 +733,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 <div className="hg-grid-2" style={{ gap: 8 }}>
                   {(
                     [
-                      { id: 'masc', label: 'Masculine Frame', desc: 'Broad heavy taper & chest' },
-                      { id: 'fem', label: 'Feminine Frame', desc: 'Sleek athletic hourglass taper' },
+                      { id: 'masc', label: 'Masculine Frame', desc: 'Broad heavy taper' },
+                      { id: 'fem', label: 'Feminine Frame', desc: 'Athletic hourglass taper' },
                     ] as { id: BodyFrame; label: string; desc: string }[]
                   ).map((opt) => (
                     <button
@@ -645,7 +753,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                           fontFamily: 'var(--font-body)',
                           fontWeight: 500,
                           textTransform: 'none',
-                          opacity: 0.8,
+                          opacity: 0.82,
                         }}
                       >
                         {opt.desc}
@@ -669,8 +777,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                         onClick={() => updateAppearance('skinColor', hex)}
                         aria-label={`Select skin tone ${hex}`}
                         style={{
-                          width: 34,
-                          height: 34,
+                          width: 38,
+                          height: 38,
                           borderRadius: 8,
                           background: hex,
                           border: active ? '3px solid #fbbf24' : '2px solid #040609',
@@ -722,8 +830,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                         title={sw.name}
                         aria-label={`Eye color ${sw.name}`}
                         style={{
-                          width: 30,
-                          height: 30,
+                          width: 36,
+                          height: 36,
                           borderRadius: '50%',
                           background: sw.hex,
                           border: active ? '3px solid #fbbf24' : '2px solid #425573',
@@ -761,7 +869,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
               <div
                 style={{
-                  padding: '12px',
+                  padding: '11px 12px',
                   borderRadius: 8,
                   background: '#0e141d',
                   border: '2px solid #2c3a4f',
@@ -774,8 +882,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     </div>
                     <div className="hg-text-xs hg-muted">
                       {lineage === 'primal' || lineage === 'frost'
-                        ? 'Toggle lineage tail silhouette behind your fighter.'
-                        : 'Available visually for Primal Warrior and Frost Sovereign lineages.'}
+                        ? 'Toggle lineage tail silhouette.'
+                        : 'Available for Primal Warrior and Frost Sovereign lineages.'}
                     </div>
                   </div>
                   <button
@@ -797,10 +905,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
           {/* TAB 3: HAIR & AURA */}
           {activeTab === 'hair' && (
-            <div className="hg-col" style={{ gap: 16 }}>
+            <div className="hg-col" style={{ gap: 15 }}>
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Hairstyles ({COSMETICS_BY_SLOT.hair.length} Styles)
+                  Hairstyles ({COSMETICS_BY_SLOT.hair.length})
                 </span>
                 <div className="hg-grid-2" style={{ gap: 7 }}>
                   {COSMETICS_BY_SLOT.hair.map((item) =>
@@ -828,8 +936,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                         title={sw.name}
                         aria-label={`Hair color ${sw.name}`}
                         style={{
-                          width: 32,
-                          height: 32,
+                          width: 36,
+                          height: 36,
                           borderRadius: 8,
                           background: sw.hex,
                           border: active ? '3px solid #fbbf24' : '2px solid #425573',
@@ -893,10 +1001,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
           {/* TAB 4: GEAR & ARMOR */}
           {activeTab === 'gear' && (
-            <div className="hg-col" style={{ gap: 16 }}>
+            <div className="hg-col" style={{ gap: 15 }}>
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Tops & Battle Armor
+                  Tops & Armor
                 </span>
                 <div className="hg-grid-2" style={{ gap: 7 }}>
                   {COSMETICS_BY_SLOT.top.map((item) =>
@@ -909,7 +1017,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Bottoms & Leggings
+                  Bottoms
                 </span>
                 <div className="hg-grid-2" style={{ gap: 7 }}>
                   {COSMETICS_BY_SLOT.bottom.map((item) =>
@@ -946,7 +1054,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 </div>
               </div>
               <p className="hg-text-xs hg-muted" style={{ margin: 0 }}>
-                Unlock shop gear with Zeni inside the Capsule Shop, or seize trophy armor and scouters from Saga Bosses.
+                Unlock additional gear with Zeni in Capsule Shop or claim trophy drops from Boss Sagas.
               </p>
             </div>
           )}
@@ -981,7 +1089,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
               {isSaving
                 ? 'Saving...'
                 : submitLabel ||
-                  (mode === 'create' ? 'Launch Fighter' : 'Save Appearance')}
+                  (mode === 'create' ? 'Forge Fighter' : 'Save Profile')}
             </button>
           </div>
         </div>

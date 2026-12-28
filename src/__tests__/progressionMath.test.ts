@@ -295,4 +295,15 @@ describe('Workout Rewards & Catalog Integrity', () => {
     expect(STARTER_ROUTINES).toHaveLength(7);
     expect(SAGA_BOSSES).toHaveLength(5);
   });
+
+  it('keeps all Saga Boss trophy cosmetic and move names synchronized with the canonical catalog', () => {
+    for (const boss of SAGA_BOSSES) {
+      const cosmetic = COSMETIC_CATALOG.find((c) => c.id === boss.droppedCosmeticId);
+      const move = SIGNATURE_MOVES.find((m) => m.id === boss.droppedMoveId);
+      expect(cosmetic, `missing cosmetic ${boss.droppedCosmeticId}`).toBeDefined();
+      expect(move, `missing move ${boss.droppedMoveId}`).toBeDefined();
+      expect(boss.droppedCosmeticName).toBe(cosmetic!.name);
+      expect(boss.droppedMoveName).toBe(move!.name);
+    }
+  });
 });

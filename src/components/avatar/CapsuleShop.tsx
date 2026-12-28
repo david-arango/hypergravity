@@ -43,7 +43,7 @@ const SHOP_TABS: { id: ShopCategory; label: string }[] = [
   { id: 'accessory', label: 'Accessories' },
   { id: 'hair', label: 'Hair' },
   { id: 'aura', label: 'Auras' },
-  { id: 'moves', label: 'Signature Moves' },
+  { id: 'moves', label: 'Moves' },
 ];
 
 const RARITY_BADGE_MAP: Record<CosmeticItem['rarity'], { label: string; cls: string }> = {
@@ -141,44 +141,38 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
   const currentItems = category === 'moves' ? [] : COSMETICS_BY_SLOT[category];
 
   return (
-    <div className="hg-col" style={{ gap: 18 }}>
-      {/* Top Banner: Header + Zeni Balance + Move Loadout Bar */}
+    <div className="hg-col" style={{ gap: 14 }}>
+      {/* Top Banner: Header + Boss Trophies + Equipped Signature Moves Loadout */}
       <div className="hg-panel">
-        <div className="hg-between" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div className="hg-between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div className="hg-section-kicker">Capsule Armory & Technique Vault</div>
-            <h2 className="hg-panel-title" style={{ fontSize: '1.25rem', marginTop: 2 }}>
+            <div className="hg-section-kicker">Armory & Technique Vault</div>
+            <h1 className="hg-panel-title" style={{ fontSize: '1.35rem', marginTop: 2 }}>
               <ShoppingBag size={20} color="#fbbf24" />
               Capsule Shop
-            </h2>
+            </h1>
           </div>
 
-          <div className="hg-row-wrap" style={{ gap: 10 }}>
-            <div className="hg-stat-chip zeni" style={{ fontSize: '0.96rem', padding: '7px 14px' }}>
-              <Coins size={16} />
-              <span>{fighter.zeni.toLocaleString()} Zeni</span>
-            </div>
-            <div className="hg-stat-chip" style={{ color: '#e2e8f0' }}>
-              <Trophy size={15} color="#fbbf24" />
-              <span>{fighter.defeatedBossIds.length} / 5 Boss Trophies</span>
-            </div>
+          <div className="hg-stat-chip" style={{ color: '#e2e8f0' }}>
+            <Trophy size={14} color="#fbbf24" />
+            <span>{fighter.defeatedBossIds.length}/5 Boss Trophies</span>
           </div>
         </div>
 
-        {/* Equipped Signature Move Loadout Bar (Up to 3) */}
+        {/* Equipped Signature Moves Loadout Bar (Up to 3) */}
         <div
           style={{
-            marginTop: 14,
-            paddingTop: 12,
+            marginTop: 12,
+            paddingTop: 11,
             borderTop: '1px solid var(--border-steel)',
           }}
         >
           <div className="hg-between" style={{ marginBottom: 8 }}>
             <span className="hg-section-kicker" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Swords size={13} /> Equipped Signature Move Loadout
+              <Swords size={13} /> Equipped Signature Moves
             </span>
             <span className="font-mono hg-text-xs hg-secondary">
-              {equippedMoves.length} / 3 Slots Filled
+              {equippedMoves.length}/3 Slots
             </span>
           </div>
 
@@ -187,30 +181,33 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
               const move = equippedMoves[slotIdx];
               if (!move) {
                 return (
-                  <div
+                  <button
                     key={slotIdx}
+                    type="button"
+                    onClick={() => setCategory('moves')}
                     style={{
-                      padding: '10px 12px',
+                      minHeight: 44,
+                      padding: '8px 12px',
                       borderRadius: 8,
                       border: '2px dashed #2c3a4f',
                       background: '#0e141d',
                       color: 'var(--text-muted)',
-                      fontSize: '0.78rem',
+                      fontSize: '0.74rem',
                       fontFamily: 'var(--font-mono)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    EMPTY SLOT {slotIdx + 1}
-                  </div>
+                    + EQUIP SLOT {slotIdx + 1}
+                  </button>
                 );
               }
               return (
                 <div
                   key={move.id}
                   style={{
-                    padding: '9px 11px',
+                    padding: '8px 10px',
                     borderRadius: 8,
                     border: '2px solid #040609',
                     borderLeft: `4px solid ${move.beamColor}`,
@@ -237,15 +234,15 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                       {move.name}
                     </div>
                     <div className="font-mono hg-text-xs hg-secondary">
-                      {move.kiCost} Ki · {move.powerMultiplier}×{move.hitCount > 1 ? ` (${move.hitCount} hits)` : ''}
+                      {move.bpCost} BP · {move.kiCost} Ki · {move.powerMultiplier}×
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onToggleEquipMove(move.id)}
                     className="hg-btn hg-btn-ghost hg-btn-sm"
-                    style={{ padding: '4px 8px', fontSize: '0.68rem' }}
-                    title="Unequip move"
+                    style={{ minHeight: 32, padding: '4px 8px', fontSize: '0.68rem' }}
+                    title={`Unequip ${move.name}`}
                   >
                     Remove
                   </button>
@@ -256,44 +253,40 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
         </div>
       </div>
 
-      {/* Main Split: Live Fighter Preview + Catalog Grid */}
-      <div
-        className="deck-grid"
-        style={{ alignItems: 'start' }}
-      >
+      {/* Main Split: Live Fighter Preview (desktop-only sticky) + Catalog Grid */}
+      <div className="deck-grid">
         {/* Left: Live Preview Stage */}
-        <div
-          className="fighter-stage"
-          style={{ position: 'sticky', top: 76 }}
-        >
-          <div className="hg-between" style={{ width: '100%', marginBottom: 6 }}>
+        <div className="fighter-stage fighter-stage-sticky">
+          <div className="hg-between" style={{ width: '100%', marginBottom: 4 }}>
             <span className="hg-section-kicker">
-              {previewItem ? `Try-On // ${previewItem.name}` : 'Live Loadout Preview'}
+              {previewItem ? `Try-On · ${previewItem.name}` : 'Loadout Preview'}
             </span>
             {previewItem && (
               <button
                 type="button"
                 onClick={() => setPreviewItem(null)}
                 className="hg-btn hg-btn-ghost hg-btn-sm"
-                style={{ padding: '3px 8px', fontSize: '0.66rem' }}
+                style={{ minHeight: 30, padding: '3px 8px', fontSize: '0.66rem' }}
               >
                 <RotateCcw size={12} /> Reset
               </button>
             )}
           </div>
 
-          <FighterAvatarSVG
-            lineage={fighter.lineage}
-            appearance={previewAppearance}
-            level={fighter.level}
-            activeFormIndex={fighter.activeFormIndex}
-            charging={Boolean(previewItem?.slot === 'aura') || previewBeam}
-            actionState={previewBeam ? 'beam' : 'idle'}
-            size={285}
-          />
+          <div className="hg-avatar-stage-svg">
+            <FighterAvatarSVG
+              lineage={fighter.lineage}
+              appearance={previewAppearance}
+              level={fighter.level}
+              activeFormIndex={fighter.activeFormIndex}
+              charging={Boolean(previewItem?.slot === 'aura') || previewBeam}
+              actionState={previewBeam ? 'beam' : 'idle'}
+              size={272}
+            />
+          </div>
           <div className="fighter-stage-ground" />
 
-          <div className="hg-between" style={{ width: '100%', marginTop: 12 }}>
+          <div className="hg-between" style={{ width: '100%', marginTop: 10 }}>
             <div>
               <div className="font-display" style={{ fontWeight: 700, fontSize: '0.96rem' }}>
                 {fighter.name}
@@ -310,7 +303,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
               }`}
             >
               <Zap size={13} />
-              {previewBeam ? 'Beam ON' : 'Beam Pose'}
+              {previewBeam ? 'Beam On' : 'Beam Pose'}
             </button>
           </div>
 
@@ -318,8 +311,8 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
             <div
               style={{
                 width: '100%',
-                marginTop: 10,
-                padding: '8px 10px',
+                marginTop: 8,
+                padding: '7px 10px',
                 borderRadius: 6,
                 background: 'rgba(14, 165, 233, 0.14)',
                 border: '1px solid rgba(56, 189, 248, 0.45)',
@@ -327,19 +320,19 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                 color: '#bae6fd',
               }}
             >
-              Previewing unequipped item: <strong>{previewItem.name}</strong>
+              Trying on <strong>{previewItem.name}</strong>
               {!isCosmeticOwned(previewItem) && previewItem.source === 'shop'
-                ? ` — ${previewItem.priceZeni} Zeni`
+                ? ` · ${previewItem.priceZeni} Zeni`
                 : !isCosmeticOwned(previewItem) && previewItem.source === 'boss'
-                  ? ` — Trophy drop from ${getBossLabel(previewItem.bossSourceId)}`
-                  : ''}
+                ? ` · Drop from ${getBossLabel(previewItem.bossSourceId)}`
+                : ''}
             </div>
           )}
         </div>
 
-        {/* Right: Category Tabs & Catalog Cards */}
-        <div className="hg-panel hg-col" style={{ gap: 16 }}>
-          <div className="hg-row-wrap" style={{ gap: 6 }}>
+        {/* Right: Single-Row Scrollable Category Tabs & Catalog Cards */}
+        <div className="hg-panel hg-col" style={{ gap: 14 }}>
+          <div className="hg-pill-strip">
             {SHOP_TABS.map((tab) => {
               const counts = getTabOwnedCount(tab.id);
               const active = category === tab.id;
@@ -360,8 +353,8 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                   <span
                     className="font-mono"
                     style={{
-                      fontSize: '0.65rem',
-                      opacity: active ? 0.85 : 0.65,
+                      fontSize: '0.66rem',
+                      opacity: active ? 0.88 : 0.68,
                     }}
                   >
                     {counts.owned}/{counts.total}
@@ -373,7 +366,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
 
           {/* Cosmetic Slot Grid */}
           {category !== 'moves' && (
-            <div className="hg-grid-2" style={{ gap: 12 }}>
+            <div className="hg-grid-2" style={{ gap: 10 }}>
               {currentItems.map((item) => {
                 const owned = isCosmeticOwned(item);
                 const equipped = isCosmeticEquipped(item);
@@ -393,13 +386,13 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         equipped
                           ? '#10b981'
                           : isPreviewing
-                            ? '#38bdf8'
-                            : owned
-                              ? '#425573'
-                              : '#243044'
+                          ? '#38bdf8'
+                          : owned
+                          ? '#425573'
+                          : '#243044'
                       }`,
                       borderRadius: 10,
-                      padding: 13,
+                      padding: 12,
                       boxShadow: '0 3px 0 #040609',
                       display: 'flex',
                       flexDirection: 'column',
@@ -407,7 +400,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                       gap: 10,
                     }}
                   >
-                    <div className="hg-col" style={{ gap: 7 }}>
+                    <div className="hg-col" style={{ gap: 6 }}>
                       <div className="hg-between">
                         <span className={rarity.cls}>{rarity.label}</span>
                         {equipped ? (
@@ -430,8 +423,8 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                       <div className="hg-row" style={{ gap: 9 }}>
                         <div
                           style={{
-                            width: 34,
-                            height: 34,
+                            width: 32,
+                            height: 32,
                             borderRadius: 8,
                             border: '2px solid #040609',
                             background: item.secondaryColor
@@ -441,7 +434,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                             flexShrink: 0,
                           }}
                         />
-                        <div>
+                        <div style={{ minWidth: 0 }}>
                           <div
                             className="font-display"
                             style={{ fontWeight: 700, fontSize: '0.94rem', color: '#f3f6fb' }}
@@ -467,8 +460,9 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         className={`hg-btn hg-btn-sm ${
                           isPreviewing ? 'hg-btn-cyan' : 'hg-btn-ghost'
                         }`}
-                        title="Try on preview stage"
-                        style={{ padding: '7px 9px' }}
+                        title={`Try on ${item.name}`}
+                        aria-label={`Try on ${item.name}`}
+                        style={{ minWidth: 40, padding: '6px 9px' }}
                       >
                         <Eye size={14} />
                       </button>
@@ -498,6 +492,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         <div
                           style={{
                             flex: 1,
+                            minHeight: 36,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -541,7 +536,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
 
           {/* Signature Moves Grid */}
           {category === 'moves' && (
-            <div className="hg-grid-2" style={{ gap: 12 }}>
+            <div className="hg-grid-2" style={{ gap: 10 }}>
               {SIGNATURE_MOVES.map((move) => {
                 const owned =
                   move.source === 'starter' || fighter.unlockedMoves.includes(move.id);
@@ -561,7 +556,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         equipped ? '#10b981' : owned ? '#425573' : '#243044'
                       }`,
                       borderRadius: 10,
-                      padding: 13,
+                      padding: 12,
                       boxShadow: '0 3px 0 #040609',
                       display: 'flex',
                       flexDirection: 'column',
@@ -569,7 +564,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                       gap: 10,
                     }}
                   >
-                    <div className="hg-col" style={{ gap: 7 }}>
+                    <div className="hg-col" style={{ gap: 6 }}>
                       <div className="hg-between">
                         <span className="hg-badge hg-badge-muted">{move.shortName}</span>
                         {equipped ? (
@@ -589,10 +584,9 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         )}
                       </div>
 
-                      {/* Beam preview ribbon */}
                       <div
                         style={{
-                          height: 10,
+                          height: 8,
                           borderRadius: 99,
                           border: '1.5px solid #040609',
                           background: `linear-gradient(90deg, ${move.beamColor} 0%, ${move.beamCoreColor} 65%, ${move.beamColor} 100%)`,
@@ -610,13 +604,12 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         {move.description}
                       </p>
 
-                      <div className="hg-row-wrap" style={{ gap: 6 }}>
-                        <span className="hg-badge hg-badge-cyan">{move.kiCost} Ki</span>
-                        <span className="hg-badge hg-badge-amber">
-                          {move.powerMultiplier}× DMG
+                      <div className="hg-row-wrap" style={{ gap: 5 }}>
+                        <span className="hg-badge hg-badge-cyan">
+                          {move.bpCost} BP · {move.kiCost} Ki
                         </span>
-                        <span className="hg-badge hg-badge-muted">
-                          {move.hitCount} {move.hitCount > 1 ? 'Hits' : 'Hit'}
+                        <span className="hg-badge hg-badge-amber">
+                          {move.powerMultiplier}×{move.hitCount > 1 ? ` (${move.hitCount}×)` : ''}
                         </span>
                       </div>
                     </div>
@@ -629,7 +622,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                           className="hg-btn hg-btn-sm hg-btn-ghost"
                           style={{ width: '100%' }}
                         >
-                          Unequip Move
+                          Unequip
                         </button>
                       ) : owned ? (
                         <button
@@ -646,6 +639,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         <div
                           style={{
                             width: '100%',
+                            minHeight: 36,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
