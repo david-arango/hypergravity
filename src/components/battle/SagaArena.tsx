@@ -3,10 +3,8 @@ import {
   CheckCircle2,
   Coins,
   Crosshair,
-  Flame,
   Lock,
   RotateCcw,
-  Shield,
   Sparkles,
   Swords,
   Trophy,
@@ -35,8 +33,8 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
     .slice(0, 8);
 
   return (
-    <div className="hg-col" style={{ gap: 20 }}>
-      {/* Top Tactical Header & BP Pool */}
+    <div className="hg-col" style={{ gap: 16 }}>
+      {/* Streamlined Saga Header & Progress */}
       <section
         className="hg-panel"
         style={{
@@ -44,145 +42,98 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
             'radial-gradient(ellipse 65% 90% at 92% 10%, rgba(245, 158, 11, 0.14), transparent 65%), linear-gradient(180deg, #1b2432 0%, #121924 100%)',
         }}
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-            gap: 16,
-            alignItems: 'center',
-          }}
-        >
-          <div className="hg-col" style={{ gap: 6 }}>
+        <div className="hg-between" style={{ flexWrap: 'wrap', gap: 14 }}>
+          <div style={{ flex: '1 1 280px' }}>
             <span className="hg-section-kicker">{SAGA_NAME}</span>
             <h1
               className="font-display"
               style={{
-                fontSize: 'clamp(1.45rem, 3.2vw, 2rem)',
+                fontSize: '1.45rem',
                 fontWeight: 800,
                 textTransform: 'uppercase',
                 letterSpacing: '0.04em',
-                color: 'var(--text-primary)',
-                lineHeight: 1.08,
+                marginTop: 2,
               }}
             >
-              Boss Saga Arena
+              Boss Sagas
             </h1>
-            <p className="hg-secondary hg-text-sm" style={{ margin: 0, maxWidth: 520 }}>
-              Spend Battle Points banked in the Gravity Chamber to challenge five escalating orbital bosses. First clears unlock exclusive gear, signature moves, and a Recovery Bean.
+            <p className="hg-secondary hg-text-sm" style={{ margin: '4px 0 0', maxWidth: 520 }}>
+              Spend banked Battle Points to challenge escalating orbital bosses. First clears unlock trophy gear, a Signature Move, and +1 Recovery Bean.
             </p>
           </div>
 
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-              gap: 10,
+              flex: '0 1 220px',
+              minWidth: 190,
+              background: 'rgba(10, 14, 20, 0.9)',
+              border: '2px solid var(--ink-hard)',
+              borderLeft: '4px solid var(--accent-amber)',
+              borderRadius: 8,
+              padding: '10px 13px',
             }}
           >
-            {/* Banked BP Pool */}
-            <div
-              style={{
-                background: 'rgba(10, 14, 20, 0.9)',
-                border: '2px solid var(--ink-hard)',
-                borderLeft: '4px solid var(--accent-sky)',
-                borderRadius: 8,
-                padding: '12px 14px',
-              }}
-            >
-              <div className="hg-between" style={{ marginBottom: 4 }}>
-                <span className="hg-text-xs font-mono hg-muted" style={{ letterSpacing: '0.1em' }}>
-                  BANKED BP POOL
-                </span>
-                <Zap size={14} color="var(--accent-sky)" />
-              </div>
-              <div
-                className="scouter-num"
-                style={{
-                  fontSize: '1.8rem',
-                  fontWeight: 800,
-                  color: fighter.battlePoints >= MIN_ACTION_BP ? 'var(--accent-sky)' : '#fca5a5',
-                  lineHeight: 1.05,
-                }}
-              >
-                {fighter.battlePoints.toLocaleString()}
-                <span style={{ fontSize: '0.8rem', marginLeft: 5, color: 'var(--text-muted)' }}>
-                  BP
-                </span>
-              </div>
-              <div className="hg-text-xs hg-muted" style={{ marginTop: 4 }}>
-                {fighter.battlePoints < MIN_ACTION_BP
-                  ? 'Train in the Chamber to earn BP'
-                  : 'Spent per turn during duels'}
-              </div>
+            <div className="hg-between" style={{ marginBottom: 4 }}>
+              <span className="hg-text-xs font-mono hg-muted" style={{ letterSpacing: '0.08em' }}>
+                SAGA PROGRESS
+              </span>
+              <Trophy size={14} color="var(--accent-gold)" />
             </div>
-
-            {/* Saga Progress */}
             <div
+              className="scouter-num"
               style={{
-                background: 'rgba(10, 14, 20, 0.9)',
-                border: '2px solid var(--ink-hard)',
-                borderLeft: '4px solid var(--accent-amber)',
-                borderRadius: 8,
-                padding: '12px 14px',
+                fontSize: '1.5rem',
+                fontWeight: 800,
+                color:
+                  defeatedCount === totalBosses
+                    ? 'var(--accent-emerald-bright)'
+                    : 'var(--accent-gold)',
+                lineHeight: 1.05,
               }}
             >
-              <div className="hg-between" style={{ marginBottom: 4 }}>
-                <span className="hg-text-xs font-mono hg-muted" style={{ letterSpacing: '0.1em' }}>
-                  SAGA CLEAR
-                </span>
-                <Trophy size={14} color="var(--accent-gold)" />
-              </div>
+              {defeatedCount}
+              <span style={{ fontSize: '0.92rem', color: 'var(--text-muted)' }}>
+                {' '}
+                / {totalBosses} Cleared
+              </span>
+            </div>
+            <div className="hg-bar-track" style={{ height: 7, marginTop: 7 }}>
               <div
-                className="scouter-num"
+                className="hg-bar-fill xp"
                 style={{
-                  fontSize: '1.8rem',
-                  fontWeight: 800,
-                  color: defeatedCount === totalBosses ? 'var(--accent-emerald-bright)' : 'var(--accent-gold)',
-                  lineHeight: 1.05,
+                  width: `${progressPct}%`,
+                  background:
+                    defeatedCount === totalBosses
+                      ? 'linear-gradient(90deg, #059669, #34d399)'
+                      : undefined,
                 }}
-              >
-                {defeatedCount}
-                <span style={{ fontSize: '1rem', color: 'var(--text-muted)' }}>
-                  {' '}
-                  / {totalBosses}
-                </span>
-              </div>
-              <div className="hg-bar-track" style={{ height: 8, marginTop: 7 }}>
-                <div
-                  className="hg-bar-fill xp"
-                  style={{
-                    width: `${progressPct}%`,
-                    background:
-                      defeatedCount === totalBosses
-                        ? 'linear-gradient(90deg, #059669, #34d399)'
-                        : undefined,
-                  }}
-                />
-              </div>
+              />
             </div>
           </div>
         </div>
-      </section>
 
-      {/* Low BP Advisory */}
-      {fighter.battlePoints < MIN_ACTION_BP && (
-        <div
-          className="rust-banner"
-          style={{
-            marginBottom: 0,
-            background: 'linear-gradient(90deg, #2d1f06 0%, #1c1507 100%)',
-            color: '#fde68a',
-            borderColor: 'var(--ink-hard)',
-          }}
-        >
-          <div className="hg-row">
-            <Zap size={18} color="var(--accent-gold)" />
-            <span className="hg-text-sm">
-              <strong>Low Battle Points ({fighter.battlePoints} BP).</strong> You need at least {MIN_ACTION_BP} BP to execute a tactical action in a Boss Duel. Log a workout to bank +100 BP.
+        {fighter.battlePoints < MIN_ACTION_BP && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: '8px 12px',
+              borderRadius: 6,
+              border: '1px solid var(--accent-amber)',
+              background: 'rgba(245, 158, 11, 0.12)',
+              color: '#fde68a',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <Zap size={15} color="var(--accent-gold)" style={{ flexShrink: 0 }} />
+            <span className="hg-text-xs">
+              <strong>Low Battle Points ({fighter.battlePoints} BP).</strong> At least{' '}
+              {MIN_ACTION_BP} BP is required per duel turn—log a valid workout in Gravity Gym to bank +100 BP.
             </span>
           </div>
-        </div>
-      )}
+        )}
+      </section>
 
       {/* 5-Boss Progression Ladder */}
       <section className="hg-col" style={{ gap: 0 }}>
@@ -196,15 +147,14 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
 
           return (
             <React.Fragment key={boss.id}>
-              {/* Vertical Connector Rail */}
               {idx > 0 && (
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 10,
-                    paddingLeft: 34,
-                    height: 20,
+                    paddingLeft: 28,
+                    height: 16,
                   }}
                   aria-hidden="true"
                 >
@@ -217,9 +167,6 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                       borderRight: '1px solid var(--ink-hard)',
                     }}
                   />
-                  <span className="hg-text-xs font-mono hg-muted">
-                    {isUnlocked ? 'SECTOR UNLOCKED' : 'CLEAR PREVIOUS TARGET'}
-                  </span>
                 </div>
               )}
 
@@ -237,44 +184,28 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                   boxShadow: isUnlocked ? 'var(--shadow-ink)' : '0 2px 0 #040609',
                 }}
               >
-                {/* Accent Top Strip */}
                 <div
                   style={{
-                    height: 5,
+                    height: 4,
                     background: isUnlocked ? boss.themeColor : 'var(--border-steel)',
                   }}
                 />
 
-                <div
-                  style={{
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'stretch',
-                  }}
-                >
+                <div className="hg-boss-split">
                   {/* Boss Scouter Viewport */}
                   <div
+                    className="hg-boss-viewport"
                     style={{
-                      position: 'relative',
-                      flex: '1 1 210px',
-                      minHeight: 205,
-                      padding: '14px 12px 6px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
                       background: isUnlocked
                         ? `radial-gradient(ellipse 70% 65% at 50% 58%, ${boss.themeColor}2b, transparent 74%), linear-gradient(180deg, #101620 0%, #0b0f16 100%)`
                         : 'linear-gradient(180deg, #0f141c 0%, #0a0d12 100%)',
-                      borderRight: '2px solid var(--ink-hard)',
-                      borderBottom: '1px solid var(--ink-hard)',
                     }}
                   >
                     <div
                       className="hg-between"
                       style={{
                         position: 'absolute',
-                        top: 10,
+                        top: 9,
                         left: 10,
                         right: 10,
                         zIndex: 2,
@@ -307,11 +238,11 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
 
                     <div
                       style={{
-                        marginTop: 14,
+                        marginTop: 12,
                         filter: isUnlocked ? 'none' : 'grayscale(1) brightness(0.32)',
                       }}
                     >
-                      <BossAvatarSVG bossId={boss.id} size={142} actionState="idle" />
+                      <BossAvatarSVG bossId={boss.id} size={132} actionState="idle" />
                     </div>
 
                     {!isUnlocked && (
@@ -327,8 +258,8 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                       >
                         <div
                           style={{
-                            width: 48,
-                            height: 48,
+                            width: 44,
+                            height: 44,
                             borderRadius: '50%',
                             background: '#0f1620',
                             border: '2px solid var(--border-bright)',
@@ -338,55 +269,49 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                             boxShadow: 'var(--shadow-ink)',
                           }}
                         >
-                          <Lock size={22} color="var(--text-secondary)" />
+                          <Lock size={20} color="var(--text-secondary)" />
                         </div>
                       </div>
                     )}
 
-                    {/* Scouter Power Level Footer */}
                     <div
                       className="scouter-num"
                       style={{
                         position: 'absolute',
-                        bottom: 8,
+                        bottom: 7,
                         left: 10,
                         right: 10,
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        padding: '3px 8px',
+                        padding: '2px 8px',
                         background: 'rgba(7, 10, 15, 0.88)',
                         border: '1px solid var(--border-steel)',
                         borderRadius: 4,
-                        fontSize: '0.72rem',
+                        fontSize: '0.7rem',
                         color: isUnlocked ? boss.accentColor : 'var(--text-muted)',
                       }}
                     >
-                      <span>SCOUTER PL</span>
+                      <span>PL</span>
                       <strong>{boss.powerLevelDisplay.toLocaleString()}</strong>
                     </div>
                   </div>
 
                   {/* Boss Details & Rewards */}
-                  <div
-                    className="hg-col"
-                    style={{
-                      flex: '999 1 320px',
-                      padding: '16px 18px',
-                      justifyContent: 'space-between',
-                      gap: 12,
-                    }}
-                  >
-                    <div className="hg-col" style={{ gap: 8 }}>
-                      <div className="hg-between" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                  <div className="hg-boss-body">
+                    <div className="hg-col" style={{ gap: 6 }}>
+                      <div className="hg-between" style={{ flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 }}>
                         <div>
-                          <div className="hg-text-xs font-mono" style={{ color: boss.accentColor, letterSpacing: '0.1em' }}>
+                          <div
+                            className="hg-text-xs font-mono"
+                            style={{ color: boss.accentColor, letterSpacing: '0.08em' }}
+                          >
                             {boss.title.toUpperCase()}
                           </div>
                           <h2
                             className="font-display"
                             style={{
-                              fontSize: '1.35rem',
+                              fontSize: '1.24rem',
                               fontWeight: 700,
                               color: 'var(--text-primary)',
                               textTransform: 'uppercase',
@@ -396,32 +321,23 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                           </h2>
                         </div>
 
-                        {/* Boss Core Stats */}
-                        <div className="hg-row-wrap" style={{ gap: 6 }}>
-                          <span className="hg-badge hg-badge-red">HP {boss.maxHp.toLocaleString()}</span>
-                          <span className="hg-badge hg-badge-amber">ATK {boss.attack}</span>
-                          <span className="hg-badge hg-badge-muted">
-                            <Shield size={11} /> DEF {boss.defense}
+                        <div className="hg-row-wrap" style={{ gap: 5 }}>
+                          <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-amber'}`}>
+                            <Zap size={11} /> Rec {boss.recommendedBp} BP
+                          </span>
+                          <span className={`hg-badge ${lvReady ? 'hg-badge-emerald' : 'hg-badge-muted'}`}>
+                            Rec Lv {boss.recommendedLevel}
                           </span>
                         </div>
+                      </div>
+
+                      <div className="font-mono hg-text-xs hg-muted">
+                        HP {boss.maxHp.toLocaleString()} · ATK {boss.attack} · DEF {boss.defense}
                       </div>
 
                       <p className="hg-secondary hg-text-sm" style={{ margin: 0 }}>
                         {boss.description}
                       </p>
-
-                      {/* Readiness Badges */}
-                      <div className="hg-row-wrap" style={{ gap: 6 }}>
-                        <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-amber'}`}>
-                          <Zap size={11} /> REC {boss.recommendedBp} BP
-                        </span>
-                        <span className="hg-badge hg-badge-cyan">
-                          <Flame size={11} /> ~{boss.recommendedWorkouts} Workouts
-                        </span>
-                        <span className={`hg-badge ${lvReady ? 'hg-badge-emerald' : 'hg-badge-muted'}`}>
-                          REC LV {boss.recommendedLevel}
-                        </span>
-                      </div>
                     </div>
 
                     {/* Rewards & Action Row */}
@@ -431,51 +347,45 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                         flexWrap: 'wrap',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: 12,
+                        gap: 10,
                         paddingTop: 10,
                         borderTop: '1px solid var(--border-steel)',
                       }}
                     >
-                      <div className="hg-col" style={{ gap: 5, flex: '1 1 260px' }}>
-                        <span className="hg-text-xs font-mono hg-muted" style={{ letterSpacing: '0.08em' }}>
-                          {isDefeated ? 'REPLAY FARM REWARD (TROPHIES CLAIMED)' : 'FIRST-CLEAR TROPHY DROPS'}
+                      <div className="hg-row-wrap" style={{ gap: 5, flex: '1 1 220px' }}>
+                        <span className="hg-badge hg-badge-amber">
+                          <Coins size={11} />{' '}
+                          {isDefeated
+                            ? `${boss.replayZeniReward} Zeni / Replay`
+                            : `${boss.zeniReward} Zeni`}
                         </span>
-                        <div className="hg-row-wrap" style={{ gap: 6 }}>
-                          <span className="hg-badge hg-badge-amber">
-                            <Coins size={11} />{' '}
-                            {isDefeated
-                              ? `${boss.replayZeniReward} Zeni / Replay`
-                              : `${boss.zeniReward} Zeni`}
-                          </span>
-                          <span
-                            className={`hg-badge ${isDefeated ? 'hg-badge-emerald' : 'hg-badge-cyan'}`}
-                            title={boss.droppedCosmeticName}
-                          >
-                            <Trophy size={11} /> {boss.droppedCosmeticName}
-                            {isDefeated ? ' ✓' : ''}
-                          </span>
-                          <span
-                            className={`hg-badge ${isDefeated ? 'hg-badge-emerald' : 'hg-badge-cyan'}`}
-                            title={boss.droppedMoveName}
-                          >
-                            <Sparkles size={11} /> {boss.droppedMoveName}
-                            {isDefeated ? ' ✓' : ''}
-                          </span>
-                          {!isDefeated && (
-                            <span className="hg-badge hg-badge-emerald">
-                              +1 Recovery Bean
-                            </span>
-                          )}
-                        </div>
+                        <span
+                          className={`hg-badge ${isDefeated ? 'hg-badge-emerald' : 'hg-badge-cyan'}`}
+                          title={boss.droppedCosmeticName}
+                        >
+                          <Trophy size={11} /> {boss.droppedCosmeticName}
+                          {isDefeated ? ' ✓' : ''}
+                        </span>
+                        <span
+                          className={`hg-badge ${isDefeated ? 'hg-badge-emerald' : 'hg-badge-cyan'}`}
+                          title={boss.droppedMoveName}
+                        >
+                          <Sparkles size={11} /> {boss.droppedMoveName}
+                          {isDefeated ? ' ✓' : ''}
+                        </span>
+                        {!isDefeated && (
+                          <span className="hg-badge hg-badge-emerald">+1 Bean</span>
+                        )}
                       </div>
 
                       <div style={{ flexShrink: 0 }}>
                         {!isUnlocked ? (
-                          <button className="hg-btn hg-btn-ghost" disabled>
-                            <Lock size={15} /> Defeat {prevBoss?.name || 'Previous Boss'}
+                          <button type="button" className="hg-btn hg-btn-ghost" disabled>
+                            <Lock size={15} /> Locked
                           </button>
                         ) : isDefeated ? (
                           <button
+                            type="button"
                             className="hg-btn hg-btn-cyan"
                             disabled={!canEnter}
                             onClick={() => onSelectBoss(boss, true)}
@@ -485,7 +395,12 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                           </button>
                         ) : (
                           <button
-                            className={boss.order === totalBosses ? 'hg-btn hg-btn-danger' : 'hg-btn hg-btn-primary'}
+                            type="button"
+                            className={
+                              boss.order === totalBosses
+                                ? 'hg-btn hg-btn-danger'
+                                : 'hg-btn hg-btn-primary'
+                            }
                             disabled={!canEnter}
                             onClick={() => onSelectBoss(boss, false)}
                           >
@@ -503,113 +418,173 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
         })}
       </section>
 
-      {/* Battle History Table (Last 8 Duels) */}
+      {/* Responsive Battle History (Stacked Cards on Mobile, Table on Desktop) */}
       <section className="hg-panel">
         <div className="hg-panel-header">
           <div className="hg-panel-title">
             <Swords size={17} color="var(--accent-amber)" />
             Battle History
           </div>
-          <span className="hg-badge hg-badge-muted">Last {recentLogs.length} Duels</span>
+          {recentLogs.length > 0 && (
+            <span className="hg-badge hg-badge-muted">Last {recentLogs.length}</span>
+          )}
         </div>
 
         {recentLogs.length === 0 ? (
           <div
             className="hg-secondary hg-text-sm"
             style={{
-              padding: '22px 12px',
+              padding: '18px 12px',
               textAlign: 'center',
               background: 'var(--bg-input)',
               borderRadius: 8,
               border: '1px dashed var(--border-steel)',
             }}
           >
-            No recorded duels yet. Challenge <strong>Pod Recon Radok</strong> once you have banked BP from your workouts.
+            No recorded duels yet. Challenge <strong>Pod Recon Radok</strong> once you bank Battle Points from a workout.
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: '0.84rem',
-                minWidth: 560,
-              }}
-            >
-              <thead>
-                <tr
-                  className="font-mono hg-muted hg-text-xs"
-                  style={{
-                    textAlign: 'left',
-                    borderBottom: '1px solid var(--border-steel)',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  <th style={{ padding: '8px 10px' }}>Target</th>
-                  <th style={{ padding: '8px 10px' }}>Mode</th>
-                  <th style={{ padding: '8px 10px' }}>Result</th>
-                  <th style={{ padding: '8px 10px' }}>Turns</th>
-                  <th style={{ padding: '8px 10px' }}>BP Spent</th>
-                  <th style={{ padding: '8px 10px' }}>Zeni</th>
-                  <th style={{ padding: '8px 10px', textAlign: 'right' }}>Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentLogs.map((log, idx) => {
-                  const badgeClass =
-                    log.outcome === 'victory'
-                      ? 'hg-badge-emerald'
-                      : log.outcome === 'defeat'
-                      ? 'hg-badge-red'
-                      : 'hg-badge-muted';
-                  const dateLabel = log.completedAtMs
-                    ? new Date(log.completedAtMs).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                      })
-                    : '—';
-                  return (
-                    <tr
-                      key={log.id || `${log.bossId}-${log.completedAtMs}-${idx}`}
-                      style={{
-                        borderBottom:
-                          idx === recentLogs.length - 1 ? 'none' : '1px solid rgba(44,58,79,0.55)',
-                      }}
-                    >
-                      <td style={{ padding: '10px', fontWeight: 700, color: 'var(--text-primary)' }}>
+          <>
+            {/* Mobile Stacked Cards (<640px) */}
+            <div className="hg-mobile-list">
+              {recentLogs.map((log, idx) => {
+                const badgeClass =
+                  log.outcome === 'victory'
+                    ? 'hg-badge-emerald'
+                    : log.outcome === 'defeat'
+                    ? 'hg-badge-red'
+                    : 'hg-badge-muted';
+                const dateLabel = log.completedAtMs
+                  ? new Date(log.completedAtMs).toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                    })
+                  : '—';
+                return (
+                  <div
+                    key={log.id || `${log.bossId}-${log.completedAtMs}-${idx}`}
+                    style={{
+                      background: 'var(--bg-input)',
+                      border: '2px solid var(--ink-hard)',
+                      borderRadius: 8,
+                      padding: '10px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5,
+                    }}
+                  >
+                    <div className="hg-between">
+                      <strong className="font-display" style={{ fontSize: '0.95rem' }}>
                         {log.bossName}
-                      </td>
-                      <td style={{ padding: '10px' }}>
-                        <span className="hg-badge hg-badge-muted">
-                          {log.isReplay ? 'REPLAY' : 'SAGA'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px' }}>
-                        <span className={`hg-badge ${badgeClass}`}>
-                          {log.outcome.toUpperCase()}
-                        </span>
-                      </td>
-                      <td className="scouter-num" style={{ padding: '10px' }}>
-                        {log.turnsTaken}
-                      </td>
-                      <td className="scouter-num" style={{ padding: '10px', color: 'var(--accent-sky)' }}>
-                        -{log.bpSpent} BP
-                      </td>
-                      <td className="scouter-num" style={{ padding: '10px', color: 'var(--accent-gold)' }}>
-                        {log.zeniEarned > 0 ? `+${log.zeniEarned}` : '0'}
-                      </td>
-                      <td
-                        className="font-mono hg-muted hg-text-xs"
-                        style={{ padding: '10px', textAlign: 'right' }}
+                      </strong>
+                      <span className={`hg-badge ${badgeClass}`}>
+                        {log.outcome.toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="hg-between font-mono hg-text-xs hg-muted">
+                      <span>
+                        {dateLabel} · {log.isReplay ? 'Replay' : 'Saga'} · {log.turnsTaken}T
+                      </span>
+                      <span>
+                        <span style={{ color: 'var(--accent-sky)' }}>-{log.bpSpent} BP</span>
+                        {log.zeniEarned > 0 && (
+                          <span style={{ color: 'var(--accent-gold)', marginLeft: 8 }}>
+                            +{log.zeniEarned} Zeni
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (>=640px) */}
+            <div className="hg-desktop-table">
+              <table
+                style={{
+                  width: '100%',
+                  borderCollapse: 'collapse',
+                  fontSize: '0.84rem',
+                }}
+              >
+                <thead>
+                  <tr
+                    className="font-mono hg-muted hg-text-xs"
+                    style={{
+                      textAlign: 'left',
+                      borderBottom: '1px solid var(--border-steel)',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    <th style={{ padding: '8px 10px' }}>Target</th>
+                    <th style={{ padding: '8px 10px' }}>Mode</th>
+                    <th style={{ padding: '8px 10px' }}>Result</th>
+                    <th style={{ padding: '8px 10px' }}>Turns</th>
+                    <th style={{ padding: '8px 10px' }}>BP Spent</th>
+                    <th style={{ padding: '8px 10px' }}>Zeni</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'right' }}>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentLogs.map((log, idx) => {
+                    const badgeClass =
+                      log.outcome === 'victory'
+                        ? 'hg-badge-emerald'
+                        : log.outcome === 'defeat'
+                        ? 'hg-badge-red'
+                        : 'hg-badge-muted';
+                    const dateLabel = log.completedAtMs
+                      ? new Date(log.completedAtMs).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                        })
+                      : '—';
+                    return (
+                      <tr
+                        key={log.id || `${log.bossId}-${log.completedAtMs}-${idx}`}
+                        style={{
+                          borderBottom:
+                            idx === recentLogs.length - 1
+                              ? 'none'
+                              : '1px solid rgba(44,58,79,0.55)',
+                        }}
                       >
-                        {dateLabel}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <td style={{ padding: '10px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                          {log.bossName}
+                        </td>
+                        <td style={{ padding: '10px' }}>
+                          <span className="hg-badge hg-badge-muted">
+                            {log.isReplay ? 'REPLAY' : 'SAGA'}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px' }}>
+                          <span className={`hg-badge ${badgeClass}`}>
+                            {log.outcome.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="scouter-num" style={{ padding: '10px' }}>
+                          {log.turnsTaken}
+                        </td>
+                        <td className="scouter-num" style={{ padding: '10px', color: 'var(--accent-sky)' }}>
+                          -{log.bpSpent} BP
+                        </td>
+                        <td className="scouter-num" style={{ padding: '10px', color: 'var(--accent-gold)' }}>
+                          {log.zeniEarned > 0 ? `+${log.zeniEarned}` : '0'}
+                        </td>
+                        <td
+                          className="font-mono hg-muted hg-text-xs"
+                          style={{ padding: '10px', textAlign: 'right' }}
+                        >
+                          {dateLabel}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     </div>

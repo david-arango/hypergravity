@@ -110,7 +110,12 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
     setBuilderOpen(true);
   };
 
-  const openCloneStarterModal = (name: string, category: RoutineCategory, notes: string, exercises: RoutineExerciseTemplate[]) => {
+  const openCloneStarterModal = (
+    name: string,
+    category: RoutineCategory,
+    notes: string,
+    exercises: RoutineExerciseTemplate[]
+  ) => {
     const nowIso = new Date().toISOString();
     setEditingRoutine({
       ownerId: fighter.uid,
@@ -126,85 +131,23 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
   };
 
   return (
-    <div className="hg-col" style={{ gap: 18 }}>
-      {/* Header & Quick Actions */}
-      <div className="hg-panel">
-        <div className="hg-between" style={{ flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <span className="hg-section-kicker">Gravity Chamber Terminal</span>
-            <h1 style={{ fontSize: '1.6rem', fontWeight: 700, textTransform: 'uppercase', marginTop: 2 }}>
-              Training Hub
-            </h1>
-            <p className="hg-secondary hg-text-sm" style={{ margin: '4px 0 0' }}>
-              Log real sets, hit PRs, and convert every chamber session into XP, Battle Points, and Zeni.
-            </p>
-          </div>
-          <div className="hg-row-wrap">
-            <button type="button" className="hg-btn hg-btn-emerald" onClick={onStartFreestyle}>
-              <Zap size={16} /> Empty Freestyle Session
-            </button>
-            <button type="button" className="hg-btn hg-btn-primary" onClick={openCreateModal}>
-              <Plus size={16} /> New Custom Routine
-            </button>
-          </div>
-        </div>
-
-        {/* Valid session & BP cap readout */}
-        <div
-          style={{
-            marginTop: 14,
-            padding: '10px 12px',
-            background: 'var(--bg-input)',
-            border: '2px solid var(--ink-hard)',
-            borderRadius: 8,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 10,
-          }}
-        >
-          <div className="hg-row" style={{ gap: 8 }}>
-            <ShieldCheck size={17} style={{ color: 'var(--accent-emerald-bright)', flexShrink: 0 }} />
-            <span className="hg-text-sm">
-              <strong>Valid Session:</strong> Log{' '}
-              <span className="font-mono" style={{ color: 'var(--accent-gold)' }}>3+ working sets</span>{' '}
-              or{' '}
-              <span className="font-mono" style={{ color: 'var(--accent-sky)' }}>15+ min cardio</span>{' '}
-              to reset Rust timer and bank full rewards.
-            </span>
-          </div>
-          <div className="hg-row" style={{ gap: 6 }}>
-            <span className="font-mono hg-text-xs hg-muted">DAILY BP SLOTS:</span>
-            <span
-              className={`hg-badge ${
-                bpRemainingToday > 0 ? 'hg-badge-cyan' : 'hg-badge-amber'
-              }`}
-              title={`${bpRemainingToday} / ${DAILY_BP_CAP} Remaining Today`}
-            >
-              {bpRemainingToday > 0 ? '∞ Remaining Today' : '0 Remaining Today'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Resume Active Draft Card */}
+    <div className="hg-col" style={{ gap: 14 }}>
+      {/* Resume Active Draft Card (Top Priority When Active) */}
       {activeDraftExists && (
         <div
           className="hg-panel anim-slam-in"
           style={{
             background: 'linear-gradient(90deg, #102a20 0%, #14222c 100%)',
             borderColor: 'var(--accent-emerald)',
-            boxShadow: '0 4px 0 #040609, 0 0 18px rgba(16, 185, 129, 0.2)',
           }}
         >
-          <div className="hg-between" style={{ flexWrap: 'wrap', gap: 12 }}>
-            <div className="hg-row" style={{ gap: 12 }}>
+          <div className="hg-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div className="hg-row" style={{ gap: 10 }}>
               <div
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 10,
+                  width: 40,
+                  height: 40,
+                  borderRadius: 8,
                   background: 'rgba(16, 185, 129, 0.2)',
                   border: '2px solid var(--accent-emerald-bright)',
                   display: 'flex',
@@ -214,18 +157,18 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                   flexShrink: 0,
                 }}
               >
-                <Activity size={22} />
+                <Activity size={20} />
               </div>
               <div>
-                <span className="hg-badge hg-badge-emerald" style={{ marginBottom: 4 }}>
-                  Session In Progress
+                <span className="hg-badge hg-badge-emerald" style={{ marginBottom: 3 }}>
+                  In Progress
                 </span>
-                <h2 className="font-display" style={{ fontSize: '1.18rem', fontWeight: 700, textTransform: 'uppercase' }}>
-                  Resume Active Session
+                <h2
+                  className="font-display"
+                  style={{ fontSize: '1.1rem', fontWeight: 700, textTransform: 'uppercase' }}
+                >
+                  Active Workout Draft
                 </h2>
-                <p className="hg-secondary hg-text-xs" style={{ margin: '2px 0 0' }}>
-                  Your active gravity workout draft is autosaved and waiting to finish.
-                </p>
               </div>
             </div>
             <button type="button" className="hg-btn hg-btn-emerald" onClick={onResumeDraft}>
@@ -235,36 +178,87 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
         </div>
       )}
 
-      {/* Custom Routines */}
-      <section className="hg-panel">
-        <div className="hg-panel-header">
-          <h2 className="hg-panel-title">
-            <Dumbbell size={18} style={{ color: 'var(--accent-gold)' }} />
-            Custom Routines
-            <span className="hg-badge hg-badge-muted">{customRoutines.length}</span>
-          </h2>
-          <button type="button" className="hg-btn hg-btn-sm hg-btn-ghost" onClick={openCreateModal}>
-            <Plus size={14} /> Add Routine
-          </button>
-        </div>
-
-        {customRoutines.length === 0 ? (
-          <div
-            style={{
-              border: '2px dashed var(--border-steel)',
-              borderRadius: 10,
-              padding: '22px 16px',
-              textAlign: 'center',
-            }}
-          >
-            <p className="hg-secondary hg-text-sm" style={{ margin: '0 0 10px' }}>
-              No custom splits forged yet. Build your own split or clone any starter template below.
-            </p>
-            <button type="button" className="hg-btn hg-btn-primary hg-btn-sm" onClick={openCreateModal}>
-              <Plus size={14} /> Build First Routine
+      {/* Header & Quick Actions */}
+      <div className="hg-panel">
+        <div className="hg-between" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <span className="hg-section-kicker">Training Terminal</span>
+            <h1 style={{ fontSize: '1.45rem', fontWeight: 700, textTransform: 'uppercase', marginTop: 2 }}>
+              Gravity Gym
+            </h1>
+          </div>
+          <div className="hg-row-wrap">
+            <button type="button" className="hg-btn hg-btn-emerald" onClick={onStartFreestyle}>
+              <Zap size={16} /> Start Freestyle
+            </button>
+            <button type="button" className="hg-btn hg-btn-primary" onClick={openCreateModal}>
+              <Plus size={16} /> New Routine
             </button>
           </div>
-        ) : (
+        </div>
+
+        {/* Compact Valid Session & BP Cap Bar */}
+        <div
+          style={{
+            marginTop: 12,
+            padding: '8px 11px',
+            background: 'var(--bg-input)',
+            border: '2px solid var(--ink-hard)',
+            borderRadius: 6,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+          }}
+        >
+          <div className="hg-row" style={{ gap: 7 }}>
+            <ShieldCheck size={15} style={{ color: 'var(--accent-emerald-bright)', flexShrink: 0 }} />
+            <span className="hg-text-xs hg-secondary">
+              Valid session: <strong style={{ color: 'var(--accent-gold)' }}>3+ working sets</strong> or{' '}
+              <strong style={{ color: 'var(--accent-sky)' }}>15m+ cardio</strong> resets Rust & banks full XP/BP.
+            </span>
+          </div>
+          <span
+            className={`hg-badge ${
+              bpRemainingToday > 0 ? 'hg-badge-cyan' : 'hg-badge-amber'
+            }`}
+            title={`${bpRemainingToday} / ${DAILY_BP_CAP} Remaining Today`}
+          >
+            Daily BP: {bpRemainingToday > 0 ? '∞' : '0'} Left
+          </span>
+        </div>
+      </div>
+
+      {/* Custom Routines (Compact inline bar when empty so Starter Splits stay above the fold) */}
+      {customRoutines.length === 0 ? (
+        <div
+          className="hg-panel hg-between"
+          style={{ padding: '11px 15px', flexWrap: 'wrap', gap: 10 }}
+        >
+          <div className="hg-row" style={{ gap: 8 }}>
+            <Dumbbell size={16} style={{ color: 'var(--accent-gold)', flexShrink: 0 }} />
+            <span className="hg-text-sm hg-secondary">
+              No custom routines yet — build your own split or clone any starter below.
+            </span>
+          </div>
+          <button type="button" className="hg-btn hg-btn-ghost hg-btn-sm" onClick={openCreateModal}>
+            <Plus size={14} /> Build Routine
+          </button>
+        </div>
+      ) : (
+        <section className="hg-panel">
+          <div className="hg-panel-header">
+            <h2 className="hg-panel-title">
+              <Dumbbell size={18} style={{ color: 'var(--accent-gold)' }} />
+              Custom Routines
+              <span className="hg-badge hg-badge-muted">{customRoutines.length}</span>
+            </h2>
+            <button type="button" className="hg-btn hg-btn-sm hg-btn-ghost" onClick={openCreateModal}>
+              <Plus size={14} /> New Routine
+            </button>
+          </div>
+
           <div className="hg-grid-3">
             {customRoutines.map((routine) => {
               const focus = getStatFocusList(routine.exercises || []);
@@ -277,7 +271,7 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                     background: 'var(--bg-input)',
                     border: '2px solid var(--ink-hard)',
                     borderRadius: 10,
-                    padding: 14,
+                    padding: 13,
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 10,
@@ -290,10 +284,10 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                         {routine.category.replace('_', ' ')}
                       </span>
                       <span className="font-mono hg-text-xs hg-muted">
-                        {(routine.exercises || []).length} moves
+                        {(routine.exercises || []).length} ex
                       </span>
                     </div>
-                    <h3 className="font-display" style={{ fontSize: '1.05rem', fontWeight: 700 }}>
+                    <h3 className="font-display" style={{ fontSize: '1.02rem', fontWeight: 700 }}>
                       {routine.name}
                     </h3>
                     {routine.notes && (
@@ -310,15 +304,19 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                     </div>
                   </div>
 
-                  <div className="hg-between" style={{ gap: 6, paddingTop: 6, borderTop: '1px solid var(--border-steel)' }}>
+                  <div
+                    className="hg-between"
+                    style={{ gap: 6, paddingTop: 8, borderTop: '1px solid var(--border-steel)' }}
+                  >
                     <button
                       type="button"
                       className="hg-btn hg-btn-primary hg-btn-sm"
+                      style={{ flex: 1 }}
                       onClick={() => onStartFromTemplate(routine.name, routine.exercises || [])}
                     >
-                      <Play size={13} /> Start
+                      <Play size={13} /> Start Workout
                     </button>
-                    <div className="hg-row" style={{ gap: 4 }}>
+                    <div className="hg-row" style={{ gap: 5 }}>
                       <button
                         type="button"
                         className="hg-btn-icon"
@@ -328,18 +326,17 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                       >
                         <Pencil size={14} />
                       </button>
-                      {routineId && (
-                        isConfirming ? (
+                      {routineId &&
+                        (isConfirming ? (
                           <button
                             type="button"
                             className="hg-btn hg-btn-danger hg-btn-sm"
-                            style={{ padding: '5px 8px' }}
                             onClick={() => {
                               onDeleteRoutine(routineId);
                               setConfirmDeleteId(null);
                             }}
                           >
-                            Confirm
+                            Delete
                           </button>
                         ) : (
                           <button
@@ -352,26 +349,24 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                           >
                             <Trash2 size={14} />
                           </button>
-                        )
-                      )}
+                        ))}
                     </div>
                   </div>
                 </div>
               );
             })}
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* 7 Starter Splits */}
       <section className="hg-panel">
         <div className="hg-panel-header">
           <h2 className="hg-panel-title">
             <Flame size={18} style={{ color: 'var(--accent-orange)' }} />
-            Starter Gravity Splits
+            Starter Splits
             <span className="hg-badge hg-badge-cyan">{STARTER_ROUTINES.length}</span>
           </h2>
-          <span className="font-mono hg-text-xs hg-muted">READY TO DEPLOY</span>
         </div>
 
         <div className="hg-grid-3">
@@ -385,7 +380,7 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                   background: 'linear-gradient(180deg, #16202e 0%, #0f1620 100%)',
                   border: '2px solid var(--ink-hard)',
                   borderRadius: 10,
-                  padding: 14,
+                  padding: 13,
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
@@ -399,7 +394,10 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                       {tpl.exercises.length} ex · {totalSets} sets
                     </span>
                   </div>
-                  <h3 className="font-display" style={{ fontSize: '1.08rem', fontWeight: 700, textTransform: 'uppercase' }}>
+                  <h3
+                    className="font-display"
+                    style={{ fontSize: '1.04rem', fontWeight: 700, textTransform: 'uppercase' }}
+                  >
                     {tpl.name}
                   </h3>
                   <p className="hg-secondary hg-text-xs" style={{ margin: '4px 0 8px' }}>
@@ -414,19 +412,22 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                   </div>
                 </div>
 
-                <div className="hg-between" style={{ gap: 6, paddingTop: 8, borderTop: '1px solid var(--border-steel)' }}>
+                <div
+                  className="hg-between"
+                  style={{ gap: 6, paddingTop: 8, borderTop: '1px solid var(--border-steel)' }}
+                >
                   <button
                     type="button"
                     className="hg-btn hg-btn-primary hg-btn-sm"
                     style={{ flex: 1 }}
                     onClick={() => onStartFromTemplate(tpl.name, tpl.exercises)}
                   >
-                    <Play size={13} /> Start
+                    <Play size={13} /> Start Workout
                   </button>
                   <button
                     type="button"
                     className="hg-btn-icon"
-                    title="Clone & customize"
+                    title="Clone to custom routine"
                     aria-label={`Clone ${tpl.name} to custom routine`}
                     onClick={() =>
                       openCloneStarterModal(tpl.name, tpl.category, tpl.notes, tpl.exercises)
@@ -446,14 +447,16 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
         <div className="hg-panel-header">
           <h2 className="hg-panel-title">
             <Clock size={18} style={{ color: 'var(--accent-sky)' }} />
-            Recent Training Log
+            Recent Sessions
           </h2>
-          <span className="font-mono hg-text-xs hg-muted">LAST {Math.min(6, recentWorkouts.length)} SESSIONS</span>
+          {recentWorkouts.length > 0 && (
+            <span className="hg-badge hg-badge-muted">Last {recentWorkouts.length}</span>
+          )}
         </div>
 
         {recentWorkouts.length === 0 ? (
-          <p className="hg-muted hg-text-sm" style={{ margin: 0, textAlign: 'center', padding: '18px 8px' }}>
-            No completed sessions recorded yet. Start a routine above to claim your first Level Up!
+          <p className="hg-muted hg-text-sm" style={{ margin: 0, textAlign: 'center', padding: '16px 8px' }}>
+            No completed sessions yet. Start any split above to log your first workout.
           </p>
         ) : (
           <div className="hg-col" style={{ gap: 8 }}>
@@ -464,17 +467,17 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                   background: 'var(--bg-input)',
                   border: '2px solid var(--ink-hard)',
                   borderRadius: 8,
-                  padding: '10px 14px',
+                  padding: '10px 12px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   flexWrap: 'wrap',
-                  gap: 10,
+                  gap: 8,
                 }}
               >
-                <div style={{ minWidth: 180 }}>
+                <div style={{ minWidth: 170 }}>
                   <div className="hg-row-wrap" style={{ gap: 6 }}>
-                    <strong className="font-display" style={{ fontSize: '0.98rem' }}>
+                    <strong className="font-display" style={{ fontSize: '0.96rem' }}>
                       {session.routineName}
                     </strong>
                     {session.prCount > 0 && (
@@ -496,7 +499,7 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                   </div>
                 </div>
 
-                <div className="hg-row-wrap" style={{ gap: 6 }}>
+                <div className="hg-row-wrap" style={{ gap: 5 }}>
                   <span className="hg-badge hg-badge-emerald">+{session.xpEarned} XP</span>
                   <span className="hg-badge hg-badge-cyan">+{session.bpEarned} BP</span>
                   <span className="hg-badge hg-badge-amber">+{session.zeniEarned} Zeni</span>
@@ -510,6 +513,7 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
       <RoutineBuilderModal
         isOpen={builderOpen}
         initialRoutine={editingRoutine}
+        unitDistance={fighter.unitDistance}
         onSave={onSaveRoutine}
         onClose={() => setBuilderOpen(false)}
       />

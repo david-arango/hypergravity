@@ -15,16 +15,19 @@ import {
   RoutineCategory,
   RoutineExerciseTemplate,
   StatAffinity,
+  UnitDistance,
 } from '../../types/game';
 import {
   EXERCISE_CATEGORIES,
   EXERCISE_LIBRARY,
   buildRoutineExerciseFromCatalog,
 } from '../../data/exerciseLibrary';
+import { formatDistance, toDistanceMiles } from '../../utils/progressionMath';
 
 interface RoutineBuilderModalProps {
   isOpen: boolean;
   initialRoutine?: CustomRoutine | null;
+  unitDistance?: UnitDistance;
   onSave: (routine: {
     id?: string;
     name: string;
@@ -47,7 +50,7 @@ const ROUTINE_CATEGORIES: { value: RoutineCategory; label: string }[] = [
 ];
 
 const FORMAT_OPTIONS: { value: ExerciseFormat; label: string }[] = [
-  { value: 'weighted', label: 'Weighted (lb/kg × reps)' },
+  { value: 'weighted', label: 'Weighted (load × reps)' },
   { value: 'bodyweight', label: 'Bodyweight (reps + opt. load)' },
   { value: 'timed', label: 'Timed Hold (seconds)' },
   { value: 'cardio', label: 'Cardio (min + distance)' },
@@ -71,6 +74,7 @@ function makeCustomExerciseId(name: string): string {
 export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
   isOpen,
   initialRoutine,
+  unitDistance = 'mi',
   onSave,
   onClose,
 }) => {
@@ -216,20 +220,20 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
       className="hg-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={initialRoutine ? 'Edit Custom Routine' : 'New Custom Routine'}
+      aria-label={initialRoutine?.id ? 'Edit Routine' : 'New Routine'}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         className="hg-modal anim-slam-in"
-        style={{ maxWidth: 820, display: 'flex', flexDirection: 'column', gap: 16 }}
+        style={{ maxWidth: 800, display: 'flex', flexDirection: 'column', gap: 14 }}
       >
         <div className="hg-panel-header" style={{ marginBottom: 0 }}>
           <div>
-            <span className="hg-section-kicker">Capsule Routine Forger</span>
+            <span className="hg-section-kicker">Routine Builder</span>
             <h2 className="hg-panel-title" style={{ marginTop: 2 }}>
-              {initialRoutine?.id ? 'Edit Custom Routine' : 'Create Custom Routine'}
+              {initialRoutine?.id ? 'Edit Routine' : 'New Routine'}
             </h2>
           </div>
           <button
@@ -242,7 +246,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="hg-col" style={{ gap: 14 }}>
+        <form onSubmit={handleSubmit} className="hg-col" style={{ gap: 13 }}>
           <div className="hg-grid-2">
             <label className="hg-col" style={{ gap: 5 }}>
               <span className="hg-text-xs font-mono hg-secondary" style={{ textTransform: 'uppercase' }}>
@@ -278,12 +282,12 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
 
           <label className="hg-col" style={{ gap: 5 }}>
             <span className="hg-text-xs font-mono hg-secondary" style={{ textTransform: 'uppercase' }}>
-              Training Notes (optional)
+              Notes (optional)
             </span>
             <input
               type="text"
               className="hg-input"
-              placeholder="Tempo cues, progression goal, gravity focus..."
+              placeholder="Tempo cues, progression goal..."
               value={notes}
               maxLength={220}
               onChange={(e) => setNotes(e.target.value)}
@@ -301,194 +305,215 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
           >
             <div className="hg-between" style={{ marginBottom: 10 }}>
               <span className="font-display" style={{ fontSize: '0.9rem', fontWeight: 700, textTransform: 'uppercase' }}>
-                Selected Exercises ({exercises.length})
+                Exercises ({exercises.length})
               </span>
               <span className="hg-text-xs font-mono hg-muted">
-                Configure targets & rest timers
+                Targets & rest
               </span>
             </div>
 
             {exercises.length === 0 ? (
               <div
                 className="hg-muted hg-text-sm"
-                style={{ textAlign: 'center', padding: '16px 8px', border: '1px dashed var(--border-steel)', borderRadius: 6 }}
+                style={{
+                  textAlign: 'center',
+                  padding: '14px 8px',
+                  border: '1px dashed var(--border-steel)',
+                  borderRadius: 6,
+                }}
               >
-                Pick movements from the library below or create a custom exercise.
+                Select exercises from the library below or add a custom exercise.
               </div>
             ) : (
               <div className="hg-col" style={{ gap: 8 }}>
-                {exercises.map((ex, idx) => (
-                  <div
-                    key={`${ex.exerciseId}-${idx}`}
-                    style={{
-                      background: 'var(--bg-panel)',
-                      border: '2px solid var(--ink-hard)',
-                      borderRadius: 8,
-                      padding: 10,
-                    }}
-                  >
-                    <div className="hg-between" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
-                      <div className="hg-row-wrap" style={{ gap: 6 }}>
-                        <span className="font-mono hg-text-xs hg-muted">#{idx + 1}</span>
-                        <strong style={{ fontSize: '0.92rem' }}>{ex.name}</strong>
-                        <span className={`hg-badge ${STAT_BADGE_CLASS[ex.statAffinity]}`}>
-                          {ex.statAffinity}
-                        </span>
-                        <span className="hg-badge hg-badge-muted">{ex.format}</span>
-                      </div>
-                      <div className="hg-row" style={{ gap: 4 }}>
-                        <button
-                          type="button"
-                          className="hg-btn-icon"
-                          disabled={idx === 0}
-                          onClick={() => handleMoveExercise(idx, -1)}
-                          aria-label={`Move ${ex.name} up`}
-                          style={{ opacity: idx === 0 ? 0.35 : 1 }}
-                        >
-                          <ArrowUp size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="hg-btn-icon"
-                          disabled={idx === exercises.length - 1}
-                          onClick={() => handleMoveExercise(idx, 1)}
-                          aria-label={`Move ${ex.name} down`}
-                          style={{ opacity: idx === exercises.length - 1 ? 0.35 : 1 }}
-                        >
-                          <ArrowDown size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="hg-btn-icon"
-                          onClick={() => handleRemoveExercise(idx)}
-                          aria-label={`Remove ${ex.name}`}
-                          style={{ color: '#fca5a5' }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-
+                {exercises.map((ex, idx) => {
+                  const displayDist = Number(
+                    formatDistance(ex.targetDistanceMiles, unitDistance)
+                  );
+                  return (
                     <div
+                      key={`${ex.exerciseId}-${idx}`}
                       style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
-                        gap: 8,
+                        background: 'var(--bg-panel)',
+                        border: '2px solid var(--ink-hard)',
+                        borderRadius: 8,
+                        padding: 10,
                       }}
                     >
-                      <label className="hg-col" style={{ gap: 3 }}>
-                        <span className="font-mono hg-text-xs hg-muted">SETS</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          className="hg-input font-mono"
-                          style={{ padding: '6px 8px' }}
-                          value={ex.targetSets}
-                          onChange={(e) =>
-                            handleUpdateExercise(idx, {
-                              targetSets: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
-                            })
-                          }
-                        />
-                      </label>
+                      <div className="hg-between" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
+                        <div className="hg-row-wrap" style={{ gap: 6 }}>
+                          <span className="font-mono hg-text-xs hg-muted">#{idx + 1}</span>
+                          <strong style={{ fontSize: '0.92rem' }}>{ex.name}</strong>
+                          <span className={`hg-badge ${STAT_BADGE_CLASS[ex.statAffinity]}`}>
+                            {ex.statAffinity}
+                          </span>
+                          <span className="hg-badge hg-badge-muted">{ex.format}</span>
+                        </div>
+                        <div className="hg-row" style={{ gap: 4 }}>
+                          <button
+                            type="button"
+                            className="hg-btn-icon"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveExercise(idx, -1)}
+                            aria-label={`Move ${ex.name} up`}
+                            style={{ opacity: idx === 0 ? 0.35 : 1 }}
+                          >
+                            <ArrowUp size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="hg-btn-icon"
+                            disabled={idx === exercises.length - 1}
+                            onClick={() => handleMoveExercise(idx, 1)}
+                            aria-label={`Move ${ex.name} down`}
+                            style={{ opacity: idx === exercises.length - 1 ? 0.35 : 1 }}
+                          >
+                            <ArrowDown size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="hg-btn-icon"
+                            onClick={() => handleRemoveExercise(idx)}
+                            aria-label={`Remove ${ex.name}`}
+                            style={{ color: '#fca5a5' }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
 
-                      {(ex.format === 'weighted' || ex.format === 'bodyweight') && (
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(108px, 1fr))',
+                          gap: 8,
+                        }}
+                      >
                         <label className="hg-col" style={{ gap: 3 }}>
-                          <span className="font-mono hg-text-xs hg-muted">TARGET REPS</span>
+                          <span className="font-mono hg-text-xs hg-muted">SETS</span>
                           <input
                             type="number"
+                            inputMode="numeric"
                             min={1}
-                            max={200}
+                            max={20}
                             className="hg-input font-mono"
-                            style={{ padding: '6px 8px' }}
-                            value={ex.targetReps}
+                            style={{ minHeight: 38, padding: '6px 8px' }}
+                            value={ex.targetSets}
                             onChange={(e) =>
                               handleUpdateExercise(idx, {
-                                targetReps: Math.max(1, Math.min(200, Number(e.target.value) || 1)),
+                                targetSets: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
                               })
                             }
                           />
                         </label>
-                      )}
 
-                      {ex.format === 'timed' && (
+                        {(ex.format === 'weighted' || ex.format === 'bodyweight') && (
+                          <label className="hg-col" style={{ gap: 3 }}>
+                            <span className="font-mono hg-text-xs hg-muted">REPS</span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              max={200}
+                              className="hg-input font-mono"
+                              style={{ minHeight: 38, padding: '6px 8px' }}
+                              value={ex.targetReps}
+                              onChange={(e) =>
+                                handleUpdateExercise(idx, {
+                                  targetReps: Math.max(1, Math.min(200, Number(e.target.value) || 1)),
+                                })
+                              }
+                            />
+                          </label>
+                        )}
+
+                        {ex.format === 'timed' && (
+                          <label className="hg-col" style={{ gap: 3 }}>
+                            <span className="font-mono hg-text-xs hg-muted">HOLD (SEC)</span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={5}
+                              max={3600}
+                              className="hg-input font-mono"
+                              style={{ minHeight: 38, padding: '6px 8px' }}
+                              value={ex.targetDurationSec}
+                              onChange={(e) =>
+                                handleUpdateExercise(idx, {
+                                  targetDurationSec: Math.max(5, Math.min(3600, Number(e.target.value) || 30)),
+                                })
+                              }
+                            />
+                          </label>
+                        )}
+
+                        {ex.format === 'cardio' && (
+                          <>
+                            <label className="hg-col" style={{ gap: 3 }}>
+                              <span className="font-mono hg-text-xs hg-muted">MIN</span>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                max={300}
+                                className="hg-input font-mono"
+                                style={{ minHeight: 38, padding: '6px 8px' }}
+                                value={Math.max(1, Math.round(ex.targetDurationSec / 60))}
+                                onChange={(e) =>
+                                  handleUpdateExercise(idx, {
+                                    targetDurationSec: Math.max(1, Number(e.target.value) || 1) * 60,
+                                  })
+                                }
+                              />
+                            </label>
+                            <label className="hg-col" style={{ gap: 3 }}>
+                              <span className="font-mono hg-text-xs hg-muted">
+                                DIST ({unitDistance.toUpperCase()})
+                              </span>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                max={160}
+                                step="0.1"
+                                className="hg-input font-mono"
+                                style={{ minHeight: 38, padding: '6px 8px' }}
+                                value={displayDist}
+                                onChange={(e) =>
+                                  handleUpdateExercise(idx, {
+                                    targetDistanceMiles: Math.max(
+                                      0,
+                                      Math.round(toDistanceMiles(Number(e.target.value) || 0, unitDistance) * 100) / 100
+                                    ),
+                                  })
+                                }
+                              />
+                            </label>
+                          </>
+                        )}
+
                         <label className="hg-col" style={{ gap: 3 }}>
-                          <span className="font-mono hg-text-xs hg-muted">HOLD (SEC)</span>
+                          <span className="font-mono hg-text-xs hg-muted">REST (SEC)</span>
                           <input
                             type="number"
-                            min={5}
-                            max={3600}
+                            inputMode="numeric"
+                            min={0}
+                            max={600}
+                            step={15}
                             className="hg-input font-mono"
-                            style={{ padding: '6px 8px' }}
-                            value={ex.targetDurationSec}
+                            style={{ minHeight: 38, padding: '6px 8px' }}
+                            value={ex.restSeconds}
                             onChange={(e) =>
                               handleUpdateExercise(idx, {
-                                targetDurationSec: Math.max(5, Math.min(3600, Number(e.target.value) || 30)),
+                                restSeconds: Math.max(0, Math.min(600, Number(e.target.value) || 0)),
                               })
                             }
                           />
                         </label>
-                      )}
-
-                      {ex.format === 'cardio' && (
-                        <>
-                          <label className="hg-col" style={{ gap: 3 }}>
-                            <span className="font-mono hg-text-xs hg-muted">DURATION (MIN)</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={300}
-                              className="hg-input font-mono"
-                              style={{ padding: '6px 8px' }}
-                              value={Math.max(1, Math.round(ex.targetDurationSec / 60))}
-                              onChange={(e) =>
-                                handleUpdateExercise(idx, {
-                                  targetDurationSec: Math.max(1, Number(e.target.value) || 1) * 60,
-                                })
-                              }
-                            />
-                          </label>
-                          <label className="hg-col" style={{ gap: 3 }}>
-                            <span className="font-mono hg-text-xs hg-muted">DIST (MI BASE)</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              step="0.1"
-                              className="hg-input font-mono"
-                              style={{ padding: '6px 8px' }}
-                              value={ex.targetDistanceMiles}
-                              onChange={(e) =>
-                                handleUpdateExercise(idx, {
-                                  targetDistanceMiles: Math.max(0, Number(e.target.value) || 0),
-                                })
-                              }
-                            />
-                          </label>
-                        </>
-                      )}
-
-                      <label className="hg-col" style={{ gap: 3 }}>
-                        <span className="font-mono hg-text-xs hg-muted">REST (SEC)</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={600}
-                          step={15}
-                          className="hg-input font-mono"
-                          style={{ padding: '6px 8px' }}
-                          value={ex.restSeconds}
-                          onChange={(e) =>
-                            handleUpdateExercise(idx, {
-                              restSeconds: Math.max(0, Math.min(600, Number(e.target.value) || 0)),
-                            })
-                          }
-                        />
-                      </label>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -504,7 +529,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
           >
             <div className="hg-between" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
               <span className="font-display" style={{ fontSize: '0.88rem', fontWeight: 700, textTransform: 'uppercase' }}>
-                Add Exercises
+                Exercise Library
               </span>
               <button
                 type="button"
@@ -512,7 +537,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                 onClick={() => setShowCustomForm((v) => !v)}
               >
                 <Sparkles size={14} />
-                {showCustomForm ? 'Back to Library' : 'New Custom Exercise'}
+                {showCustomForm ? 'Back to Library' : 'Custom Exercise'}
               </button>
             </div>
 
@@ -538,7 +563,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                     />
                   </label>
                   <label className="hg-col" style={{ gap: 4 }}>
-                    <span className="font-mono hg-text-xs hg-muted">LOG FORMAT</span>
+                    <span className="font-mono hg-text-xs hg-muted">FORMAT</span>
                     <select
                       className="hg-select"
                       value={customFormat}
@@ -586,7 +611,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                     className="hg-btn hg-btn-emerald hg-btn-sm"
                     onClick={handleAddCustomExercise}
                   >
-                    <Plus size={14} /> Add Custom to Routine
+                    <Plus size={14} /> Add Custom Exercise
                   </button>
                 </div>
               </div>
@@ -597,23 +622,24 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                     size={15}
                     style={{
                       position: 'absolute',
-                      left: 10,
+                      left: 11,
                       top: '50%',
                       transform: 'translateY(-50%)',
                       color: 'var(--text-muted)',
                     }}
                   />
                   <input
-                    type="text"
+                    type="search"
+                    enterKeyHint="search"
                     className="hg-input"
-                    style={{ paddingLeft: 32, paddingTop: 7, paddingBottom: 7 }}
-                    placeholder="Search 36 movements by name, equipment, or format..."
+                    style={{ paddingLeft: 34 }}
+                    placeholder="Search 36 movements..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
 
-                <div className="hg-row-wrap" style={{ gap: 6, marginBottom: 10 }}>
+                <div className="hg-pill-strip" style={{ marginBottom: 10 }}>
                   {(['All', ...EXERCISE_CATEGORIES] as const).map((cat) => {
                     const active = categoryFilter === cat;
                     return (
@@ -622,7 +648,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                         type="button"
                         onClick={() => setCategoryFilter(cat)}
                         className={`hg-badge ${active ? 'hg-badge-amber' : 'hg-badge-muted'}`}
-                        style={{ cursor: 'pointer', padding: '4px 9px' }}
+                        style={{ cursor: 'pointer', padding: '5px 10px' }}
                       >
                         {cat}
                       </button>
@@ -634,8 +660,9 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                   style={{
                     maxHeight: 210,
                     overflowY: 'auto',
+                    overscrollBehavior: 'contain',
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
                     gap: 6,
                     paddingRight: 2,
                   }}
@@ -646,6 +673,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                       type="button"
                       onClick={() => handleAddFromCatalog(item)}
                       style={{
+                        minHeight: 44,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -683,7 +711,7 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                   ))}
                   {filteredCatalog.length === 0 && (
                     <div className="hg-muted hg-text-sm" style={{ padding: 12 }}>
-                      No exercises match "{searchQuery}". Try creating a custom exercise!
+                      No exercises match "{searchQuery}". Use Custom Exercise to add it.
                     </div>
                   )}
                 </div>

@@ -56,7 +56,6 @@ const MAX_KI = 100;
 
 function getEffectiveMoveBpCost(move: SignatureMove): number {
   if (move.bpCost > 0) return move.bpCost;
-  // Fallback when catalog defines ki-scaled signature moves with bpCost: 0
   return Math.round(32 + Math.max(0, move.kiCost - 20) * 0.45);
 }
 
@@ -126,12 +125,13 @@ export function BossDuelStage({
   const [bossFlare, setBossFlare] = useState<{ label: string; color: string; key: number } | null>(null);
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [combatLog, setCombatLog] = useState<string[]>([
-    `${boss.name} enters the arena (PL ${boss.powerLevelDisplay.toLocaleString()})!`,
+    `${boss.name} enters the arena (PL ${boss.powerLevelDisplay.toLocaleString()}).`,
     fighter.lineage === 'cyber'
       ? `Infinite Reactor online: ${fighter.name} opens with 40 Ki.`
-      : `${fighter.name} takes stance. Read telegraphs and manage your BP!`,
+      : `${fighter.name} takes stance. Read telegraphs and manage your BP.`,
   ]);
   const [duelResult, setDuelResult] = useState<DuelCompletionResult | null>(null);
+  const [defeatReason, setDefeatReason] = useState<'hp' | 'bp'>('bp');
   const [confirmRetreat, setConfirmRetreat] = useState<boolean>(false);
 
   const timersRef = useRef<number[]>([]);
@@ -145,9 +145,9 @@ export function BossDuelStage({
     };
   }, []);
 
-  // Edge case: entered with insufficient BP to act
   useEffect(() => {
     if (!duelResult && fighter.battlePoints < MIN_ACTION_BP) {
+      setDefeatReason('bp');
       setDuelResult({
         outcome: 'defeat',
         bpSpent: 0,
@@ -223,8 +223,9 @@ export function BossDuelStage({
     });
   };
 
-  const finishDefeat = (finalBpSpent: number, turnsUsed: number) => {
+  const finishDefeat = (finalBpSpent: number, turnsUsed: number, reason: 'hp' | 'bp') => {
     setIsBusy(false);
+    setDefeatReason(reason);
     setDuelResult({
       outcome: 'defeat',
       bpSpent: finalBpSpent,
@@ -271,19 +272,17 @@ export function BossDuelStage({
     let nextPlayerKi = playerKi;
     let nextBossHp = bossHp;
     let nextFocus = focusCharged;
-    let nextFormIdx = activeFormIdx;
     let nextBossFortified = bossFortified;
-    let nextBossGuardPct = bossGuardPct;
+    const nextBossGuardPct = bossGuardPct;
 
     const formMult = activeForm.powerMult;
     const focusMult = focusCharged ? 1.25 : 1.0;
     const primalMult = fighter.lineage === 'primal' && playerHp / fighter.stats.maxHp < 0.4 ? 1.22 : 1.0;
-    const guardReductMult = bossFortified ? 1 - bossGuardPct : 1.0;
+    const guardReductMult = bossFortified ? 1 - nextBossGuardPct : 1.0;
 
     let playerBeatDelay = 520;
     const isGuarding = actionType === 'guard';
 
-    // === 1. Player Action Phase ===
     if (actionType === 'strike') {
       const kiGain = fighter.lineage === 'terran' ? 21 : 18;
       const raw =
@@ -304,7 +303,7 @@ export function BossDuelStage({
       spawnPopup('boss', `-${dmg}`, primalMult > 1 ? '#fbbf24' : '#f8fafc');
       spawnPopup('player', `+${kiGain} KI`, '#38bdf8');
       pushLog(
-        `T${turn}: Strike Combo hits ${boss.name} for ${dmg} DMG (+${kiGain} Ki)${
+        `T${turn}: Strike hits ${boss.name} for ${dmg} DMG (+${kiGain} Ki)${
           primalMult > 1 ? ' [Limit Breaker]' : ''
         }.`
       );
@@ -314,7 +313,7 @@ export function BossDuelStage({
       setPlayerState('guard');
       playGuardDeflect(muted);
       spawnPopup('player', `+${kiGain} KI`, '#38bdf8');
-      pushLog(`T${turn}: Braced in Guard stance (-68% incoming DMG, +${kiGain} Ki).`);
+      pushLog(`T${turn}: Guard stance (-68% incoming DMG, +${kiGain} Ki).`);
       playerBeatDelay = 340;
     } else if (actionType === 'charge') {
       const kiGain = fighter.lineage === 'terran' ? 51 : 44;
@@ -322,18 +321,17 @@ export function BossDuelStage({
       nextFocus = true;
       setPlayerState('beam');
       playPowerUpFanfare(muted);
-      spawnPopup('player', `+${kiGain} KI • FOCUS`, '#38bdf8');
-      pushLog(`T${turn}: Ki Charge surges +${kiGain} Ki & primes +25% Focus Surge!`);
+      spawnPopup('player', `+${kiGain} KI · FOCUS`, '#38bdf8');
+      pushLog(`T${turn}: Ki Charge surges +${kiGain} Ki & primes +25% Focus.`);
       playerBeatDelay = 450;
     } else if (actionType === 'transform') {
-      nextFormIdx = maxFormIndex;
       const targetForm = unlockedForms[maxFormIndex];
       setActiveFormIdx(maxFormIndex);
       setPlayerState('beam');
       playPowerUpFanfare(muted);
       spawnPopup('player', `${targetForm.shortTag} ${targetForm.powerMult}×`, targetForm.auraColor);
       pushLog(
-        `T${turn}: TRANSFORMED into ${targetForm.name}! Power output ×${targetForm.powerMult}.`
+        `T${turn}: Transformed into ${targetForm.name} (×${targetForm.powerMult}).`
       );
       playerBeatDelay = 520;
     } else if (actionType === 'move' && move) {
@@ -364,13 +362,13 @@ export function BossDuelStage({
       playBeamBlast(muted);
       spawnPopup(
         'boss',
-        `-${dmg}${isCrit ? ' CRIT!' : ''}`,
+        `-${dmg}${isCrit ? ' CRIT' : ''}`,
         isCrit ? '#fde047' : move.beamCoreColor
       );
       pushLog(
-        `T${turn}: ${move.name}${move.hitCount > 1 ? ` (${move.hitCount}-Hit)` : ''} blasts for ${dmg} DMG${
-          isCrit ? ' CRIT!' : ''
-        }`
+        `T${turn}: ${move.name}${move.hitCount > 1 ? ` (${move.hitCount}×)` : ''} deals ${dmg} DMG${
+          isCrit ? ' CRIT' : ''
+        }.`
       );
       playerBeatDelay = 720;
     }
@@ -380,17 +378,15 @@ export function BossDuelStage({
     setBossHp(nextBossHp);
     setBossFortified(nextBossFortified);
 
-    // Check Boss KO before counter-attack
     if (nextBossHp <= 0) {
       schedule(() => {
         setBeamEffect(null);
-        pushLog(`VICTORY! ${boss.name} defeated in ${turn} turns (${nextBpSpent} BP spent).`);
+        pushLog(`Victory: ${boss.name} defeated in ${turn} turns (${nextBpSpent} BP spent).`);
         finishVictory(nextBpSpent, turn);
       }, playerBeatDelay);
       return;
     }
 
-    // === 2. Boss Counter-Attack Phase ===
     schedule(() => {
       setBeamEffect(null);
       const intent = currentIntent;
@@ -403,7 +399,7 @@ export function BossDuelStage({
         setPlayerState(isGuarding ? 'guard' : 'idle');
         playGuardDeflect(muted);
         spawnPopup('boss', `SHIELD ${Math.round(gPct * 100)}%`, '#67e8f9');
-        pushLog(`Boss uses ${intent.label}: next hit reduced by ${Math.round(gPct * 100)}%.`);
+        pushLog(`${boss.name} uses ${intent.label}: next hit reduced by ${Math.round(gPct * 100)}%.`);
       } else {
         const isUlt = intent.type === 'ultimate';
         const isHeavy = intent.type === 'heavy';
@@ -428,38 +424,36 @@ export function BossDuelStage({
             setBossHp(nextBossHp);
             spawnPopup('boss', `REFLECT -${reflect}`, '#fbbf24');
             pushLog(
-              `Guard deflects ${intent.label}! Took ${incoming} DMG and reflected ${reflect} back.`
+              `Guard deflects ${intent.label}: took ${incoming} DMG and reflected ${reflect}.`
             );
           } else {
-            pushLog(`Guard absorbs ${intent.label} (reduced to ${incoming} DMG).`);
+            pushLog(`Guard absorbs ${intent.label} (${incoming} DMG).`);
           }
         } else {
           playImpactHit(muted);
           setPlayerState('hit');
           spawnPopup('player', `-${incoming}`, isUlt ? '#f87171' : '#fca5a5');
-          pushLog(`${boss.name} strikes with ${intent.label} for ${incoming} DMG.`);
+          pushLog(`${boss.name} hits with ${intent.label} for ${incoming} DMG.`);
         }
       }
 
-      // Reset poses & finalize turn after brief beat
       schedule(() => {
         setBossFlare(null);
         setPlayerState('idle');
         setBossState('idle');
 
         if (nextBossHp <= 0) {
-          pushLog(`COUNTER KO! ${boss.name} defeated in ${turn} turns!`);
+          pushLog(`Counter KO: ${boss.name} defeated in ${turn} turns.`);
           finishVictory(nextBpSpent, turn);
           return;
         }
 
         if (nextPlayerHp <= 0) {
-          pushLog(`DEFEAT! Overwhelmed by ${boss.name} on Turn ${turn}.`);
-          finishDefeat(nextBpSpent, turn);
+          pushLog(`Defeat: knocked out by ${boss.name} on Turn ${turn}.`);
+          finishDefeat(nextBpSpent, turn, 'hp');
           return;
         }
 
-        // Veridian Regeneration perk: heal 6% Max HP each turn after turn 1
         let regenHp = nextPlayerHp;
         if (fighter.lineage === 'veridian' && turn >= 2 && nextPlayerHp < fighter.stats.maxHp) {
           const heal = Math.max(1, Math.round(fighter.stats.maxHp * 0.06));
@@ -469,10 +463,9 @@ export function BossDuelStage({
           pushLog(`Veridian Regeneration restores +${regenHp - nextPlayerHp} HP.`);
         }
 
-        // Out of BP to take any action -> Defeat
         if (nextBp < MIN_ACTION_BP) {
-          pushLog(`BP DEPLETED (${nextBp} BP left). Return to the Gravity Chamber to train!`);
-          finishDefeat(nextBpSpent, turn);
+          pushLog(`BP depleted (${nextBp} BP left). Log a workout in Gravity Gym to recharge.`);
+          finishDefeat(nextBpSpent, turn, 'bp');
           return;
         }
 
@@ -506,35 +499,36 @@ export function BossDuelStage({
   };
 
   return (
-    <div className="hg-col" style={{ gap: 14, position: 'relative' }}>
+    <div className="hg-col" style={{ gap: 10, position: 'relative' }}>
       {/* Top Duel HUD Bar */}
       <div
         className="hg-panel"
         style={{
-          padding: '10px 14px',
+          padding: '9px 12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 10,
+          gap: 8,
         }}
       >
-        <div className="hg-row" style={{ gap: 10 }}>
+        <div className="hg-row-wrap" style={{ gap: 8 }}>
           <span className="hg-badge hg-badge-amber">
-            {isReplay ? 'REPLAY DUEL' : `STAGE 0${boss.order}`}
+            {isReplay ? 'REPLAY' : `STAGE 0${boss.order}`}
           </span>
-          <span className="font-display" style={{ fontWeight: 700, fontSize: '1.05rem', textTransform: 'uppercase' }}>
+          <span className="font-display" style={{ fontWeight: 700, fontSize: '0.98rem', textTransform: 'uppercase' }}>
             {fighter.name} <span className="hg-muted">VS</span> {boss.name}
           </span>
         </div>
 
-        <div className="hg-row-wrap" style={{ gap: 8 }}>
+        <div className="hg-row-wrap" style={{ gap: 6 }}>
           <span className="hg-stat-chip bp">
             <Zap size={13} /> {currentBp} BP
           </span>
-          <span className="hg-badge hg-badge-muted">TURN {turn}</span>
+          <span className="hg-badge hg-badge-muted">T{turn}</span>
           {!confirmRetreat ? (
             <button
+              type="button"
               className="hg-btn hg-btn-ghost hg-btn-sm"
               disabled={isBusy || Boolean(duelResult)}
               onClick={() => (bpSpent === 0 ? onExit() : setConfirmRetreat(true))}
@@ -542,12 +536,12 @@ export function BossDuelStage({
               <ArrowLeft size={14} /> {bpSpent === 0 ? 'Exit' : 'Retreat'}
             </button>
           ) : (
-            <div className="hg-row" style={{ gap: 6 }}>
-              <button className="hg-btn hg-btn-danger hg-btn-sm" onClick={handleRetreatConfirm}>
-                Confirm Retreat (-{bpSpent} BP)
+            <div className="hg-row" style={{ gap: 5 }}>
+              <button type="button" className="hg-btn hg-btn-danger hg-btn-sm" onClick={handleRetreatConfirm}>
+                Retreat (-{bpSpent} BP)
               </button>
-              <button className="hg-btn hg-btn-ghost hg-btn-sm" onClick={() => setConfirmRetreat(false)}>
-                Cancel
+              <button type="button" className="hg-btn hg-btn-ghost hg-btn-sm" onClick={() => setConfirmRetreat(false)}>
+                Keep Fighting
               </button>
             </div>
           )}
@@ -557,7 +551,7 @@ export function BossDuelStage({
       {/* Boss Telegraph Banner */}
       <div
         style={{
-          padding: '10px 14px',
+          padding: '8px 12px',
           borderRadius: 8,
           border: `2px solid ${
             currentIntent.type === 'ultimate'
@@ -576,41 +570,40 @@ export function BossDuelStage({
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: 10,
+          gap: 8,
           boxShadow: 'var(--shadow-ink)',
         }}
       >
-        <div className="hg-row" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <div className="hg-row-wrap" style={{ gap: 8 }}>
           <span className={`hg-badge ${intentMeta.cls}`}>
-            {currentIntent.type === 'ultimate' && <AlertTriangle size={12} />}
-            NEXT INTENT: {intentMeta.label}
+            {currentIntent.type === 'ultimate' && <AlertTriangle size={11} />}
+            {intentMeta.label}
           </span>
           <strong className="font-display" style={{ textTransform: 'uppercase', letterSpacing: '0.03em' }}>
             {currentIntent.label}
           </strong>
-          <span className="hg-secondary hg-text-sm">{currentIntent.telegraphText}</span>
+          <span className="hg-secondary hg-text-xs">{currentIntent.telegraphText}</span>
         </div>
         {currentIntent.type === 'ultimate' || currentIntent.type === 'heavy' ? (
           <span className="hg-badge hg-badge-emerald">
             <Shield size={11} /> GUARD REFLECTS
           </span>
         ) : currentIntent.type === 'fortify' ? (
-          <span className="hg-badge hg-badge-cyan">GOOD TURN TO CHARGE</span>
+          <span className="hg-badge hg-badge-cyan">CHARGE WINDOW</span>
         ) : null}
       </div>
 
-      {/* Main Arena Stage */}
+      {/* Main Arena Stage (Compacted vertically so Action Deck stays reachable on phones) */}
       <div
         className="hg-panel"
         style={{
-          padding: '16px 14px 12px',
+          padding: '12px 12px 10px',
           overflow: 'hidden',
           background: `radial-gradient(ellipse 55% 65% at 22% 56%, ${activeForm.auraColor}22, transparent 70%), radial-gradient(ellipse 55% 65% at 78% 56%, ${boss.themeColor}28, transparent 70%), linear-gradient(180deg, #101722 0%, #0b1017 75%, #161d28 100%)`,
-          minHeight: 330,
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          gap: 12,
+          gap: 8,
         }}
       >
         {/* Top Vitality Bars */}
@@ -618,24 +611,24 @@ export function BossDuelStage({
           style={{
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
-            gap: 14,
+            gap: 10,
             zIndex: 3,
           }}
         >
           {/* Player Vital Bar */}
-          <div className="hg-col" style={{ gap: 5 }}>
-            <div className="hg-between" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <span className="font-display" style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+          <div className="hg-col" style={{ gap: 4 }}>
+            <div className="hg-between" style={{ gap: 4, flexWrap: 'wrap' }}>
+              <span className="font-display" style={{ fontWeight: 700, fontSize: '0.86rem' }}>
                 {fighter.name}{' '}
-                <span className="hg-badge hg-badge-amber" style={{ marginLeft: 4 }}>
+                <span className="hg-badge hg-badge-amber" style={{ marginLeft: 3 }}>
                   {activeForm.shortTag}
                 </span>
               </span>
               <span className="scouter-num hg-text-xs">
-                {playerHp}/{fighter.stats.maxHp} HP
+                {playerHp}/{fighter.stats.maxHp}
               </span>
             </div>
-            <div className="hg-bar-track" style={{ height: 14 }}>
+            <div className="hg-bar-track" style={{ height: 12 }}>
               <div
                 className="hg-bar-fill hp"
                 style={{
@@ -648,22 +641,25 @@ export function BossDuelStage({
               />
             </div>
             <div className="hg-between" style={{ gap: 6 }}>
-              <div className="hg-bar-track" style={{ height: 9, flex: 1 }}>
+              <div className="hg-bar-track" style={{ height: 8, flex: 1 }}>
                 <div className="hg-bar-fill ki" style={{ width: `${playerKiPct}%` }} />
               </div>
-              <span className="scouter-num hg-text-xs" style={{ color: 'var(--accent-sky)', minWidth: 58, textAlign: 'right' }}>
-                {playerKi}/{MAX_KI} KI
+              <span
+                className="scouter-num hg-text-xs"
+                style={{ color: 'var(--accent-sky)', minWidth: 50, textAlign: 'right' }}
+              >
+                {playerKi} KI
               </span>
             </div>
-            <div className="hg-row-wrap" style={{ gap: 5 }}>
+            <div className="hg-row-wrap" style={{ gap: 4 }}>
               {focusCharged && (
                 <span className="hg-badge hg-badge-cyan">
-                  <Sparkles size={10} /> FOCUS +25%
+                  <Sparkles size={10} /> +25%
                 </span>
               )}
               {primalActive && (
                 <span className="hg-badge hg-badge-amber">
-                  <Flame size={10} /> LIMIT BREAKER +22%
+                  <Flame size={10} /> +22%
                 </span>
               )}
               <span className="hg-badge hg-badge-muted">{lineageDef.perkName}</span>
@@ -671,22 +667,25 @@ export function BossDuelStage({
           </div>
 
           {/* Boss Vital Bar */}
-          <div className="hg-col" style={{ gap: 5 }}>
-            <div className="hg-between" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <div className="hg-col" style={{ gap: 4 }}>
+            <div className="hg-between" style={{ gap: 4, flexWrap: 'wrap' }}>
               <span className="scouter-num hg-text-xs">
-                {bossHp}/{boss.maxHp} HP
+                {bossHp}/{boss.maxHp}
               </span>
-              <span className="font-display" style={{ fontWeight: 700, fontSize: '0.9rem', textAlign: 'right' }}>
+              <span
+                className="font-display"
+                style={{ fontWeight: 700, fontSize: '0.86rem', textAlign: 'right' }}
+              >
                 {boss.name}
               </span>
             </div>
-            <div className="hg-bar-track" style={{ height: 14 }}>
+            <div className="hg-bar-track" style={{ height: 12 }}>
               <div className="hg-bar-fill boss-hp" style={{ width: `${bossHpPct}%`, marginLeft: 'auto' }} />
             </div>
-            <div className="hg-row-wrap" style={{ justifyContent: 'flex-end', gap: 5 }}>
+            <div className="hg-row-wrap" style={{ justifyContent: 'flex-end', gap: 4 }}>
               {bossFortified && (
                 <span className="hg-badge hg-badge-cyan">
-                  <Shield size={10} /> SHIELDED (-{Math.round(bossGuardPct * 100)}%)
+                  <Shield size={10} /> -{Math.round(bossGuardPct * 100)}%
                 </span>
               )}
               <span className="hg-badge hg-badge-muted">
@@ -703,12 +702,13 @@ export function BossDuelStage({
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
             alignItems: 'end',
-            minHeight: 228,
-            paddingTop: 12,
+            minHeight: 168,
+            paddingTop: 6,
           }}
         >
           {/* Player Side */}
           <div
+            className="hg-avatar-duel-svg"
             style={{
               display: 'flex',
               justifyContent: 'center',
@@ -722,20 +722,20 @@ export function BossDuelStage({
               appearance={fighter.appearance}
               level={fighter.level}
               activeFormIndex={activeFormIdx}
-              size={188}
+              size={186}
               charging={playerState === 'beam' || focusCharged}
               actionState={playerState}
             />
             <div
               style={{
                 position: 'absolute',
-                top: 4,
-                left: '50%',
-                transform: 'translateX(-50%)',
+                top: 2,
+                left: 0,
+                right: 0,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 4,
+                gap: 3,
                 pointerEvents: 'none',
                 zIndex: 10,
               }}
@@ -747,7 +747,7 @@ export function BossDuelStage({
                     key={p.id}
                     className="font-display anim-slam-in"
                     style={{
-                      fontSize: '1.1rem',
+                      fontSize: '1.05rem',
                       fontWeight: 800,
                       color: p.color,
                       textShadow: '0 2px 0 #040609, 0 0 8px #040609',
@@ -762,6 +762,7 @@ export function BossDuelStage({
 
           {/* Boss Side */}
           <div
+            className="hg-avatar-duel-svg"
             style={{
               display: 'flex',
               justifyContent: 'center',
@@ -772,19 +773,19 @@ export function BossDuelStage({
           >
             <BossAvatarSVG
               bossId={boss.id}
-              size={194}
+              size={190}
               actionState={bossState}
             />
             <div
               style={{
                 position: 'absolute',
-                top: 4,
-                left: '50%',
-                transform: 'translateX(-50%)',
+                top: 2,
+                left: 0,
+                right: 0,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 4,
+                gap: 3,
                 pointerEvents: 'none',
                 zIndex: 10,
               }}
@@ -796,7 +797,7 @@ export function BossDuelStage({
                     key={p.id}
                     className="font-display anim-slam-in"
                     style={{
-                      fontSize: '1.25rem',
+                      fontSize: '1.2rem',
                       fontWeight: 800,
                       color: p.color,
                       textShadow: '0 2px 0 #040609, 0 0 10px #040609',
@@ -819,13 +820,13 @@ export function BossDuelStage({
                 left: '24%',
                 right: '16%',
                 top: '42%',
-                height: beamEffect.hitCount > 1 ? 42 : 52,
-                transform: 'translateY(-50%)',
+                height: beamEffect.hitCount > 1 ? 40 : 48,
+                marginTop: beamEffect.hitCount > 1 ? -20 : -24,
                 zIndex: 6,
                 pointerEvents: 'none',
                 borderRadius: '99px 18px 18px 99px',
                 background: `linear-gradient(180deg, ${beamEffect.color} 0%, ${beamEffect.coreColor} 38%, #ffffff 50%, ${beamEffect.coreColor} 62%, ${beamEffect.color} 100%)`,
-                boxShadow: `0 0 28px ${beamEffect.color}, 0 0 10px #ffffff`,
+                boxShadow: `0 0 24px ${beamEffect.color}, 0 0 8px #ffffff`,
                 border: '2px solid #040609',
                 display: 'flex',
                 alignItems: 'center',
@@ -837,7 +838,7 @@ export function BossDuelStage({
                 style={{
                   color: '#040609',
                   fontWeight: 800,
-                  fontSize: '0.8rem',
+                  fontSize: '0.78rem',
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase',
                 }}
@@ -848,18 +849,20 @@ export function BossDuelStage({
             </div>
           )}
 
-          {/* Boss Attack Callout Flash */}
+          {/* Boss Attack Callout Flash (transform-safe centering) */}
           {bossFlare && (
             <div
               key={bossFlare.key}
               className="anim-slam-in"
               style={{
                 position: 'absolute',
-                top: '20%',
-                left: '50%',
-                transform: 'translateX(-50%)',
+                top: '18%',
+                left: 0,
+                right: 0,
+                marginInline: 'auto',
+                width: 'fit-content',
                 zIndex: 7,
-                padding: '6px 16px',
+                padding: '5px 14px',
                 background: '#0b0f16',
                 border: `2px solid ${bossFlare.color}`,
                 borderRadius: 6,
@@ -874,10 +877,10 @@ export function BossDuelStage({
                   fontWeight: 800,
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase',
-                  fontSize: '0.88rem',
+                  fontSize: '0.84rem',
                 }}
               >
-                {bossFlare.label}!
+                {bossFlare.label}
               </span>
             </div>
           )}
@@ -888,30 +891,30 @@ export function BossDuelStage({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-          gap: 14,
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: 12,
           alignItems: 'start',
         }}
       >
         {/* Player Action Deck */}
-        <section className="hg-panel" style={{ padding: 14 }}>
-          <div className="hg-between" style={{ marginBottom: 10 }}>
-            <span className="hg-section-kicker">TACTICAL ACTION DECK</span>
+        <section className="hg-panel" style={{ padding: 12 }}>
+          <div className="hg-between" style={{ marginBottom: 8 }}>
+            <span className="hg-section-kicker">TACTICAL ACTIONS</span>
             <span className="font-mono hg-text-xs hg-muted">SPENT: {bpSpent} BP</span>
           </div>
 
-          {/* Core Combat Commands */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))',
+              gridTemplateColumns: 'repeat(2, 1fr)',
               gap: 8,
               marginBottom: 10,
             }}
           >
             <button
+              type="button"
               className="hg-btn hg-btn-primary"
-              style={{ flexDirection: 'column', gap: 2, padding: '10px 8px', whiteSpace: 'normal', textAlign: 'center' }}
+              style={{ flexDirection: 'column', gap: 2, padding: '8px', whiteSpace: 'normal', textAlign: 'center' }}
               disabled={isBusy || Boolean(duelResult) || currentBp < STRIKE_BP}
               onClick={() => runTurn('strike')}
             >
@@ -919,13 +922,14 @@ export function BossDuelStage({
                 <Swords size={14} /> Strike
               </span>
               <span className="font-mono" style={{ fontSize: '0.67rem', opacity: 0.9 }}>
-                {STRIKE_BP} BP • +{fighter.lineage === 'terran' ? 21 : 18} KI
+                {STRIKE_BP} BP · +{fighter.lineage === 'terran' ? 21 : 18} Ki
               </span>
             </button>
 
             <button
+              type="button"
               className="hg-btn hg-btn-emerald"
-              style={{ flexDirection: 'column', gap: 2, padding: '10px 8px', whiteSpace: 'normal', textAlign: 'center' }}
+              style={{ flexDirection: 'column', gap: 2, padding: '8px', whiteSpace: 'normal', textAlign: 'center' }}
               disabled={isBusy || Boolean(duelResult) || currentBp < GUARD_BP}
               onClick={() => runTurn('guard')}
             >
@@ -933,13 +937,14 @@ export function BossDuelStage({
                 <Shield size={14} /> Guard
               </span>
               <span className="font-mono" style={{ fontSize: '0.67rem', opacity: 0.9 }}>
-                {GUARD_BP} BP • -68% / +16 KI
+                {GUARD_BP} BP · -68% / +16 Ki
               </span>
             </button>
 
             <button
+              type="button"
               className="hg-btn hg-btn-cyan"
-              style={{ flexDirection: 'column', gap: 2, padding: '10px 8px', whiteSpace: 'normal', textAlign: 'center' }}
+              style={{ flexDirection: 'column', gap: 2, padding: '8px', whiteSpace: 'normal', textAlign: 'center' }}
               disabled={isBusy || Boolean(duelResult) || currentBp < CHARGE_BP}
               onClick={() => runTurn('charge')}
             >
@@ -947,16 +952,17 @@ export function BossDuelStage({
                 <Zap size={14} /> Ki Charge
               </span>
               <span className="font-mono" style={{ fontSize: '0.67rem', opacity: 0.9 }}>
-                {CHARGE_BP} BP • +{fighter.lineage === 'terran' ? 51 : 44} KI
+                {CHARGE_BP} BP · +{fighter.lineage === 'terran' ? 51 : 44} Ki
               </span>
             </button>
 
             <button
+              type="button"
               className="hg-btn hg-btn-ghost"
               style={{
                 flexDirection: 'column',
                 gap: 2,
-                padding: '10px 8px',
+                padding: '8px',
                 whiteSpace: 'normal',
                 textAlign: 'center',
                 borderColor: canTransform ? 'var(--accent-gold)' : undefined,
@@ -972,18 +978,18 @@ export function BossDuelStage({
                   ? 'Lv 50+ Form'
                   : activeFormIdx >= maxFormIndex
                   ? 'MAX FORM'
-                  : `${TRANSFORM_BP} BP • ${unlockedForms[maxFormIndex].shortTag}`}
+                  : `${TRANSFORM_BP} BP · ${unlockedForms[maxFormIndex].shortTag}`}
               </span>
             </button>
           </div>
 
-          {/* Equipped Signature Techniques */}
+          {/* Equipped Signature Moves */}
           <div className="hg-text-xs font-mono hg-muted" style={{ marginBottom: 6, letterSpacing: '0.08em' }}>
-            SIGNATURE TECHNIQUES
+            SIGNATURE MOVES
           </div>
-          <div className="hg-col" style={{ gap: 7 }}>
+          <div className="hg-col" style={{ gap: 6 }}>
             {equippedMoves.length === 0 ? (
-              <div className="hg-text-xs hg-muted">No signature moves equipped.</div>
+              <div className="hg-text-xs hg-muted">No Signature Moves equipped.</div>
             ) : (
               equippedMoves.map((move) => {
                 const effBp = getEffectiveMoveBpCost(move);
@@ -995,6 +1001,7 @@ export function BossDuelStage({
                 return (
                   <button
                     key={move.id}
+                    type="button"
                     className="hg-btn hg-btn-ghost"
                     disabled={disabled}
                     onClick={() => runTurn('move', move)}
@@ -1002,22 +1009,22 @@ export function BossDuelStage({
                       width: '100%',
                       justifyContent: 'space-between',
                       borderLeft: `4px solid ${move.beamColor}`,
-                      padding: '9px 12px',
+                      padding: '8px 11px',
                     }}
                   >
-                    <span className="hg-row" style={{ gap: 7 }}>
+                    <span className="hg-row" style={{ gap: 6 }}>
                       <Sparkles size={14} color={move.beamColor} />
                       <span>
                         {move.name}
                         {move.hitCount > 1 && (
-                          <span className="hg-muted" style={{ fontSize: '0.7rem', marginLeft: 5 }}>
+                          <span className="hg-muted" style={{ fontSize: '0.7rem', marginLeft: 4 }}>
                             ({move.hitCount}×)
                           </span>
                         )}
                       </span>
                     </span>
                     <span className="font-mono" style={{ fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
-                      {effBp} BP • {move.kiCost} KI
+                      {effBp} BP · {move.kiCost} Ki
                     </span>
                   </button>
                 );
@@ -1027,23 +1034,23 @@ export function BossDuelStage({
         </section>
 
         {/* Scrolling Combat Log */}
-        <section className="hg-panel" style={{ padding: 14 }}>
-          <div className="hg-between" style={{ marginBottom: 10 }}>
+        <section className="hg-panel" style={{ padding: 12 }}>
+          <div className="hg-between" style={{ marginBottom: 8 }}>
             <span className="hg-section-kicker">COMBAT FEED</span>
-            <span className="font-mono hg-text-xs hg-muted">LAST 5 BEATS</span>
+            <span className="font-mono hg-text-xs hg-muted">LAST 5 TURNS</span>
           </div>
-          <div className="hg-col" style={{ gap: 6 }}>
+          <div className="hg-col" style={{ gap: 5 }}>
             {combatLog.slice(-5).map((line, idx, arr) => {
               const isLatest = idx === arr.length - 1;
               return (
                 <div
                   key={`${turn}-${idx}-${line.slice(0, 14)}`}
                   style={{
-                    padding: '7px 10px',
+                    padding: '6px 9px',
                     background: isLatest ? 'rgba(245, 158, 11, 0.1)' : 'var(--bg-input)',
                     border: `1px solid ${isLatest ? 'rgba(245, 158, 11, 0.45)' : 'var(--border-steel)'}`,
                     borderRadius: 6,
-                    fontSize: '0.82rem',
+                    fontSize: '0.78rem',
                     color: isLatest ? 'var(--text-primary)' : 'var(--text-secondary)',
                     fontFamily: 'var(--font-mono)',
                   }}
@@ -1059,7 +1066,7 @@ export function BossDuelStage({
       {/* Outcome Overlay */}
       {duelResult && (
         <div className="hg-modal-backdrop">
-          <div className="hg-modal anim-slam-in" style={{ maxWidth: 460, textAlign: 'center' }}>
+          <div className="hg-modal anim-slam-in" style={{ maxWidth: 450, textAlign: 'center' }}>
             <div className="hg-col" style={{ gap: 14, alignItems: 'center' }}>
               <span
                 className={`hg-badge ${
@@ -1082,7 +1089,7 @@ export function BossDuelStage({
               <h2
                 className="font-display"
                 style={{
-                  fontSize: '2rem',
+                  fontSize: '1.85rem',
                   fontWeight: 800,
                   textTransform: 'uppercase',
                   color:
@@ -1094,13 +1101,18 @@ export function BossDuelStage({
                 }}
               >
                 {duelResult.outcome === 'victory'
-                  ? `${boss.name} Fallen`
+                  ? `${boss.name} Defeated`
                   : duelResult.outcome === 'defeat'
-                  ? 'Out of Battle Power'
-                  : 'Withdrew From Arena'}
+                  ? defeatReason === 'hp'
+                    ? 'Knocked Out'
+                    : 'Out of Battle Points'
+                  : 'Retreated From Duel'}
               </h2>
 
-              <div className="stat-grid-4" style={{ width: '100%', gridTemplateColumns: 'repeat(3, 1fr)' }}>
+              <div
+                className="stat-grid-4"
+                style={{ width: '100%', gridTemplateColumns: 'repeat(3, 1fr)' }}
+              >
                 <div className="stat-tile">
                   <div className="stat-tile-label">TURNS</div>
                   <div className="stat-tile-val">{duelResult.turnsTaken}</div>
@@ -1133,24 +1145,24 @@ export function BossDuelStage({
                   }}
                 >
                   <span className="hg-section-kicker" style={{ color: 'var(--accent-emerald-bright)' }}>
-                    EXCLUSIVE FIRST-CLEAR TROPHIES
+                    FIRST-CLEAR TROPHIES
                   </span>
                   <div className="hg-row" style={{ gap: 8 }}>
                     <Trophy size={16} color="var(--accent-gold)" />
                     <span className="hg-text-sm">
-                      Cosmetic Unlocked: <strong>{boss.droppedCosmeticName}</strong>
+                      Gear: <strong>{boss.droppedCosmeticName}</strong>
                     </span>
                   </div>
                   <div className="hg-row" style={{ gap: 8 }}>
                     <Sparkles size={16} color="var(--accent-sky)" />
                     <span className="hg-text-sm">
-                      Technique Unlocked: <strong>{boss.droppedMoveName}</strong>
+                      Move: <strong>{boss.droppedMoveName}</strong>
                     </span>
                   </div>
                   <div className="hg-row" style={{ gap: 8 }}>
                     <Coins size={16} color="var(--accent-emerald-bright)" />
                     <span className="hg-text-sm">
-                      Bonus Item: <strong>+1 Recovery Bean</strong>
+                      Bonus: <strong>+1 Recovery Bean</strong>
                     </span>
                   </div>
                 </div>
@@ -1158,22 +1170,23 @@ export function BossDuelStage({
 
               {duelResult.outcome === 'defeat' && (
                 <p className="hg-secondary hg-text-sm" style={{ margin: 0 }}>
-                  Your spent Battle Points ({duelResult.bpSpent} BP) are deducted. Return to the Gravity Chamber to log workouts, grow stronger, and bank more BP for a rematch.
+                  Spent Battle Points ({duelResult.bpSpent} BP) are deducted. Log workouts in Gravity Gym to grow stronger and bank more BP for a rematch.
                 </p>
               )}
 
               <button
+                type="button"
                 className={
                   duelResult.outcome === 'victory'
                     ? 'hg-btn hg-btn-primary'
                     : 'hg-btn hg-btn-ghost'
                 }
-                style={{ width: '100%', padding: '12px 16px' }}
+                style={{ width: '100%' }}
                 onClick={handleFinalizeResult}
               >
                 {duelResult.outcome === 'victory'
-                  ? 'Claim Rewards & Return to Saga Map'
-                  : 'Return to Saga Map'}
+                  ? 'Claim Trophies & Return'
+                  : 'Return to Boss Sagas'}
               </button>
             </div>
           </div>
