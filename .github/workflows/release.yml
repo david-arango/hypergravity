@@ -45,6 +45,9 @@ jobs:
           if [ -z "$BUILD" ]; then BUILD=0; fi
 
           NEW_BUILD=$((BUILD + 1))
+          while git rev-parse "refs/tags/v${MAJOR}.${MINOR}.${NEW_BUILD}" >/dev/null 2>&1; do
+            NEW_BUILD=$((NEW_BUILD + 1))
+          done
           if grep -q '^build=' version.properties; then
             sed -i -E "s/^build=.*/build=$NEW_BUILD/" version.properties
           else
