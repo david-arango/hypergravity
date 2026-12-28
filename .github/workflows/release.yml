@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
 
     steps:
       - name: Checkout repository
@@ -22,6 +23,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
@@ -29,7 +31,10 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Compute release version
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Auto-increment Build Version
         run: |
           MAJOR=$(grep '^major=' version.properties | cut -d'=' -f2 | tr -d '\r\n[:space:]')
           MINOR=$(grep '^minor=' version.properties | cut -d'=' -f2 | tr -d '\r\n[:space:]')
@@ -37,33 +42,160 @@ jobs:
 
           if [ -z "$MAJOR" ]; then MAJOR=1; fi
           if [ -z "$MINOR" ]; then MINOR=0; fi
-          if [ -z "$BUILD" ]; then BUILD=1; fi
+          if [ -z "$BUILD" ]; then BUILD=0; fi
 
-          VERSION="${MAJOR}.${MINOR}.${BUILD}"
+          NEW_BUILD=$((BUILD + 1))
+          if grep -q '^build=' version.properties; then
+            sed -i -E "s/^build=.*/build=$NEW_BUILD/" version.properties
+          else
+            echo "build=$NEW_BUILD" >> version.properties
+          fi
+
+          VERSION="${MAJOR}.${MINOR}.${NEW_BUILD}"
           TAG_NAME="v${VERSION}"
+
+          npm version "${VERSION}" --no-git-tag-version --allow-same-version
 
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "TAG_NAME=$TAG_NAME" >> "$GITHUB_ENV"
+          echo "NEW_BUILD=$NEW_BUILD" >> "$GITHUB_ENV"
 
-      - name: Install dependencies
-        run: npm ci
+          echo "Auto-incremented build counter to $NEW_BUILD ($TAG_NAME)"
 
-      - name: Run unit tests
-        run: npm test
-
-      - name: Build production bundle
-        run: npm run build
-
-      - name: Package release archive
+      - name: Build & Verify Release Bundle
         run: |
-          tar -czf "hypergravity-v${VERSION}.tar.gz" dist server.js package.json public/manifest.webmanifest firestore.rules
+          npm run lint:rules
+          npm test
+          node --check server.js
+          npm run build
+
+      - name: Prepare Release Assets
+        id: release_assets
+        run: |
+          mkdir -p release-assets
+
+          # Package versioned and latest release archives
+          tar -czf "release-assets/HyperGravity-${TAG_NAME}.tar.gz" \
+            dist \
+            server.js \
+            package.json \
+            package-lock.json \
+            public/manifest.webmanifest \
+            firestore.rules \
+            firebase-blueprint.json
+          cp "release-assets/HyperGravity-${TAG_NAME}.tar.gz" "release-assets/hypergravity.tar.gz"
+
+          # Copy Firestore security rules alongside archives
+          cp firestore.rules release-assets/firestore.rules
+
+          # Generate SHA-256 checksums for staged release assets
+          (
+            cd release-assets
+            sha256sum "HyperGravity-${TAG_NAME}.tar.gz" "hypergravity.tar.gz" "firestore.rules" > SHA256SUMS.txt
+          )
+
+          echo "archive_file=release-assets/HyperGravity-${TAG_NAME}.tar.gz" >> "$GITHUB_OUTPUT"
+
+          echo "Listing staged release assets:"
+          ls -lh release-assets/
+
+      - name: Commit and Push Version Bump & Tag
+        env:
+          HAS_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if [ "$HAS_DEPLOY_KEY" = "true" ]; then
+            git add version.properties package.json package-lock.json
+            git commit -m "ci: bump version to ${TAG_NAME} [skip ci]"
+            git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
+            git push origin HEAD:main
+            git push origin "${TAG_NAME}"
+
+            # Sync the release commit and version bump back to dev
+            git fetch origin dev
+            git checkout -B dev origin/dev
+            git merge "${TAG_NAME}" --no-edit -m "ci: sync release ${TAG_NAME} back to dev [skip ci]"
+            git push origin HEAD:dev
+          else
+            echo "::notice::GitHub secret RELEASE_DEPLOY_KEY is not set; skipping protected-branch version bump commit pushback to main/dev."
+            git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME}"
+            git push origin "${TAG_NAME}"
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ env.TAG_NAME }}
-          name: HyperGravity ${{ env.TAG_NAME }}
+          name: Release ${{ env.TAG_NAME }}
           generate_release_notes: true
-          files: hypergravity-v${{ env.VERSION }}.tar.gz
+          files: release-assets/*
+
+      - name: Check Google Cloud Deploy Credentials
+        id: gcp_credentials
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_WORKLOAD_IDENTITY_PROVIDER" ] && [ -n "$GCP_SERVICE_ACCOUNT" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "wif=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$GCP_SA_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "wif=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "wif=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub secret GCP_SA_KEY (or GCP_WORKLOAD_IDENTITY_PROVIDER + GCP_SERVICE_ACCOUNT) is not set; skipping Google Cloud Run & Firestore Rules deployment."
+          fi
+
+      - name: Authenticate to Google Cloud (Workload Identity)
+        if: steps.gcp_credentials.outputs.configured == 'true' && steps.gcp_credentials.outputs.wif == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Authenticate to Google Cloud (Service Account Key)
+        if: steps.gcp_credentials.outputs.configured == 'true' && steps.gcp_credentials.outputs.wif == 'false'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        if: steps.gcp_credentials.outputs.configured == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: alpha
+
+      - name: Deploy Firestore Rules & Cloud Run Service
+        if: steps.gcp_credentials.outputs.configured == 'true'
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'aqueous-biplane-xtpdm' }}
+          GCP_REGION: ${{ vars.GCP_REGION || 'us-east1' }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'hypergravity' }}
+          FIRESTORE_DB: ${{ vars.FIRESTORE_DB || 'hypergravity-db' }}
+        run: |
+          CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha firebase security-rules release \
+            "cloud.firestore/${FIRESTORE_DB}" \
+            --source=firestore.rules \
+            --project="${GCP_PROJECT_ID}" \
+            --quiet
+
+          npm prune --omit=dev
+
+          CLOUDSDK_CORE_INTERACTIVE_UX_STYLE=OFF gcloud alpha run deploy "${CLOUD_RUN_SERVICE}" \
+            --project="${GCP_PROJECT_ID}" \
+            --source . \
+            --no-build \
+            --base-image=nodejs22 \
+            --run-upload \
+            --region="${GCP_REGION}" \
+            --allow-unauthenticated \
+            --max=1 \
+            --no-cpu-boost \
+            --labels=managed-by=github-actions \
+            --quiet
