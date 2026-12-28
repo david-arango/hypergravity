@@ -1,0 +1,24 @@
+{
+  "name": "HyperGravity — Workout RPG",
+  "short_name": "HyperGravity",
+  "description": "Forge an anime martial artist, log structured gym workouts, build your Power Level, and defeat Saga Bosses.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#f59e0b",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

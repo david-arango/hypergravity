@@ -1,0 +1,32 @@
+# VM / Home directory dotfiles (never commit)
+/.android/
+/.bash*
+/.cache/
+/.config/
+/.gemini/
+/.gitconfig
+/.gradle/
+/.lesshst
+/.local/
+/.npm/
+/.profile
+/.python_history
+/.ssh/
+/.viminfo
+/upload/
+
+# Node, Vite & TypeScript artifacts
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+*.log
+
+# Environment & IDE
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/

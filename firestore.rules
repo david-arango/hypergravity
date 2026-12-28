@@ -1,0 +1,174 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - fighters/{userId}: Authenticated owner's fighter profile (34 required keys).
+// - workouts/{workoutId}: Completed structured workout sessions owned by ownerId (20 required keys; immutable on update, owner-deletable).
+// - routines/{routineId}: Custom routine templates owned by ownerId (8 required keys; full CRUD by owner).
+// - battles/{battleId}: Completed PvE Saga Boss duel logs owned by ownerId (13 required keys; immutable on update, owner-deletable).
+//
+// Access Matrix:
+// - fighters/{userId}: get/create/update/delete -> owner only (request.auth.uid == userId); list -> denied.
+//   Immutable on update: uid, lineage, createdAt.
+// - workouts/{workoutId}: get/list/create/delete -> owner only (ownerId == request.auth.uid); update -> denied.
+// - routines/{routineId}: get/list/create/update/delete -> owner only (ownerId == request.auth.uid; ownerId, createdAt immutable).
+// - battles/{battleId}: get/list/create/delete -> owner only (ownerId == request.auth.uid); update -> denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() { return request.auth != null; }
+    function isOwner(userId) { return isAuthenticated() && request.auth.uid == userId; }
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+    function strOk(val, minL, maxL) {
+      return val is string && val.size() >= minL && val.size() <= maxL;
+    }
+    function numOk(val, minV, maxV) {
+      return val is number && val >= minV && val <= maxV;
+    }
+    function timeStrOk(val) {
+      return val is timestamp || strOk(val, 10, 40);
+    }
+    function isHexColor(val) {
+      return val is string && val.matches("^#[0-9a-fA-F]{6}$");
+    }
+    function isValidAppearance(app) {
+      return app is map && app.keys().size() == 14
+        && app.bodyFrame in ['masc', 'fem']
+        && isHexColor(app.skinColor)
+        && strOk(app.hairStyle, 1, 40)
+        && isHexColor(app.hairColor)
+        && strOk(app.eyeStyle, 1, 30)
+        && isHexColor(app.eyeColor)
+        && strOk(app.scarStyle, 1, 30)
+        && app.tailEnabled is bool
+        && strOk(app.topId, 1, 40)
+        && strOk(app.bottomId, 1, 40)
+        && strOk(app.bootsId, 1, 40)
+        && strOk(app.accessoryId, 1, 40)
+        && isHexColor(app.auraColor)
+        && isHexColor(app.scouterColor);
+    }
+    function isValidStats(s) {
+      return s is map && s.keys().size() == 4
+        && numOk(s.str, 1, 1000000)
+        && numOk(s.spd, 1, 1000000)
+        && numOk(s.ki, 1, 1000000)
+        && numOk(s.maxHp, 50, 10000000);
+    }
+    function isValidFighter(d) {
+      return d.keys().size() == 34
+        && strOk(d.uid, 1, 128)
+        && strOk(d.name, 1, 40)
+        && d.lineage in ['primal', 'terran', 'veridian', 'cyber', 'frost']
+        && isValidAppearance(d.appearance)
+        && numOk(d.level, 1, 100000)
+        && numOk(d.currentXp, 0, 100000000)
+        && numOk(d.totalXpEarned, 0, 10000000000)
+        && numOk(d.peakLevel, 1, 100000)
+        && d.peakLevel >= d.level
+        && numOk(d.powerLevel, 0, 1000000000)
+        && isValidStats(d.stats)
+        && numOk(d.battlePoints, 0, 10000000)
+        && numOk(d.zeni, 0, 100000000)
+        && numOk(d.recoveryBeans, 0, 999)
+        && numOk(d.weeklyTarget, 2, 6)
+        && numOk(d.streakWeeks, 0, 10000)
+        && numOk(d.workoutsThisWeek, 0, 100)
+        && strOk(d.currentWeekKey, 0, 20)
+        && numOk(d.bpWorkoutsToday, 0, 2)
+        && numOk(d.workingSetsToday, 0, 500)
+        && strOk(d.lastWorkoutDayKey, 0, 20)
+        && d.zenkaiActive is bool
+        && numOk(d.activeFormIndex, 0, 500)
+        && d.equippedMoves is list && d.equippedMoves.size() >= 1 && d.equippedMoves.size() <= 3 && d.equippedMoves.toSet().size() == d.equippedMoves.size()
+        && d.unlockedCosmetics is list && d.unlockedCosmetics.size() <= 200
+        && d.unlockedMoves is list && d.unlockedMoves.size() <= 50
+        && d.defeatedBossIds is list && d.defeatedBossIds.size() <= 50
+        && d.unitWeight in ['lbs', 'kg']
+        && d.unitDistance in ['mi', 'km']
+        && d.soundMuted is bool
+        && numOk(d.lastWorkoutAtMs, 0, 9999999999999)
+        && numOk(d.decayAppliedAtMs, 0, 9999999999999)
+        && numOk(d.decayFreezeUntilMs, 0, 9999999999999)
+        && timeStrOk(d.createdAt)
+        && timeStrOk(d.updatedAt);
+    }
+    function isValidWorkout(d) {
+      return d.keys().size() == 20
+        && strOk(d.ownerId, 1, 128)
+        && strOk(d.routineName, 1, 80)
+        && numOk(d.durationSec, 0, 86400)
+        && numOk(d.workingSetsCount, 0, 500)
+        && numOk(d.cardioMinutes, 0, 1440)
+        && numOk(d.totalVolumeLbs, 0, 10000000)
+        && numOk(d.prCount, 0, 100)
+        && d.isValidSession is bool
+        && numOk(d.xpEarned, 0, 100000)
+        && numOk(d.bpEarned, 0, 1000)
+        && numOk(d.zeniEarned, 0, 10000)
+        && numOk(d.streakMultiplier, 1, 5)
+        && d.zenkaiApplied is bool
+        && numOk(d.levelBefore, 1, 100000)
+        && numOk(d.levelAfter, 1, 100000)
+        && numOk(d.powerLevelAfter, 0, 1000000000)
+        && d.exercises is list && d.exercises.size() <= 40
+        && d.prHighlights is list && d.prHighlights.size() <= 40
+        && numOk(d.completedAtMs, 0, 9999999999999)
+        && timeStrOk(d.createdAt);
+    }
+    function isValidRoutine(d) {
+      return d.keys().size() == 8
+        && strOk(d.ownerId, 1, 128)
+        && strOk(d.name, 1, 60)
+        && d.category in ['push', 'pull', 'legs', 'upper', 'lower', 'full_body', 'conditioning', 'custom']
+        && strOk(d.notes, 0, 300)
+        && d.exercises is list && d.exercises.size() <= 30
+        && numOk(d.updatedAtMs, 0, 9999999999999)
+        && timeStrOk(d.createdAt)
+        && timeStrOk(d.updatedAt);
+    }
+    function isValidBattle(d) {
+      return d.keys().size() == 13
+        && strOk(d.ownerId, 1, 128)
+        && strOk(d.bossId, 1, 60)
+        && strOk(d.bossName, 1, 80)
+        && d.isReplay is bool
+        && d.outcome in ['victory', 'defeat', 'retreat']
+        && numOk(d.bpSpent, 0, 100000)
+        && numOk(d.turnsTaken, 0, 500)
+        && numOk(d.zeniEarned, 0, 100000)
+        && strOk(d.droppedCosmeticId, 0, 80)
+        && strOk(d.droppedMoveId, 0, 80)
+        && numOk(d.fighterLevel, 1, 100000)
+        && numOk(d.completedAtMs, 0, 9999999999999)
+        && timeStrOk(d.createdAt);
+    }
+    match /fighters/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && request.resource.data.uid == userId && request.resource.data.level == 1 && request.resource.data.peakLevel == 1 && isValidFighter(request.resource.data);
+      allow update: if isOwner(userId) && areImmutableFieldsUnchanged(['uid', 'lineage', 'createdAt']) && isValidFighter(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+    match /workouts/{workoutId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid && isValidWorkout(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+    match /routines/{routineId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid && isValidRoutine(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.ownerId == request.auth.uid && areImmutableFieldsUnchanged(['ownerId', 'createdAt']) && isValidRoutine(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+    match /battles/{battleId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid && isValidBattle(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
