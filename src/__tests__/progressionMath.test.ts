@@ -3,6 +3,7 @@ import {
   calculateStreakMultiplier,
   calculateWorkoutRewards,
   createInitialFighter,
+  DAILY_BP_CAP,
   evaluateFighterDecay,
   getPhysiqueTier,
   getUnlockedTransformations,
@@ -198,7 +199,8 @@ describe('Workout Rewards & Catalog Integrity', () => {
     expect(reward.bpEarned).toBe(0);
   });
 
-  it('enforces daily 2-workout BP cap and detects PR Limit Breakers', () => {
+  it('enforces daily BP cap of 1000 workouts and detects PR Limit Breakers', () => {
+    expect(DAILY_BP_CAP).toBe(1000);
     const nowMs = Date.UTC(2026, 11, 10, 18, 0, 0);
     const fighter = createInitialFighter({
       uid: 'u1',
@@ -216,6 +218,8 @@ describe('Workout Rewards & Catalog Integrity', () => {
       nowMs,
     });
     expect(first.bpEarned).toBe(100);
+    expect(first.bpCappedToday).toBe(false);
+    expect(first.updatedFighter.bpWorkoutsToday).toBe(1);
 
     const priorSession = {
       id: 'w1',
@@ -251,7 +255,10 @@ describe('Workout Rewards & Catalog Integrity', () => {
     expect(second.prHighlights.length).toBe(1);
     expect(second.prBonusXp).toBeGreaterThan(0);
     expect(second.bpEarned).toBeGreaterThanOrEqual(100);
+    expect(second.bpCappedToday).toBe(false);
+    expect(second.updatedFighter.bpWorkoutsToday).toBe(2);
 
+    // Third workout on the same day still awards BP because cap is 1000
     const third = calculateWorkoutRewards({
       fighter: second.updatedFighter,
       exercises: makeWorkoutExercises(4, 160, 10),
@@ -259,8 +266,25 @@ describe('Workout Rewards & Catalog Integrity', () => {
       durationSec: 1800,
       nowMs: nowMs + 7200000,
     });
-    expect(third.bpCappedToday).toBe(true);
-    expect(third.bpEarned).toBe(0);
+    expect(third.bpCappedToday).toBe(false);
+    expect(third.bpEarned).toBeGreaterThanOrEqual(100);
+    expect(third.updatedFighter.bpWorkoutsToday).toBe(3);
+
+    // When the 1000 cap is reached, further workouts are capped
+    const cappedFighter = {
+      ...second.updatedFighter,
+      bpWorkoutsToday: DAILY_BP_CAP,
+    };
+    const cappedResult = calculateWorkoutRewards({
+      fighter: cappedFighter,
+      exercises: makeWorkoutExercises(4, 160, 10),
+      pastWorkouts: [priorSession],
+      durationSec: 1800,
+      nowMs: nowMs + 7200000,
+    });
+    expect(cappedResult.bpCappedToday).toBe(true);
+    expect(cappedResult.bpEarned).toBe(0);
+    expect(cappedResult.updatedFighter.bpWorkoutsToday).toBe(DAILY_BP_CAP);
   });
 
   it('ships complete, unique cosmetic, move, exercise, routine, and boss catalogs', () => {
@@ -270,5 +294,16 @@ describe('Workout Rewards & Catalog Integrity', () => {
     expect(EXERCISE_LIBRARY).toHaveLength(36);
     expect(STARTER_ROUTINES).toHaveLength(7);
     expect(SAGA_BOSSES).toHaveLength(5);
+  });
+
+  it('keeps all Saga Boss trophy cosmetic and move names synchronized with the canonical catalog', () => {
+    for (const boss of SAGA_BOSSES) {
+      const cosmetic = COSMETIC_CATALOG.find((c) => c.id === boss.droppedCosmeticId);
+      const move = SIGNATURE_MOVES.find((m) => m.id === boss.droppedMoveId);
+      expect(cosmetic, `missing cosmetic ${boss.droppedCosmeticId}`).toBeDefined();
+      expect(move, `missing move ${boss.droppedMoveId}`).toBeDefined();
+      expect(boss.droppedCosmeticName).toBe(cosmetic!.name);
+      expect(boss.droppedMoveName).toBe(move!.name);
+    }
   });
 });

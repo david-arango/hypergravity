@@ -22,7 +22,7 @@
         "streakWeeks": { "type": "number", "description": "Consecutive completed target weeks" },
         "workoutsThisWeek": { "type": "number", "description": "Valid workouts logged in current ISO week" },
         "currentWeekKey": { "type": "string", "description": "Current ISO week identifier", "maxLength": 20 },
-        "bpWorkoutsToday": { "type": "number", "description": "Valid BP-awarding workouts completed today (max 2)" },
+        "bpWorkoutsToday": { "type": "number", "description": "Valid BP-awarding workouts completed today (max 1000)" },
         "workingSetsToday": { "type": "number", "description": "Working sets counted today for fair XP taper" },
         "lastWorkoutDayKey": { "type": "string", "description": "YYYY-MM-DD local date key of last workout", "maxLength": 20 },
         "zenkaiActive": { "type": "boolean", "description": "True when level is below peakLevel after decay" },

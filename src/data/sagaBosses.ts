@@ -1,6 +1,15 @@
 import { SagaBoss } from '../types/game';
+import { getCosmeticById, getSignatureMoveById } from './cosmeticsCatalog';
 
 export const SAGA_NAME = 'The Orbital Vanguard Saga';
+
+function cosmeticName(id: string, fallback: string): string {
+  return getCosmeticById(id)?.name ?? fallback;
+}
+
+function moveName(id: string, fallback: string): string {
+  return getSignatureMoveById(id)?.name ?? fallback;
+}
 
 export const SAGA_BOSSES: SagaBoss[] = [
   {
@@ -21,9 +30,9 @@ export const SAGA_BOSSES: SagaBoss[] = [
     zeniReward: 180,
     replayZeniReward: 75,
     droppedCosmeticId: 'acc_scouter_emerald',
-    droppedCosmeticName: 'Recon Emerald Scouter',
+    droppedCosmeticName: cosmeticName('acc_scouter_emerald', 'Emerald Scouter'),
     droppedMoveId: 'move_double_sunday',
-    droppedMoveName: 'Double Sunday Beam',
+    droppedMoveName: moveName('move_double_sunday', 'Twin Break Barrage'),
     themeColor: '#10b981',
     accentColor: '#34d399',
     intents: [
@@ -50,13 +59,13 @@ export const SAGA_BOSSES: SagaBoss[] = [
         type: 'heavy',
         label: 'Crater Slam',
         damageMultiplier: 1.45,
-        telegraphText: 'Winds up a heavy haymaker—brace to deflect it back!',
+        telegraphText: 'Winds up a heavy haymaker—brace to deflect it back.',
       },
       {
         type: 'ultimate',
         label: 'Double Sunday',
         damageMultiplier: 1.85,
-        telegraphText: 'Splitting twin emerald beams charge at his hips. GUARD NOW!',
+        telegraphText: 'Splitting twin emerald beams charge at his hips. Guard now.',
       },
     ],
   },
@@ -78,9 +87,9 @@ export const SAGA_BOSSES: SagaBoss[] = [
     zeniReward: 260,
     replayZeniReward: 100,
     droppedCosmeticId: 'top_vanguard_armor',
-    droppedCosmeticName: 'Vanguard Shoulder Armor',
+    droppedCosmeticName: cosmeticName('top_vanguard_armor', 'Vanguard Armor'),
     droppedMoveId: 'move_seismic_wave',
-    droppedMoveName: 'Seismic Breaker Wave',
+    droppedMoveName: moveName('move_seismic_wave', 'Seismic Crater Wave'),
     themeColor: '#f97316',
     accentColor: '#fbbf24',
     intents: [
@@ -113,7 +122,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
         type: 'ultimate',
         label: 'Seismic Breaker',
         damageMultiplier: 1.9,
-        telegraphText: 'Raises two blazing fingers—arena floor ignites amber! GUARD!',
+        telegraphText: 'Raises two blazing fingers—arena floor ignites amber. Guard now.',
       },
     ],
   },
@@ -135,9 +144,9 @@ export const SAGA_BOSSES: SagaBoss[] = [
     zeniReward: 340,
     replayZeniReward: 130,
     droppedCosmeticId: 'acc_scouter_elite',
-    droppedCosmeticName: 'Elite Spec-Ops Scouter',
+    droppedCosmeticName: cosmeticName('acc_scouter_elite', 'Elite Scouter'),
     droppedMoveId: 'move_milky_cannon',
-    droppedMoveName: 'Milky Cannon Surge',
+    droppedMoveName: moveName('move_milky_cannon', 'Elite Squadron Cannon'),
     themeColor: '#ef4444',
     accentColor: '#fb923c',
     intents: [
@@ -152,7 +161,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
         label: 'Squad Formation',
         damageMultiplier: 0,
         guardBonus: 0.32,
-        telegraphText: 'Projects a disciplined tactical guard aura—store up Ki!',
+        telegraphText: 'Projects a disciplined tactical guard aura—store up Ki.',
       },
       {
         type: 'barrage',
@@ -164,13 +173,13 @@ export const SAGA_BOSSES: SagaBoss[] = [
         type: 'heavy',
         label: 'Horned Blitz',
         damageMultiplier: 1.44,
-        telegraphText: 'Scouter locks target velocity for a piercing drive kick!',
+        telegraphText: 'Scouter locks target velocity for a piercing drive kick.',
       },
       {
         type: 'ultimate',
         label: 'Milky Cannon',
         damageMultiplier: 1.92,
-        telegraphText: 'A blinding molten-crimson orb spirals above Ginyar’s palm! GUARD!',
+        telegraphText: 'A blinding molten-crimson orb spirals above Ginyar’s palm. Guard now.',
       },
     ],
   },
@@ -192,9 +201,9 @@ export const SAGA_BOSSES: SagaBoss[] = [
     zeniReward: 460,
     replayZeniReward: 175,
     droppedCosmeticId: 'top_royal_suit',
-    droppedCosmeticName: 'Royal Vanguard Battle Suit',
+    droppedCosmeticName: cosmeticName('top_royal_suit', 'Royal Battle Suit'),
     droppedMoveId: 'move_galick_nova',
-    droppedMoveName: 'Galick Nova Cannon',
+    droppedMoveName: moveName('move_galick_nova', 'Royal Nova Blast'),
     themeColor: '#0284c7',
     accentColor: '#fbbf24',
     intents: [
@@ -214,7 +223,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
         type: 'heavy',
         label: 'Sovereign Knee',
         damageMultiplier: 1.48,
-        telegraphText: 'Soars upward to dive with crushing royal momentum!',
+        telegraphText: 'Soars upward to dive with crushing royal momentum.',
       },
       {
         type: 'fortify',
@@ -227,7 +236,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
         type: 'ultimate',
         label: 'Galick Nova',
         damageMultiplier: 1.98,
-        telegraphText: 'Arches back in full overdrive—massive cobalt-gold beam incoming!',
+        telegraphText: 'Arches back in full overdrive—massive cobalt-gold beam incoming.',
       },
     ],
   },
@@ -249,9 +258,9 @@ export const SAGA_BOSSES: SagaBoss[] = [
     zeniReward: 700,
     replayZeniReward: 250,
     droppedCosmeticId: 'acc_weighted_cape',
-    droppedCosmeticName: 'Sovereign Weighted Cape',
+    droppedCosmeticName: cosmeticName('acc_weighted_cape', 'Weighted Cape'),
     droppedMoveId: 'move_supernova',
-    droppedMoveName: 'Supernova Sphere',
+    droppedMoveName: moveName('move_supernova', 'Collapse Supernova'),
     themeColor: '#eab308',
     accentColor: '#ef4444',
     intents: [
@@ -265,7 +274,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
         type: 'heavy',
         label: 'Piercing Beam',
         damageMultiplier: 1.5,
-        telegraphText: 'Raises a single glowing fingertip directly at your chest!',
+        telegraphText: 'Raises a single glowing fingertip directly at your chest.',
       },
       {
         type: 'fortify',
@@ -284,7 +293,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
         type: 'ultimate',
         label: 'Supernova Sphere',
         damageMultiplier: 2.08,
-        telegraphText: 'A miniature roaring sun blooms above Zeroth’s finger. GUARD NOW!',
+        telegraphText: 'A miniature roaring sun blooms above Zeroth’s finger. Guard now.',
       },
     ],
   },

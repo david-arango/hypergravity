@@ -17,7 +17,7 @@ export const BOSS_SOURCE_LABELS: Record<string, string> = {
   boss_nappor: 'Nappor',
   boss_ginyar: 'Captain Ginyar',
   boss_vex: 'Prince Vex',
-  boss_zeroth: 'Emperor Zeroth',
+  boss_zeroth: 'Lord Zeroth',
 };
 
 export const EYE_STYLES: StyleOption[] = [
@@ -480,7 +480,7 @@ export const COSMETIC_CATALOG: CosmeticItem[] = [
     id: 'acc_weighted_cape',
     slot: 'accessory',
     name: 'Weighted Cape',
-    description: 'Heavy padded sovereign mantle and cape dropped by Emperor Zeroth.',
+    description: 'Heavy padded sovereign mantle and cape dropped by Lord Zeroth.',
     priceZeni: 0,
     source: 'boss',
     bossSourceId: 'boss_zeroth',
@@ -667,7 +667,7 @@ export const SIGNATURE_MOVES: SignatureMove[] = [
     id: 'move_supernova',
     name: 'Collapse Supernova',
     shortName: 'SUPERNOVA',
-    description: 'Colossal fingertip star orb dropped by Emperor Zeroth.',
+    description: 'Colossal fingertip star orb dropped by Lord Zeroth.',
     bpCost: 59,
     kiCost: 80,
     powerMultiplier: 3.65,

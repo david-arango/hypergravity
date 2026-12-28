@@ -76,7 +76,7 @@ service cloud.firestore {
         && numOk(d.streakWeeks, 0, 10000)
         && numOk(d.workoutsThisWeek, 0, 100)
         && strOk(d.currentWeekKey, 0, 20)
-        && numOk(d.bpWorkoutsToday, 0, 2)
+        && numOk(d.bpWorkoutsToday, 0, 1000)
         && numOk(d.workingSetsToday, 0, 500)
         && strOk(d.lastWorkoutDayKey, 0, 20)
         && d.zenkaiActive is bool
