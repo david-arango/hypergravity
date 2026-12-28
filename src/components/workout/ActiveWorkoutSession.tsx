@@ -50,10 +50,10 @@ interface ActiveWorkoutSessionProps {
 
 const SET_TAG_ORDER: SetTag[] = ['warmup', 'working', 'drop', 'failure'];
 const SET_TAG_META: Record<SetTag, { short: string; label: string; color: string; bg: string }> = {
-  warmup: { short: 'W', label: 'Warmup (excluded from working count)', color: '#a8b5c8', bg: 'rgba(114, 130, 153, 0.2)' },
-  working: { short: 'WK', label: 'Working Set', color: '#34d399', bg: 'rgba(16, 185, 129, 0.18)' },
-  drop: { short: 'DR', label: 'Drop Set', color: '#fbbf24', bg: 'rgba(245, 158, 11, 0.2)' },
-  failure: { short: 'FL', label: 'Failure Set', color: '#fca5a5', bg: 'rgba(239, 68, 68, 0.22)' },
+  warmup: { short: 'W', label: 'Warmup (excluded from working sets)', color: '#a8b5c8', bg: 'rgba(114, 130, 153, 0.2)' },
+  working: { short: 'WK', label: 'Working set', color: '#34d399', bg: 'rgba(16, 185, 129, 0.18)' },
+  drop: { short: 'DR', label: 'Drop set', color: '#fbbf24', bg: 'rgba(245, 158, 11, 0.2)' },
+  failure: { short: 'FL', label: 'Failure set', color: '#fca5a5', bg: 'rgba(239, 68, 68, 0.22)' },
 };
 
 const REST_PRESETS = [30, 60, 90, 120, 180];
@@ -87,18 +87,17 @@ interface ScouterNumberInputProps {
   placeholder?: string;
   min?: number;
   step?: string;
+  inputMode?: 'decimal' | 'numeric';
   ariaLabel: string;
   onCommit: (nextVal: number) => void;
 }
 
-/**
- * Keeps string input smooth while clearing or typing decimals on mobile keypads.
- */
 const ScouterNumberInput: React.FC<ScouterNumberInputProps> = ({
   value,
   placeholder = '0',
   min = 0,
   step = 'any',
+  inputMode = 'decimal',
   ariaLabel,
   onCommit,
 }) => {
@@ -114,16 +113,18 @@ const ScouterNumberInput: React.FC<ScouterNumberInputProps> = ({
   return (
     <input
       type="number"
-      inputMode="decimal"
+      inputMode={inputMode}
+      enterKeyHint="done"
       min={min}
       step={step}
       aria-label={ariaLabel}
       placeholder={placeholder}
       className="hg-input font-mono"
       style={{
-        padding: '7px 8px',
+        minWidth: 0,
+        minHeight: 40,
+        padding: '6px 4px',
         textAlign: 'center',
-        fontSize: '0.92rem',
         fontWeight: 700,
       }}
       value={focused ? draft : value > 0 ? String(value) : ''}
@@ -472,19 +473,19 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
     if (!prev) return '—';
     if (format === 'weighted') {
       const w = formatWeight(prev.weightLbs, fighter.unitWeight);
-      return `${w}${fighter.unitWeight} × ${prev.reps}`;
+      return `${w}×${prev.reps}`;
     }
     if (format === 'bodyweight') {
       return prev.weightLbs > 0
-        ? `+${formatWeight(prev.weightLbs, fighter.unitWeight)}${fighter.unitWeight} × ${prev.reps}`
-        : `${prev.reps} reps`;
+        ? `+${formatWeight(prev.weightLbs, fighter.unitWeight)}×${prev.reps}`
+        : `${prev.reps}r`;
     }
     if (format === 'timed') {
       return `${prev.durationSec}s`;
     }
     const mins = Math.round((prev.durationSec / 60) * 10) / 10;
     return prev.distanceMiles > 0
-      ? `${mins}m · ${formatDistance(prev.distanceMiles, fighter.unitDistance)}${fighter.unitDistance}`
+      ? `${mins}m·${formatDistance(prev.distanceMiles, fighter.unitDistance)}${fighter.unitDistance}`
       : `${mins}m`;
   };
 
@@ -494,67 +495,58 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       : 100;
 
   return (
-    <div className="hg-col" style={{ gap: 14, paddingBottom: restActive ? 110 : 20 }}>
+    <div className="hg-col" style={{ gap: 12, paddingBottom: restActive ? 116 : 20 }}>
       {/* Sticky Scouter Session Bar */}
       <div
         className="hg-panel"
         style={{
           position: 'sticky',
-          top: 'calc(var(--topbar-height) + 6px)',
+          top: 'calc(var(--topbar-height) + env(safe-area-inset-top, 0px) + 6px)',
           zIndex: 30,
-          padding: '12px 14px',
+          padding: '10px 12px',
           background: 'rgba(13, 18, 26, 0.96)',
           backdropFilter: 'blur(10px)',
           borderColor: liveProgress.isValid ? 'var(--accent-emerald)' : 'var(--ink-hard)',
         }}
       >
-        <div className="hg-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div className="hg-row-wrap" style={{ gap: 10 }}>
-            <div>
-              <div className="hg-row" style={{ gap: 8 }}>
-                <span className="font-display" style={{ fontSize: '1.1rem', fontWeight: 700, textTransform: 'uppercase' }}>
-                  {routineName || 'Freestyle Chamber'}
+        <div className="hg-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <div className="hg-row-wrap" style={{ gap: 7 }}>
+              <span
+                className="font-display"
+                style={{ fontSize: '1.05rem', fontWeight: 700, textTransform: 'uppercase' }}
+              >
+                {routineName || 'Freestyle Session'}
+              </span>
+              <span
+                className="hg-stat-chip"
+                style={{ color: 'var(--accent-gold)', padding: '3px 8px' }}
+              >
+                <Clock size={13} /> {formatClock(elapsedSec)}
+              </span>
+            </div>
+            <div className="hg-row-wrap" style={{ gap: 5, marginTop: 4 }}>
+              {liveProgress.isValid ? (
+                <span className="hg-badge hg-badge-emerald">
+                  <CheckCircle2 size={11} /> Valid ({liveProgress.workingSets} sets
+                  {liveProgress.cardioMinutes > 0 ? ` · ${liveProgress.cardioMinutes}m` : ''})
                 </span>
-                <span
-                  className="hg-stat-chip"
-                  style={{ color: 'var(--accent-gold)', padding: '3px 9px' }}
-                >
-                  <Clock size={13} /> {formatClock(elapsedSec)}
+              ) : (
+                <span className="hg-badge hg-badge-amber">
+                  {liveProgress.workingSets}/3 working sets
+                  {liveProgress.cardioMinutes > 0
+                    ? ` · ${Math.floor(liveProgress.cardioMinutes)}/15m cardio`
+                    : ''}
                 </span>
-              </div>
-              <div className="hg-row-wrap" style={{ gap: 6, marginTop: 5 }}>
-                {liveProgress.isValid ? (
-                  <span className="hg-badge hg-badge-emerald">
-                    <CheckCircle2 size={12} /> Valid Session Ready ({liveProgress.workingSets} sets
-                    {liveProgress.cardioMinutes > 0 ? ` · ${liveProgress.cardioMinutes}m cardio` : ''})
-                  </span>
-                ) : (
-                  <>
-                    <span className="hg-badge hg-badge-amber">
-                      {liveProgress.workingSets}/3 working sets
-                    </span>
-                    <span className="hg-badge hg-badge-cyan">
-                      {Math.floor(liveProgress.cardioMinutes)}m/15m cardio
-                    </span>
-                  </>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
           <div className="hg-row-wrap" style={{ gap: 6 }}>
-            <button
-              type="button"
-              className="hg-btn hg-btn-cyan hg-btn-sm"
-              onClick={() => setShowAddDrawer((v) => !v)}
-            >
-              <Plus size={14} /> Add Exercise
-            </button>
-
             {confirmDiscard ? (
               <div className="hg-row" style={{ gap: 4 }}>
                 <button type="button" className="hg-btn hg-btn-danger hg-btn-sm" onClick={onDiscard}>
-                  Discard Now
+                  Discard
                 </button>
                 <button
                   type="button"
@@ -567,22 +559,32 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
             ) : (
               <button
                 type="button"
-                className="hg-btn hg-btn-ghost hg-btn-sm"
+                className="hg-btn-icon"
+                aria-label="Discard workout"
+                title="Discard workout"
                 onClick={() => {
                   setConfirmDiscard(true);
                   setConfirmLightFinish(false);
                 }}
               >
-                <Trash2 size={13} /> Discard
+                <Trash2 size={15} />
               </button>
             )}
+
+            <button
+              type="button"
+              className="hg-btn hg-btn-cyan hg-btn-sm"
+              onClick={() => setShowAddDrawer((v) => !v)}
+            >
+              <Plus size={14} /> Add Exercise
+            </button>
 
             <button
               type="button"
               className="hg-btn hg-btn-emerald hg-btn-sm"
               onClick={handleFinishClick}
             >
-              <Check size={14} /> {confirmLightFinish ? 'Log Light Session?' : 'Finish Workout'}
+              <Check size={14} /> {confirmLightFinish ? 'Log Light?' : 'Finish Workout'}
             </button>
           </div>
         </div>
@@ -591,8 +593,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
           <div
             className="hg-between"
             style={{
-              marginTop: 10,
-              padding: '8px 12px',
+              marginTop: 8,
+              padding: '8px 10px',
               background: '#2b1e07',
               border: '1px solid var(--accent-amber)',
               borderRadius: 6,
@@ -601,7 +603,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
             }}
           >
             <span className="hg-text-xs" style={{ color: '#fde68a' }}>
-              Needs <strong>3+ working sets</strong> or <strong>15+ min cardio</strong> for full XP/BP and to reset Rust decay.
+              Under <strong>3 working sets</strong> or <strong>15m cardio</strong> — reduced XP/Zeni and Rust stays active.
             </span>
             <button
               type="button"
@@ -623,7 +625,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
           <div className="hg-panel-header" style={{ marginBottom: 10 }}>
             <h3 className="hg-panel-title">
               <Plus size={16} style={{ color: 'var(--accent-sky)' }} />
-              Add Exercise Mid-Workout
+              Add Exercise
             </h3>
             <div className="hg-row" style={{ gap: 6 }}>
               <button
@@ -694,7 +696,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                   disabled={!customName.trim()}
                   onClick={handleAddCustomExercise}
                 >
-                  <Plus size={14} /> Insert Exercise
+                  <Plus size={14} /> Add Exercise
                 </button>
               </div>
             </div>
@@ -705,23 +707,24 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                   size={15}
                   style={{
                     position: 'absolute',
-                    left: 10,
+                    left: 11,
                     top: '50%',
                     transform: 'translateY(-50%)',
                     color: 'var(--text-muted)',
                   }}
                 />
                 <input
-                  type="text"
+                  type="search"
+                  enterKeyHint="search"
                   className="hg-input"
-                  style={{ paddingLeft: 32 }}
+                  style={{ paddingLeft: 34 }}
                   placeholder="Search exercises..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
 
-              <div className="hg-row-wrap" style={{ gap: 6, marginBottom: 10 }}>
+              <div className="hg-pill-strip" style={{ marginBottom: 10 }}>
                 {(['All', ...EXERCISE_CATEGORIES] as const).map((cat) => (
                   <button
                     key={cat}
@@ -730,7 +733,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                     className={`hg-badge ${
                       categoryFilter === cat ? 'hg-badge-amber' : 'hg-badge-muted'
                     }`}
-                    style={{ cursor: 'pointer', padding: '4px 9px' }}
+                    style={{ cursor: 'pointer', padding: '5px 10px' }}
                   >
                     {cat}
                   </button>
@@ -741,8 +744,9 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                 style={{
                   maxHeight: 220,
                   overflowY: 'auto',
+                  overscrollBehavior: 'contain',
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
                   gap: 6,
                 }}
               >
@@ -752,6 +756,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                     type="button"
                     onClick={() => handleAddCatalogExercise(item)}
                     style={{
+                      minHeight: 44,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -764,7 +769,15 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '0.86rem', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div
+                        style={{
+                          fontSize: '0.86rem',
+                          fontWeight: 700,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
                         {item.name}
                       </div>
                       <div className="font-mono hg-text-xs hg-muted">
@@ -784,20 +797,20 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       {exercises.length === 0 ? (
         <div
           className="hg-panel"
-          style={{ textAlign: 'center', padding: '40px 20px' }}
+          style={{ textAlign: 'center', padding: '32px 16px' }}
         >
-          <p className="font-display" style={{ fontSize: '1.15rem', fontWeight: 700, marginBottom: 6 }}>
-            Empty Chamber Loaded
+          <p className="font-display" style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: 6 }}>
+            No Exercises Queued
           </p>
           <p className="hg-secondary hg-text-sm" style={{ margin: '0 0 14px' }}>
-            Tap <strong>Add Exercise</strong> to queue movements and start tracking sets.
+            Add an exercise from the library or create a custom movement to start logging sets.
           </p>
           <button
             type="button"
             className="hg-btn hg-btn-cyan"
             onClick={() => setShowAddDrawer(true)}
           >
-            <Plus size={16} /> Add First Exercise
+            <Plus size={16} /> Add Exercise
           </button>
         </div>
       ) : (
@@ -809,13 +822,19 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                 day: 'numeric',
               })
             : null;
+          const gridClass =
+            ex.format === 'timed' ? 'hg-set-grid hg-set-grid--timed' : 'hg-set-grid';
 
           return (
-            <section key={`${ex.exerciseId}-${exIdx}`} className="hg-panel" style={{ padding: '14px' }}>
+            <section
+              key={`${ex.exerciseId}-${exIdx}`}
+              className="hg-panel"
+              style={{ padding: '13px 11px' }}
+            >
               <div className="hg-between" style={{ gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <div className="hg-row-wrap" style={{ gap: 6 }}>
-                    <h2 className="font-display" style={{ fontSize: '1.12rem', fontWeight: 700 }}>
+                    <h2 className="font-display" style={{ fontSize: '1.06rem', fontWeight: 700 }}>
                       {ex.name}
                     </h2>
                     <span
@@ -829,18 +848,17 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                     >
                       {ex.statAffinity}
                     </span>
-                    <span className="hg-badge hg-badge-muted">{ex.format}</span>
                   </div>
-                  <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 3 }}>
-                    {ex.category}
-                    {prevMeta ? ` · Prev session ${prevDateLabel}` : ' · First logged session'}
+                  <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 2 }}>
+                    {ex.category} · {ex.format}
+                    {prevMeta ? ` · Prev ${prevDateLabel}` : ''}
                   </div>
                 </div>
                 <div className="hg-row" style={{ gap: 6 }}>
                   <button
                     type="button"
                     className="hg-btn-icon"
-                    title="Start exercise rest timer"
+                    title="Start rest timer"
                     onClick={() =>
                       startRestTimer(DEFAULT_REST_BY_ID[ex.exerciseId] ?? (ex.format === 'timed' ? 45 : 90))
                     }
@@ -863,16 +881,9 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
 
               {/* Column headers */}
               <div
-                className="font-mono hg-text-xs hg-muted"
+                className={`${gridClass} font-mono hg-text-xs hg-muted`}
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns:
-                    ex.format === 'timed'
-                      ? '46px minmax(64px, 1fr) 92px 44px 32px'
-                      : '46px minmax(64px, 1fr) 78px 78px 44px 32px',
-                  gap: 6,
-                  padding: '0 4px 6px',
-                  alignItems: 'center',
+                  padding: '0 3px 5px',
                   textTransform: 'uppercase',
                 }}
               >
@@ -919,16 +930,9 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                   return (
                     <div
                       key={s.id}
-                      className={isPulsing ? 'anim-set-pulse' : undefined}
+                      className={`${gridClass}${isPulsing ? ' anim-set-pulse' : ''}`}
                       style={{
-                        display: 'grid',
-                        gridTemplateColumns:
-                          ex.format === 'timed'
-                            ? '46px minmax(64px, 1fr) 92px 44px 32px'
-                            : '46px minmax(64px, 1fr) 78px 78px 44px 32px',
-                        gap: 6,
-                        alignItems: 'center',
-                        padding: '6px 4px',
+                        padding: '5px 4px',
                         borderRadius: 8,
                         border: s.completed
                           ? '2px solid rgba(52, 211, 153, 0.55)'
@@ -936,7 +940,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                         background: s.completed
                           ? 'rgba(16, 185, 129, 0.1)'
                           : 'var(--bg-input)',
-                        transition: 'background 0.15s ease, border-color 0.15s ease',
+                        transition: 'background-color 150ms var(--ease-out), border-color 150ms var(--ease-out)',
                       }}
                     >
                       <button
@@ -946,7 +950,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                         aria-label={`Set ${setIdx + 1} tag: ${s.tag}. Tap to cycle`}
                         className="font-mono"
                         style={{
-                          height: 36,
+                          height: 40,
                           borderRadius: 6,
                           border: '2px solid var(--ink-hard)',
                           background: tagMeta.bg,
@@ -975,6 +979,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                         <>
                           <ScouterNumberInput
                             value={weightDisplay}
+                            inputMode="decimal"
                             placeholder={prevSet ? formatWeight(prevSet.weightLbs, fighter.unitWeight) : '0'}
                             ariaLabel={`${ex.name} set ${setIdx + 1} weight in ${fighter.unitWeight}`}
                             onCommit={(val) =>
@@ -986,6 +991,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                           <ScouterNumberInput
                             value={s.reps}
                             step="1"
+                            inputMode="numeric"
                             placeholder={prevSet ? String(prevSet.reps) : '0'}
                             ariaLabel={`${ex.name} set ${setIdx + 1} reps`}
                             onCommit={(val) =>
@@ -999,6 +1005,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                         <>
                           <ScouterNumberInput
                             value={weightDisplay}
+                            inputMode="decimal"
                             placeholder="BW"
                             ariaLabel={`${ex.name} set ${setIdx + 1} added weight in ${fighter.unitWeight}`}
                             onCommit={(val) =>
@@ -1010,6 +1017,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                           <ScouterNumberInput
                             value={s.reps}
                             step="1"
+                            inputMode="numeric"
                             placeholder={prevSet ? String(prevSet.reps) : '0'}
                             ariaLabel={`${ex.name} set ${setIdx + 1} reps`}
                             onCommit={(val) =>
@@ -1023,6 +1031,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                         <ScouterNumberInput
                           value={s.durationSec}
                           step="1"
+                          inputMode="numeric"
                           placeholder={prevSet ? String(prevSet.durationSec) : '60'}
                           ariaLabel={`${ex.name} set ${setIdx + 1} duration seconds`}
                           onCommit={(val) =>
@@ -1035,6 +1044,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                         <>
                           <ScouterNumberInput
                             value={minsDisplay}
+                            inputMode="decimal"
                             placeholder={prevSet ? String(Math.round(prevSet.durationSec / 60)) : '20'}
                             ariaLabel={`${ex.name} set ${setIdx + 1} duration minutes`}
                             onCommit={(val) =>
@@ -1045,6 +1055,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                           />
                           <ScouterNumberInput
                             value={distDisplay}
+                            inputMode="decimal"
                             placeholder={prevSet ? formatDistance(prevSet.distanceMiles, fighter.unitDistance) : '0'}
                             ariaLabel={`${ex.name} set ${setIdx + 1} distance in ${fighter.unitDistance}`}
                             onCommit={(val) =>
@@ -1066,13 +1077,14 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                           s.completed ? 'incomplete' : 'complete'
                         }`}
                         style={{
-                          height: 38,
+                          height: 44,
+                          width: 44,
                           borderRadius: 6,
                           border: '2px solid var(--ink-hard)',
                           background: s.completed
-                            ? 'linear-gradient(180deg, #34d399 0%, #059669 100%)'
+                            ? 'linear-gradient(180deg, #34d399 0%, #10b981 100%)'
                             : 'var(--bg-panel-elev)',
-                          color: s.completed ? '#04120c' : 'var(--text-secondary)',
+                          color: s.completed ? 'var(--ink-hard)' : 'var(--text-secondary)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
@@ -1088,18 +1100,19 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                         disabled={ex.sets.length <= 1}
                         aria-label={`Delete set ${setIdx + 1}`}
                         style={{
-                          height: 32,
-                          width: 30,
+                          height: 36,
+                          width: '100%',
                           border: 'none',
                           background: 'transparent',
                           color: ex.sets.length <= 1 ? 'var(--border-steel)' : 'var(--text-muted)',
+                          opacity: ex.sets.length <= 1 ? 0.35 : 0.75,
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           cursor: ex.sets.length <= 1 ? 'not-allowed' : 'pointer',
                         }}
                       >
-                        <X size={15} />
+                        <X size={14} />
                       </button>
                     </div>
                   );
@@ -1121,55 +1134,45 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
         })
       )}
 
-      {/* Floating Rest Timer Bar */}
+      {/* Floating Rest Timer Bar (Audit Fix #3: .hg-rest-bar handles 960px desktop bottom: 24px & transform-safe centering) */}
       {restActive && (
         <div
-          className="anim-slam-in"
-          style={{
-            position: 'fixed',
-            bottom: 'calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 10px)',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 55,
-            width: 'min(640px, 94vw)',
-            background: restCompleteFlash ? '#103324' : '#0f1621',
-            border: `2px solid ${restCompleteFlash ? 'var(--accent-emerald-bright)' : 'var(--accent-amber)'}`,
-            borderRadius: 12,
-            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.7)',
-            padding: '10px 14px',
-          }}
+          className={`hg-rest-bar anim-slam-in${restCompleteFlash ? ' is-ready' : ''}`}
+          role="region"
+          aria-label="Rest timer"
         >
-          <div className="hg-between" style={{ gap: 10, flexWrap: 'wrap' }}>
-            <div className="hg-row" style={{ gap: 10 }}>
+          <div className="hg-between" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <div className="hg-row" style={{ gap: 8 }}>
               <Timer
-                size={19}
+                size={18}
                 style={{
                   color: restCompleteFlash ? 'var(--accent-emerald-bright)' : 'var(--accent-gold)',
+                  flexShrink: 0,
                 }}
               />
               <div>
                 <div
                   className="font-mono"
                   style={{
-                    fontSize: '1.25rem',
+                    fontSize: '1.18rem',
                     fontWeight: 800,
                     lineHeight: 1.05,
                     color: restCompleteFlash ? 'var(--accent-emerald-bright)' : 'var(--text-primary)',
                   }}
                 >
-                  {restCompleteFlash ? 'READY!' : formatClock(restRemainingSec)}
+                  {restCompleteFlash ? 'READY' : formatClock(restRemainingSec)}
                 </div>
                 <div className="font-mono hg-text-xs hg-muted">
-                  {restCompleteFlash ? 'Rest complete — lock in next set' : restPaused ? 'PAUSED' : 'REST TIMER'}
+                  {restCompleteFlash ? 'Next set ready' : restPaused ? 'PAUSED' : 'REST'}
                 </div>
               </div>
             </div>
 
-            <div className="hg-row-wrap" style={{ gap: 5 }}>
+            <div className="hg-row" style={{ gap: 5 }}>
               <button
                 type="button"
                 className="hg-btn hg-btn-ghost hg-btn-sm"
-                style={{ padding: '5px 8px' }}
+                style={{ padding: '5px 9px' }}
                 onClick={() => adjustRestTimer(-15)}
               >
                 -15s
@@ -1177,7 +1180,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
               <button
                 type="button"
                 className="hg-btn hg-btn-ghost hg-btn-sm"
-                style={{ padding: '5px 8px' }}
+                style={{ padding: '5px 9px' }}
                 onClick={() => adjustRestTimer(15)}
               >
                 +15s
@@ -1185,11 +1188,11 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
               <button
                 type="button"
                 className="hg-btn hg-btn-cyan hg-btn-sm"
-                style={{ padding: '5px 9px' }}
+                style={{ padding: '5px 10px' }}
                 onClick={togglePauseRest}
                 aria-label={restPaused ? 'Resume rest timer' : 'Pause rest timer'}
               >
-                {restPaused ? <Play size={13} /> : <Pause size={13} />}
+                {restPaused ? <Play size={14} /> : <Pause size={14} />}
               </button>
               <button
                 type="button"
@@ -1203,7 +1206,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
             </div>
           </div>
 
-          <div className="hg-bar-track" style={{ height: 6, marginTop: 8 }}>
+          <div className="hg-bar-track" style={{ height: 5, marginTop: 7 }}>
             <div
               className="hg-bar-fill"
               style={{
@@ -1215,7 +1218,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
             />
           </div>
 
-          <div className="hg-row-wrap" style={{ gap: 4, marginTop: 7 }}>
+          <div className="hg-pill-strip" style={{ marginTop: 6 }}>
             {REST_PRESETS.map((preset) => (
               <button
                 key={preset}
@@ -1224,7 +1227,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                 className={`hg-badge ${
                   restDurationSec === preset ? 'hg-badge-amber' : 'hg-badge-muted'
                 }`}
-                style={{ cursor: 'pointer', padding: '2px 8px' }}
+                style={{ cursor: 'pointer', padding: '4px 9px' }}
               >
                 {preset}s
               </button>

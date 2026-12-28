@@ -36,7 +36,6 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
   const hasNewForm = unlockedForms.length > 0;
   const powerDelta = reward.powerLevelAfter - reward.powerLevelBefore;
 
-  // Show the newest unlocked form during the celebration preview if earned
   const previewFormIndex = useMemo(() => {
     if (unlockedForms.length > 0) {
       return unlockedForms[unlockedForms.length - 1].index;
@@ -58,7 +57,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
       setDisplayedPower(endVal);
       return;
     }
-    const durationMs = 1100;
+    const durationMs = 1000;
     const startTime = performance.now();
     let rafId = 0;
 
@@ -81,7 +80,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
     if (pr.metric === '1RM') {
       const prev = formatWeight(pr.previousValue, fighter.unitWeight);
       const next = formatWeight(pr.newValue, fighter.unitWeight);
-      return `Est. 1RM ${prev} → ${next} ${fighter.unitWeight}`;
+      return `e1RM ${prev} → ${next} ${fighter.unitWeight}`;
     }
     if (pr.metric === 'DISTANCE') {
       const prev = formatDistance(pr.previousValue, fighter.unitDistance);
@@ -89,7 +88,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
       return `Distance ${prev} → ${next} ${fighter.unitDistance}`;
     }
     if (pr.metric === 'TIME') {
-      return `Hold/Time ${pr.previousValue}s → ${pr.newValue}s`;
+      return `Hold ${pr.previousValue}s → ${pr.newValue}s`;
     }
     return `Reps ${pr.previousValue} → ${pr.newValue}`;
   };
@@ -99,7 +98,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
       className="hg-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Workout Power-Up Summary"
+      aria-label="Workout Summary"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -107,21 +106,19 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
       <div
         className="hg-modal anim-slam-in"
         style={{
-          maxWidth: 720,
+          maxWidth: 700,
           borderColor: hasNewForm || leveledUp ? 'var(--accent-gold)' : 'var(--accent-emerald)',
-          boxShadow:
-            '0 18px 46px rgba(0, 0, 0, 0.72), 0 0 28px rgba(245, 158, 11, 0.22)',
         }}
       >
         <div className="hg-between" style={{ marginBottom: 12 }}>
           <div>
             <span className="hg-section-kicker">
-              {reward.isValidSession ? 'Chamber Output Verified' : 'Light Training Logged'}
+              {reward.isValidSession ? 'Valid Session Verified' : 'Light Session Logged'}
             </span>
             <h2
               className="font-display"
               style={{
-                fontSize: '1.55rem',
+                fontSize: '1.45rem',
                 fontWeight: 800,
                 fontStyle: 'italic',
                 textTransform: 'uppercase',
@@ -130,11 +127,11 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
               }}
             >
               {hasNewForm
-                ? 'Ascension Achieved!'
+                ? 'Ascension Unlocked'
                 : leveledUp
-                ? 'Power Level Surged!'
+                ? 'Power Level Surged'
                 : reward.isValidSession
-                ? 'Workout Complete!'
+                ? 'Workout Complete'
                 : 'Session Recorded'}
             </h2>
           </div>
@@ -142,25 +139,25 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
             type="button"
             className="hg-btn-icon"
             onClick={onClose}
-            aria-label="Close power-up summary"
+            aria-label="Close workout summary"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Hero Avatar + Power Level Scouter Readout */}
+        {/* Hero Avatar + Power Level Readout */}
         <div
           style={{
             background:
-              'radial-gradient(ellipse 65% 70% at 50% 55%, rgba(245, 158, 11, 0.22), transparent 72%), linear-gradient(180deg, #0d141f 0%, #090e16 100%)',
+              'radial-gradient(ellipse 65% 70% at 50% 55%, rgba(245, 158, 11, 0.2), transparent 72%), linear-gradient(180deg, #0d141f 0%, #090e16 100%)',
             border: '2px solid var(--ink-hard)',
             borderRadius: 12,
-            padding: '16px 14px',
+            padding: '14px 12px',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: 10,
-            marginBottom: 14,
+            gap: 8,
+            marginBottom: 12,
           }}
         >
           <FighterAvatarSVG
@@ -169,7 +166,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
             level={reward.levelAfter}
             activeFormIndex={previewFormIndex}
             isRusty={false}
-            size={172}
+            size={158}
             charging={reward.isValidSession}
             actionState="idle"
           />
@@ -177,14 +174,13 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
           <div
             className="power-readout-box"
             style={{
-              maxWidth: 420,
+              maxWidth: 400,
               marginBottom: 0,
-              alignItems: 'center',
               borderLeftColor: powerDelta > 0 ? 'var(--accent-gold)' : 'var(--accent-emerald-bright)',
             }}
           >
             <div>
-              <div className="font-mono hg-text-xs hg-muted">SCOUTER POWER LEVEL</div>
+              <div className="font-mono hg-text-xs hg-muted">POWER LEVEL</div>
               <div
                 className="power-readout-value"
                 style={{ color: powerDelta > 0 ? 'var(--accent-gold)' : 'var(--accent-emerald-bright)' }}
@@ -193,7 +189,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
               </div>
             </div>
             {powerDelta > 0 && (
-              <span className="hg-badge hg-badge-emerald" style={{ fontSize: '0.78rem', padding: '5px 9px' }}>
+              <span className="hg-badge hg-badge-emerald" style={{ fontSize: '0.76rem', padding: '5px 9px' }}>
                 <TrendingUp size={13} /> +{powerDelta.toLocaleString()}
               </span>
             )}
@@ -218,7 +214,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
         </div>
 
         {/* Milestone Banners */}
-        <div className="hg-col" style={{ gap: 8, marginBottom: 14 }}>
+        <div className="hg-col" style={{ gap: 8, marginBottom: 12 }}>
           {leveledUp && (
             <div
               className="hg-between anim-slam-in"
@@ -232,8 +228,8 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
                 gap: 6,
               }}
             >
-              <span className="font-display" style={{ fontSize: '1.05rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Zap size={18} /> LEVEL UP!
+              <span className="font-display" style={{ fontSize: '1.02rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Zap size={17} /> Level Up
               </span>
               <span className="font-mono" style={{ fontWeight: 800 }}>
                 Lv {reward.levelBefore} → Lv {reward.levelAfter}
@@ -254,8 +250,8 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
                 gap: 6,
               }}
             >
-              <span className="font-display" style={{ fontSize: '1.02rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <ShieldCheck size={18} /> PHYSIQUE EVOLVED!
+              <span className="font-display" style={{ fontSize: '1rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ShieldCheck size={17} /> Physique Evolved
               </span>
               <span className="font-mono" style={{ fontWeight: 700, fontSize: '0.84rem' }}>
                 {reward.physiqueTierBefore.label} → {reward.physiqueTierAfter.label}
@@ -267,16 +263,16 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
             <div
               className="anim-slam-in"
               style={{
-                padding: '12px 14px',
+                padding: '11px 14px',
                 borderRadius: 8,
                 border: '2px solid var(--accent-sky)',
                 background: '#0c2233',
                 color: '#e0f2fe',
               }}
             >
-              <div className="font-display" style={{ fontSize: '1.02rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                <Sparkles size={18} style={{ color: 'var(--accent-sky)' }} />
-                NEW TRANSFORMATION UNLOCKED!
+              <div className="font-display" style={{ fontSize: '1rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Sparkles size={17} style={{ color: 'var(--accent-sky)' }} />
+                New Transformation Unlocked
               </div>
               <div className="hg-row-wrap" style={{ gap: 6 }}>
                 {unlockedForms.map((form) => (
@@ -300,24 +296,24 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
               }}
             >
               <span className="font-display" style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Sprout size={17} /> Recovery Bean Earned!
+                <Sprout size={17} /> Recovery Bean Earned
               </span>
-              <span className="font-mono hg-text-xs">3-Week Streak Milestone (+1 Bean)</span>
+              <span className="font-mono hg-text-xs">3-Week Streak (+1 Bean)</span>
             </div>
           )}
 
           {!reward.isValidSession && (
             <div
               style={{
-                padding: '10px 12px',
+                padding: '9px 12px',
                 borderRadius: 8,
                 border: '1px solid var(--border-steel)',
                 background: 'var(--bg-input)',
                 color: 'var(--text-secondary)',
-                fontSize: '0.84rem',
+                fontSize: '0.82rem',
               }}
             >
-              Under the <strong>3 working sets</strong> or <strong>15 min cardio</strong> threshold — reduced XP/Zeni awarded and Rust timer was not reset.
+              Under <strong>3 working sets</strong> or <strong>15m cardio</strong> — reduced XP/Zeni awarded and Rust timer was not reset.
             </div>
           )}
         </div>
@@ -330,13 +326,13 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
               border: '2px solid var(--accent-amber)',
               borderRadius: 10,
               padding: 12,
-              marginBottom: 14,
+              marginBottom: 12,
             }}
           >
             <div
               className="font-display"
               style={{
-                fontSize: '0.96rem',
+                fontSize: '0.94rem',
                 fontWeight: 800,
                 textTransform: 'uppercase',
                 color: 'var(--accent-gold)',
@@ -346,7 +342,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
                 marginBottom: 8,
               }}
             >
-              <Award size={17} /> LIMIT BREAKER! ({reward.prHighlights.length} PR
+              <Award size={16} /> Limit Breaker ({reward.prHighlights.length} PR
               {reward.prHighlights.length === 1 ? '' : 's'})
             </div>
             <div className="hg-col" style={{ gap: 6 }}>
@@ -362,7 +358,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
                     gap: 6,
                   }}
                 >
-                  <strong style={{ fontSize: '0.88rem' }}>{pr.exerciseName}</strong>
+                  <strong style={{ fontSize: '0.86rem' }}>{pr.exerciseName}</strong>
                   <span className="font-mono hg-text-xs" style={{ color: 'var(--accent-gold)' }}>
                     {formatPrText(pr)}
                   </span>
@@ -374,75 +370,48 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
 
         {/* Reward Breakdown Grid */}
         <div className="hg-grid-3" style={{ marginBottom: 12 }}>
-          <div
-            style={{
-              background: 'var(--bg-input)',
-              border: '2px solid var(--ink-hard)',
-              borderRadius: 8,
-              padding: 12,
-            }}
-          >
-            <div className="font-mono hg-text-xs hg-muted" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <Flame size={13} style={{ color: 'var(--accent-orange)' }} /> XP EARNED
+          <div className="stat-tile">
+            <div className="stat-tile-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <Flame size={12} style={{ color: 'var(--accent-orange)' }} /> XP EARNED
             </div>
-            <div className="font-mono" style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-emerald-bright)', marginTop: 2 }}>
+            <div className="stat-tile-val" style={{ color: 'var(--accent-emerald-bright)' }}>
               +{reward.xpEarned.toLocaleString()}
             </div>
-            <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span>Base: +{reward.baseXp}</span>
-              <span>PR Bonus: +{reward.prBonusXp}</span>
-              <span>Streak: {reward.streakMultiplier.toFixed(2).replace(/\.00$/, '')}×</span>
-              {reward.zenkaiMultiplier > 1 && (
-                <span style={{ color: 'var(--accent-gold)' }}>
-                  Zenkai: {reward.zenkaiMultiplier}× Comeback!
-                </span>
-              )}
+            <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 4 }}>
+              Base +{reward.baseXp} · PR +{reward.prBonusXp} · {reward.streakMultiplier.toFixed(2).replace(/\.00$/, '')}×
+              {reward.zenkaiMultiplier > 1 ? ` · Zenkai ${reward.zenkaiMultiplier}×` : ''}
             </div>
           </div>
 
-          <div
-            style={{
-              background: 'var(--bg-input)',
-              border: '2px solid var(--ink-hard)',
-              borderRadius: 8,
-              padding: 12,
-            }}
-          >
-            <div className="font-mono hg-text-xs hg-muted" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <Swords size={13} style={{ color: 'var(--accent-sky)' }} /> BATTLE POINTS
+          <div className="stat-tile">
+            <div className="stat-tile-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <Swords size={12} style={{ color: 'var(--accent-sky)' }} /> BATTLE POINTS
             </div>
-            <div className="font-mono" style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-sky)', marginTop: 2 }}>
+            <div className="stat-tile-val" style={{ color: 'var(--accent-sky)' }}>
               +{reward.bpEarned} BP
             </div>
-            <div className="hg-text-xs hg-muted" style={{ marginTop: 6 }}>
+            <div className="hg-text-xs hg-muted" style={{ marginTop: 4 }}>
               {reward.bpCappedToday
-                ? 'Daily BP cap reached (∞ workouts today). XP & Zeni still counted!'
-                : 'Banked for Saga Boss duels.'}
+                ? 'Daily BP cap reached (∞ workouts today).'
+                : 'Banked for Boss Sagas.'}
             </div>
           </div>
 
-          <div
-            style={{
-              background: 'var(--bg-input)',
-              border: '2px solid var(--ink-hard)',
-              borderRadius: 8,
-              padding: 12,
-            }}
-          >
-            <div className="font-mono hg-text-xs hg-muted" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <Coins size={13} style={{ color: 'var(--accent-gold)' }} /> ZENI EARNED
+          <div className="stat-tile">
+            <div className="stat-tile-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <Coins size={12} style={{ color: 'var(--accent-gold)' }} /> ZENI EARNED
             </div>
-            <div className="font-mono" style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--accent-gold)', marginTop: 2 }}>
+            <div className="stat-tile-val" style={{ color: 'var(--accent-gold)' }}>
               +{reward.zeniEarned}
             </div>
-            <div className="hg-text-xs hg-muted" style={{ marginTop: 6 }}>
-              Spend at Capsule Shop on gear, auras, and signature beams.
+            <div className="hg-text-xs hg-muted" style={{ marginTop: 4 }}>
+              Spend on Capsule Shop gear & moves.
             </div>
           </div>
         </div>
 
         {/* Stat Gains */}
-        <div style={{ marginBottom: 16 }}>
+        <div style={{ marginBottom: 14 }}>
           <div className="font-mono hg-text-xs hg-muted" style={{ marginBottom: 6 }}>
             ATTRIBUTE GAINS
           </div>
@@ -477,10 +446,10 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
         <button
           type="button"
           className="hg-btn hg-btn-primary"
-          style={{ width: '100%', padding: '12px 18px', fontSize: '0.98rem' }}
+          style={{ width: '100%' }}
           onClick={onClose}
         >
-          Claim Rewards & Continue
+          Claim Rewards
         </button>
       </div>
     </div>
