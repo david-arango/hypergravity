@@ -139,13 +139,31 @@ npm start
 
 ## Continuous Integration & Release Pipeline
 
+The repository mirrors the automated GitHub Actions structure of `base`:
+
 1. **`CI` (`.github/workflows/ci.yml`)**
-   - Triggers on every push and pull request targeting `dev`.
-   - Runs `npm ci`, `npm run lint:rules`, `npm test`, and `npm run build` in the required `Unit Tests` job.
+   - Triggers on every push and pull request targeting `dev` (cancels superseded runs).
+   - Runs `npm ci`, `npm run lint:rules`, `npm test`, and `node --check server.js && npm run build` in the required `Unit Tests` job.
 
 2. **`Release Pipeline` (`.github/workflows/release.yml`)**
-   - Triggers on merge to `main`.
-   - Reads `version.properties`, builds and verifies tests, packages `hypergravity-v<version>.tar.gz`, and publishes a GitHub Release tagged `v<version>`.
+   - Triggers on merge to `main` (serialized with `cancel-in-progress: false`).
+   - Auto-increments `build=` in `version.properties`, syncs `package.json` / `package-lock.json`, runs rules lint, unit tests, server syntax check, and production build.
+   - Stages `release-assets/HyperGravity-v<version>.tar.gz`, `release-assets/hypergravity.tar.gz`, `release-assets/firestore.rules`, and `release-assets/SHA256SUMS.txt`.
+   - When `RELEASE_DEPLOY_KEY` is configured, commits the version bump to `main` (`[skip ci]`), tags `v<version>`, and syncs the release commit back to `dev`. Without it, tags `HEAD` and emits a notice so GitHub Release publishing still succeeds.
+   - Publishes the GitHub Release (`Release v<version>`) with generated release notes and all staged `release-assets/*`.
+   - Conditionally releases `firestore.rules` and deploys to Google Cloud Run when deployment credentials are configured (otherwise skips gracefully with a notice).
+
+### Optional Repository Secrets & Variables
+
+| Name | Type | Purpose |
+|---|---|---|
+| `RELEASE_DEPLOY_KEY` | Secret | SSH deploy key with write access to push version bumps to `main` and sync releases back to `dev` (bypassing branch protection). |
+| `GCP_WORKLOAD_IDENTITY_PROVIDER` + `GCP_SERVICE_ACCOUNT` | Secret | Preferred passwordless Workload Identity Federation auth for Cloud Run & Firestore CD. |
+| `GCP_SA_KEY` | Secret | Alternative Service Account JSON key for Cloud Run & Firestore CD. |
+| `GCP_PROJECT_ID` | Variable | Google Cloud project ID (default: `aqueous-biplane-xtpdm`). |
+| `GCP_REGION` | Variable | Cloud Run deployment region (default: `us-east1`). |
+| `CLOUD_RUN_SERVICE` | Variable | Cloud Run service name (default: `hypergravity`). |
+| `FIRESTORE_DB` | Variable | Named Firestore database ID (default: `hypergravity-db`). |
 
 ---
 

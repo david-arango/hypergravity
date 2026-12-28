@@ -14,10 +14,12 @@
 /.ssh/
 /.viminfo
 /upload/
+/david-arango/
 
 # Node, Vite & TypeScript artifacts
 node_modules/
 dist/
+release-assets/
 coverage/
 *.tsbuildinfo
 tsconfig.tsbuildinfo

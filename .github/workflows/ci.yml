@@ -38,5 +38,5 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Build production bundle
-        run: npm run build
+      - name: Verify server syntax and production build
+        run: node --check server.js && npm run build
