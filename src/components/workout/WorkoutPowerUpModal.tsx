@@ -416,7 +416,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
             </div>
             <div className="hg-text-xs hg-muted" style={{ marginTop: 6 }}>
               {reward.bpCappedToday
-                ? 'Daily BP cap reached (2/2 workouts today). XP & Zeni still counted!'
+                ? 'Daily BP cap reached (∞ workouts today). XP & Zeni still counted!'
                 : 'Banked for Saga Boss duels.'}
             </div>
           </div>

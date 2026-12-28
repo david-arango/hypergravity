@@ -150,6 +150,8 @@ export const DEFAULT_STARTER_COSMETICS: string[] = [
 
 export const DEFAULT_STARTER_MOVES: string[] = ['move_energy_volley', 'move_kame_beam'];
 
+export const DAILY_BP_CAP = 1000;
+
 export const STARTER_APPEARANCE: Record<LineageId, FighterAppearance> = {
   primal: {
     bodyFrame: 'masc',
@@ -884,11 +886,11 @@ export function calculateWorkoutRewards(params: {
     Math.round((baseXp + prBonusXp) * streakMultiplier * zenkaiMultiplier)
   );
 
-  // BP daily cap (max 2 BP-awarding workouts/day)
+  // BP daily cap (max 1000 BP-awarding workouts/day)
   let bpEarned = 0;
   let bpCappedToday = false;
   if (isValidSession) {
-    if (bpWorkoutsTodayPrior < 2) {
+    if (bpWorkoutsTodayPrior < DAILY_BP_CAP) {
       const baseBp = 100 + Math.min(20, prHighlights.length * 5);
       bpEarned = f.lineage === 'frost' ? Math.round(baseBp * 1.1) : baseBp;
     } else {
@@ -954,7 +956,7 @@ export function calculateWorkoutRewards(params: {
     streakWeeks,
     workoutsThisWeek,
     currentWeekKey: weekKey,
-    bpWorkoutsToday: isValidSession ? Math.min(2, bpWorkoutsTodayPrior + 1) : bpWorkoutsTodayPrior,
+    bpWorkoutsToday: isValidSession ? Math.min(DAILY_BP_CAP, bpWorkoutsTodayPrior + 1) : bpWorkoutsTodayPrior,
     workingSetsToday: setsTodayPrior + workingSetsCount,
     lastWorkoutDayKey: dayKey,
     zenkaiActive: nextZenkaiActive,
