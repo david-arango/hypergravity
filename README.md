@@ -35,7 +35,7 @@ Most workout trackers feel like spreadsheets, and most gamified fitness apps col
 |---|---|
 | **Modular Paper-Doll Creator** | 5 lineages (*Primal, Terran, Veridian, Cyber, Frost*), masc/fem frames, 12 hairstyles, 6 tops, 6 bottoms, 5 boots, 7 accessories, 6 auras, scars, tails, and an Evolution Preview slider. |
 | **Structured Hybrid Tracker** | 36 exercises spanning weighted sets, bodyweight reps, timed holds, and cardio (`lbs/kg` & `mi/km`), 7 starter splits, custom routine builder, auto-filled previous sets, set tags, and music-safe Web Audio rest timers. |
-| **Effort & PR XP Engine** | Daily set taper, Epley 1RM PR *Limit Breaker* bonuses, valid session gate (`3+ working sets` or `15m+ cardio`), and max 2 BP-awarding workouts/day. |
+| **Effort & PR XP Engine** | Daily set taper, Epley 1RM PR *Limit Breaker* bonuses, valid session gate (`3+ working sets` or `15m+ cardio`), and daily BP slots cap (1000 workouts/day, indicated as ∞ in UI). |
 | **PvE Boss Sagas** | *The Orbital Vanguard Saga* (5 bosses) with sequential unlocks, manual replay, and 60–90s tactical 1v1 duels spending banked **Battle Points (BP)** with telegraphed boss intents and all 5 lineage perks. |
 | **Capsule Shop & Cosmetics** | 42 cosmetics + 8 Signature Techniques (3-slot loadout) earned via Zeni, shop purchases, and exclusive Saga Boss trophy drops. |
 | **Scouter Analytics** | Power Level history chart, 6-week sets/tonnage bars, PR / 1RM leaderboard, live idle countdown, and Recovery Bean (`+24h` decay freeze). |

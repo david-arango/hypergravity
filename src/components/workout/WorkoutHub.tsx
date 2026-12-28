@@ -22,7 +22,7 @@ import {
   WorkoutSession,
 } from '../../types/game';
 import { STARTER_ROUTINES } from '../../data/exerciseLibrary';
-import { getDayKey } from '../../utils/progressionMath';
+import { getDayKey, DAILY_BP_CAP } from '../../utils/progressionMath';
 import { RoutineBuilderModal } from './RoutineBuilderModal';
 
 interface WorkoutHubProps {
@@ -92,7 +92,7 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
 
   const todayKey = getDayKey(Date.now());
   const bpUsedToday = fighter.lastWorkoutDayKey === todayKey ? fighter.bpWorkoutsToday : 0;
-  const bpRemainingToday = Math.max(0, 2 - bpUsedToday);
+  const bpRemainingToday = Math.max(0, DAILY_BP_CAP - bpUsedToday);
 
   const recentWorkouts = useMemo(() => {
     return [...pastWorkouts]
@@ -180,8 +180,9 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
               className={`hg-badge ${
                 bpRemainingToday > 0 ? 'hg-badge-cyan' : 'hg-badge-amber'
               }`}
+              title={`${bpRemainingToday} / ${DAILY_BP_CAP} Remaining Today`}
             >
-              {bpRemainingToday} / 2 Remaining Today
+              {bpRemainingToday > 0 ? '∞ Remaining Today' : '0 Remaining Today'}
             </span>
           </div>
         </div>
