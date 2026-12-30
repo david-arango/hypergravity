@@ -15,17 +15,20 @@ import { FighterProfile, WorkoutRewardCalculation } from '../../types/game';
 import { FighterAvatarSVG } from '../avatar/FighterAvatarSVG';
 import { playPowerUpFanfare } from '../../utils/audioSynth';
 import { formatDistance, formatWeight } from '../../utils/progressionMath';
+import { getTechniqueById } from '../../data/techniquesCatalog';
 
 interface WorkoutPowerUpModalProps {
   fighter: FighterProfile;
   reward: WorkoutRewardCalculation;
   onClose: () => void;
+  onOpenRadar?: () => void;
 }
 
 export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
   fighter,
   reward,
   onClose,
+  onOpenRadar,
 }) => {
   const [displayedPower, setDisplayedPower] = useState(reward.powerLevelBefore);
   const fanfarePlayedRef = useRef(false);
@@ -284,6 +287,99 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
             </div>
           )}
 
+          {reward.prPromoted && (
+            <div
+              className="hg-between anim-slam-in"
+              style={{
+                padding: '9px 13px',
+                borderRadius: 8,
+                border: '2px solid var(--accent-gold)',
+                background: 'rgba(245, 158, 11, 0.14)',
+                color: '#fde68a',
+                gap: 6,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span className="font-display" style={{ fontSize: '0.94rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                PR Auto-Promotion
+              </span>
+              <span className="font-mono hg-text-xs">
+                Sub-gate session promoted by {reward.prHighlights.length} PR{reward.prHighlights.length === 1 ? '' : 's'} — full rewards unlocked!
+              </span>
+            </div>
+          )}
+
+          {(reward.newlyUnlockedTechIds || []).length > 0 && (
+            <div
+              className="anim-slam-in"
+              style={{
+                padding: '10px 14px',
+                borderRadius: 8,
+                border: '2px solid var(--accent-sky)',
+                background: '#0d2233',
+                color: '#e0f2fe',
+              }}
+            >
+              <div className="font-display" style={{ fontSize: '0.96rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                <Sparkles size={15} /> Technique Milestone Unlocked
+              </div>
+              <div className="hg-row-wrap" style={{ gap: 6 }}>
+                {reward.newlyUnlockedTechIds.map((id) => {
+                  const tech = getTechniqueById(id);
+                  return (
+                    <span key={id} className="hg-badge hg-badge-cyan">
+                      {tech ? `${tech.name} (${tech.bpCost} BP · ${tech.kiCost} Ki)` : id}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {reward.unlockedEncounter && (
+            <div
+              className="hg-between anim-slam-in"
+              style={{
+                padding: '10px 14px',
+                borderRadius: 8,
+                border: '2px solid var(--accent-emerald)',
+                background: '#0b251c',
+                color: '#a7f3d0',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              <div>
+                <div className="font-display" style={{ fontSize: '0.96rem', fontWeight: 800, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Swords size={15} /> Radar Encounter Revealed
+                </div>
+                <div className="hg-text-xs font-mono" style={{ marginTop: 2 }}>
+                  {reward.unlockedEncounter.kind === 'merchant'
+                    ? 'Wandering Merchant arrived (4 offers + rare Bean check)'
+                    : reward.unlockedEncounter.kind === 'cache'
+                    ? 'Loot Cache ready to open on Radar!'
+                    : reward.unlockedEncounter.enemy?.isBandit
+                    ? `T${reward.unlockedEncounter.enemy.tier} Bandit Spotted (+${reward.unlockedEncounter.enemy.banditPurseZeni} Zeni · 100% Zeni at risk)`
+                    : reward.unlockedEncounter.enemy
+                    ? `T${reward.unlockedEncounter.enemy.tier} ${reward.unlockedEncounter.enemy.name} (PL ${reward.unlockedEncounter.enemy.powerLevel})`
+                    : 'New encounter awaiting on Radar'}
+                </div>
+              </div>
+              {onOpenRadar && (
+                <button
+                  type="button"
+                  className="hg-btn hg-btn-sm hg-btn-emerald"
+                  onClick={() => {
+                    onClose();
+                    onOpenRadar();
+                  }}
+                >
+                  Open Radar
+                </button>
+              )}
+            </div>
+          )}
+
           {!reward.isValidSession && (
             <div
               style={{
@@ -390,36 +486,40 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
           </div>
         </div>
 
-        {/* Stat Gains */}
+        {/* Stat Gains & Attribute Level-Ups */}
         <div style={{ marginBottom: 14 }}>
           <div className="font-mono hg-text-xs hg-muted" style={{ marginBottom: 6 }}>
-            ATTRIBUTE XP GAINS
+            ATTRIBUTE XP & LEVEL-UPS
           </div>
           <div className="stat-grid-4">
-            <div className="stat-tile">
-              <div className="stat-tile-label">STR</div>
-              <div className="stat-tile-val" style={{ color: 'var(--accent-gold)' }}>
-                +{reward.attributeXpGains.str}
-              </div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">SPD</div>
-              <div className="stat-tile-val" style={{ color: 'var(--accent-sky)' }}>
-                +{reward.attributeXpGains.spd}
-              </div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">END</div>
-              <div className="stat-tile-val" style={{ color: '#fca5a5' }}>
-                +{reward.attributeXpGains.end}
-              </div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">KI</div>
-              <div className="stat-tile-val" style={{ color: 'var(--accent-emerald-bright)' }}>
-                +{reward.attributeXpGains.ki}
-              </div>
-            </div>
+            {([
+              { key: 'str', label: 'STR', color: 'var(--accent-gold)' },
+              { key: 'spd', label: 'SPD', color: 'var(--accent-sky)' },
+              { key: 'end', label: 'END', color: '#fca5a5' },
+              { key: 'ki', label: 'KI', color: 'var(--accent-emerald-bright)' },
+            ] as const).map(({ key, label, color }) => {
+              const beforeLv = reward.attributeLevelsBefore[key];
+              const afterLv = reward.attributeLevelsAfter[key];
+              const leveled = afterLv > beforeLv;
+              return (
+                <div key={key} className="stat-tile">
+                  <div className="stat-tile-label">{label}</div>
+                  <div className="stat-tile-val" style={{ color }}>
+                    +{reward.attributeXpGains[key]}
+                  </div>
+                  <div
+                    className="font-mono hg-text-xs"
+                    style={{
+                      marginTop: 3,
+                      color: leveled ? 'var(--accent-gold)' : 'var(--text-muted)',
+                      fontWeight: leveled ? 700 : 400,
+                    }}
+                  >
+                    {leveled ? `Lv ${beforeLv} → ${afterLv}` : `Lv ${afterLv}`}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

@@ -24,6 +24,7 @@ import {
 import { STARTER_ROUTINES } from '../../data/exerciseLibrary';
 import { BASE_WORKOUT_BP, getModalityAttributeSplit } from '../../utils/progressionMath';
 import { RoutineBuilderModal } from './RoutineBuilderModal';
+import { WeeklyGoalBoard } from './WeeklyGoalBoard';
 
 interface WorkoutHubProps {
   fighter: FighterProfile;
@@ -33,6 +34,7 @@ interface WorkoutHubProps {
   onStartFromTemplate: (name: string, exercises: RoutineExerciseTemplate[]) => void;
   onStartFreestyle: () => void;
   onResumeDraft: () => void;
+  onOpenRadar?: () => void;
   onSaveRoutine: (routine: {
     id?: string;
     name: string;
@@ -87,14 +89,13 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
   onStartFromTemplate,
   onStartFreestyle,
   onResumeDraft,
+  onOpenRadar,
   onSaveRoutine,
   onDeleteRoutine,
 }) => {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<CustomRoutine | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
-  const bpRemainingToday = BASE_WORKOUT_BP;
 
   const recentWorkouts = useMemo(() => {
     return [...pastWorkouts]
@@ -180,6 +181,9 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
         </div>
       )}
 
+      {/* Weekly Goal Board & Revealed Encounters */}
+      <WeeklyGoalBoard fighter={fighter} onOpenRadar={onOpenRadar} />
+
       {/* Header & Quick Actions */}
       <div className="hg-panel">
         <div className="hg-between" style={{ flexWrap: 'wrap', gap: 12 }}>
@@ -199,7 +203,7 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
           </div>
         </div>
 
-        {/* Compact Valid Session & BP Cap Bar */}
+        {/* Compact Valid Session & BP Bar */}
         <div
           style={{
             marginTop: 12,
@@ -217,8 +221,10 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
           <div className="hg-row" style={{ gap: 7 }}>
             <ShieldCheck size={15} style={{ color: 'var(--accent-emerald-bright)', flexShrink: 0 }} />
             <span className="hg-text-xs hg-secondary">
-              Valid session: <strong style={{ color: 'var(--accent-gold)' }}>3+ working sets</strong> or{' '}
-              <strong style={{ color: 'var(--accent-sky)' }}>15m+ cardio</strong> resets Rust & banks full XP/BP.
+              Valid session: <strong style={{ color: 'var(--accent-gold)' }}>3+ sets</strong>,{' '}
+              <strong style={{ color: 'var(--accent-sky)' }}>10m/1km cardio</strong>,{' '}
+              <strong style={{ color: 'var(--accent-emerald-bright)' }}>10m mobility</strong>,{' '}
+              <strong>15m mixed</strong>, or any PR.
             </span>
           </div>
           <span

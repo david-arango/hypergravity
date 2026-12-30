@@ -387,6 +387,42 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                         }}
                       >
                         <label className="hg-col" style={{ gap: 3 }}>
+                          <span className="font-mono hg-text-xs hg-muted">MODALITY</span>
+                          <select
+                            className="hg-select"
+                            style={{ minHeight: 38, padding: '4px 6px', fontSize: '0.76rem' }}
+                            value={ex.modality}
+                            onChange={(e) =>
+                              handleUpdateExercise(idx, {
+                                modality: e.target.value as ExerciseModality,
+                              })
+                            }
+                          >
+                            <option value="weighted">Weighted</option>
+                            <option value="bodyweight">Bodyweight</option>
+                            <option value="static_hold">Static Hold</option>
+                            <option value="weighted_hold">Weighted Hold</option>
+                            <option value="cardio_distance">Cardio (Dist)</option>
+                            <option value="cardio_timed">Cardio (Timed)</option>
+                            <option value="mobility_yoga">Mobility / Yoga</option>
+                          </select>
+                        </label>
+
+                        <label
+                          className="hg-row hg-text-xs"
+                          style={{ gap: 5, alignSelf: 'end', minHeight: 38, cursor: 'pointer' }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={ex.isLegExercise}
+                            onChange={(e) =>
+                              handleUpdateExercise(idx, { isLegExercise: e.target.checked })
+                            }
+                          />
+                          <span className="font-mono">Leg (+50% SPD)</span>
+                        </label>
+
+                        <label className="hg-col" style={{ gap: 3 }}>
                           <span className="font-mono hg-text-xs hg-muted">SETS</span>
                           <input
                             type="number"
@@ -604,6 +640,14 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                       <option value="cardio_timed">Cardio (Timed)</option>
                       <option value="mobility_yoga">Mobility / Yoga</option>
                     </select>
+                  </label>
+                  <label className="hg-row hg-text-xs" style={{ gap: 6, alignSelf: 'end', minHeight: 38, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={customIsLeg}
+                      onChange={(e) => setCustomIsLeg(e.target.checked)}
+                    />
+                    <span className="font-mono">Leg Exercise (+50% SPD)</span>
                   </label>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
