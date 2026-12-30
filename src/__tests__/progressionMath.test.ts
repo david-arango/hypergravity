@@ -1,60 +1,119 @@
 import { describe, expect, it } from 'vitest';
 import {
-  calculateStreakMultiplier,
+  applyRecoveryBean,
   calculateWorkoutRewards,
   createInitialFighter,
-  DAILY_BP_CAP,
   evaluateFighterDecay,
+  getModalityAttributeSplit,
   getPhysiqueTier,
   getUnlockedTransformations,
+  LINEAGE_LIST,
   STARTER_APPEARANCE,
+  switchFighterLineage,
+  xpRequiredForAttributeLevel,
   xpRequiredForLevel,
 } from '../utils/progressionMath';
-import { COSMETIC_CATALOG, SIGNATURE_MOVES } from '../data/cosmeticsCatalog';
+import { COSMETIC_CATALOG, getHairStylesForLineage } from '../data/cosmeticsCatalog';
+import { ACTIVE_EQUIPMENT_CATALOG } from '../data/equipmentCatalog';
+import { TECHNIQUES_CATALOG } from '../data/techniquesCatalog';
 import { EXERCISE_LIBRARY, STARTER_ROUTINES } from '../data/exerciseLibrary';
 import { SAGA_BOSSES } from '../data/sagaBosses';
-import { LineageId, LoggedExercise } from '../types/game';
+import { ExerciseModality, FighterProfile, LineageId, LoggedExercise, WorkoutSession } from '../types/game';
 
-function makeWorkoutExercises(workingSetCount: number, weightLbs = 135, reps = 10): LoggedExercise[] {
-  return [
-    {
-      exerciseId: 'bench_press',
-      name: 'Barbell Bench Press',
-      category: 'Chest',
-      format: 'weighted',
-      statAffinity: 'str',
-      sets: Array.from({ length: workingSetCount }, (_, idx) => ({
-        id: `s_${idx}`,
-        tag: 'working' as const,
-        completed: true,
-        weightLbs,
-        reps,
-        durationSec: 0,
-        distanceMiles: 0,
-        rpe: 8,
-      })),
-    },
-  ];
+const BASE_MS = Date.UTC(2026, 11, 2, 12, 0, 0); // Wed Dec 2, 2026
+
+function makeFighter(lineage: LineageId = 'primal', overrides: Partial<FighterProfile> = {}): FighterProfile {
+  return {
+    ...createInitialFighter({
+      uid: 'u_test',
+      name: 'Kael',
+      lineage,
+      appearance: STARTER_APPEARANCE[lineage],
+      weeklyTarget: 3,
+      nowMs: BASE_MS,
+    }),
+    ...overrides,
+  };
 }
 
-describe('HyperGravity Progression Math', () => {
-  it('computes classic RPG power curve starting at 100 XP for Lv 1 -> 2', () => {
-    expect(xpRequiredForLevel(1)).toBe(100);
-    expect(xpRequiredForLevel(10)).toBeGreaterThan(xpRequiredForLevel(1));
-    expect(xpRequiredForLevel(50)).toBeGreaterThan(xpRequiredForLevel(10));
-    expect(xpRequiredForLevel(100)).toBeGreaterThan(xpRequiredForLevel(50));
+function makeExercise(params: {
+  exerciseId?: string;
+  name?: string;
+  modality: ExerciseModality;
+  isLegExercise?: boolean;
+  sets: number;
+  weightLbs?: number;
+  reps?: number;
+  durationSec?: number;
+  distanceMiles?: number;
+}): LoggedExercise {
+  const format =
+    params.modality === 'cardio_distance' || params.modality === 'cardio_timed'
+      ? 'cardio'
+      : params.modality === 'static_hold' || params.modality === 'mobility_yoga'
+      ? 'timed'
+      : params.modality === 'bodyweight'
+      ? 'bodyweight'
+      : 'weighted';
+  return {
+    exerciseId: params.exerciseId ?? `ex_${params.modality}`,
+    name: params.name ?? `Test ${params.modality}`,
+    category: params.isLegExercise ? 'Legs' : 'Chest',
+    format,
+    modality: params.modality,
+    isLegExercise: Boolean(params.isLegExercise),
+    sets: Array.from({ length: params.sets }, (_, i) => ({
+      id: `s_${i}`,
+      tag: 'working' as const,
+      completed: true,
+      weightLbs: params.weightLbs ?? 0,
+      reps: params.reps ?? 0,
+      durationSec: params.durationSec ?? 0,
+      distanceMiles: params.distanceMiles ?? 0,
+      rpe: 8,
+    })),
+  };
+}
 
-    let totalTo100 = 0;
-    for (let lv = 1; lv < 100; lv++) {
-      totalTo100 += xpRequiredForLevel(lv);
-    }
-    // ~2 years at 5 workouts/week with 1.5x streak (150 XP/workout => ~520 workouts)
-    const workoutsNeeded = totalTo100 / 150;
-    expect(workoutsNeeded).toBeGreaterThan(450);
-    expect(workoutsNeeded).toBeLessThan(600);
+function makePastWorkout(exercises: LoggedExercise[]): WorkoutSession {
+  return {
+    id: `w_${Math.random()}`,
+    ownerId: 'u_test',
+    routineName: 'Past',
+    durationSec: 1800,
+    workingSetsCount: 3,
+    cardioMinutes: 0,
+    mobilityMinutes: 0,
+    totalVolumeLbs: 1000,
+    prCount: 0,
+    isValidSession: true,
+    prPromoted: false,
+    xpEarned: 100,
+    attributeXpGains: { str: 100, spd: 0, end: 0, ki: 0 },
+    bpEarned: 100,
+    streakMultiplier: 1,
+    zenkaiApplied: false,
+    levelBefore: 1,
+    levelAfter: 2,
+    powerLevelAfter: 100,
+    exercises,
+    prHighlights: [],
+    completedAtMs: BASE_MS - 86400000,
+    createdAt: new Date(BASE_MS - 86400000).toISOString(),
+  };
+}
+
+describe('v2 XP Curves, Tiers, Transformations & Starter State', () => {
+  it('computes Overall (100 * L^0.54) and Attribute (25 * L^0.54) curves', () => {
+    expect(xpRequiredForLevel(1)).toBe(100);
+    expect(xpRequiredForLevel(10)).toBe(Math.round(100 * Math.pow(10, 0.54)));
+    expect(xpRequiredForAttributeLevel(1)).toBe(25);
+    expect(xpRequiredForAttributeLevel(10)).toBe(Math.round(25 * Math.pow(10, 0.54)));
+    expect(xpRequiredForLevel(50)).toBeGreaterThan(xpRequiredForLevel(10));
+    expect(xpRequiredForAttributeLevel(50)).toBeGreaterThan(xpRequiredForAttributeLevel(10));
   });
 
-  it('gates 5 physique tiers cleanly by level', () => {
+  it('gates 5 physique tiers cleanly at Lv 1/10/20/35/50', () => {
     expect(getPhysiqueTier(1).tier).toBe(1);
     expect(getPhysiqueTier(9).tier).toBe(1);
     expect(getPhysiqueTier(10).tier).toBe(2);
@@ -64,8 +123,9 @@ describe('HyperGravity Progression Math', () => {
     expect(getPhysiqueTier(120).tier).toBe(5);
   });
 
-  it('unlocks lineage forms at Lv 50/75/100/150 and infinite Overdrive Grades from Lv 175+', () => {
-    const lineages: LineageId[] = ['primal', 'terran', 'veridian', 'cyber', 'frost'];
+  it('unlocks forms at Lv 50/75/100/150 and Overdrive every 25 levels from 175+ for all 4 lineages', () => {
+    const lineages: LineageId[] = ['primal', 'cyber', 'veridian', 'frost'];
+    expect(LINEAGE_LIST.map((l) => l.id)).toEqual(lineages);
     for (const lineage of lineages) {
       expect(getUnlockedTransformations(lineage, 1)).toHaveLength(1);
       expect(getUnlockedTransformations(lineage, 49)).toHaveLength(1);
@@ -79,231 +139,285 @@ describe('HyperGravity Progression Math', () => {
     }
   });
 
-  it('applies streak multiplier caps and Cyber lineage bonus', () => {
-    expect(calculateStreakMultiplier(0, 'primal')).toBe(1);
-    expect(calculateStreakMultiplier(5, 'primal')).toBe(1.5);
-    expect(calculateStreakMultiplier(12, 'primal')).toBe(1.5);
-    expect(calculateStreakMultiplier(5, 'cyber')).toBe(1.55);
+  it('initializes tight v2 starter state with exact 48 keys, Lv 1 all stats, 0 BP/Zeni/Beans, 6-slot shop', () => {
+    const f = makeFighter('cyber');
+    expect(Object.keys(f)).toHaveLength(48);
+    expect(f.schemaVersion).toBe(2);
+    expect(f.level).toBe(1);
+    expect(f.attributes.str.level).toBe(1);
+    expect(f.attributes.spd.level).toBe(1);
+    expect(f.attributes.end.level).toBe(1);
+    expect(f.attributes.ki.level).toBe(1);
+    expect(f.battlePoints).toBe(0);
+    expect(f.zeni).toBe(0);
+    expect(f.recoveryBeans).toBe(0);
+    expect(f.equippedMoves).toHaveLength(1);
+    expect(f.capsuleShop?.offers).toHaveLength(6);
+    expect(f.capsuleShop?.offers.some((o) => o.kind === 'bean')).toBe(false);
+    expect(f.activeBattle).toBeNull();
   });
 });
 
-describe('Rust Decay & Zenkai Recovery', () => {
-  const baseMs = Date.UTC(2026, 11, 1, 12, 0, 0);
+describe('v2 Workout Modalities, Tapers, Floor, PR Auto-Promotion & Lineage XP', () => {
+  it('splits all 7 modalities accurately including leg 50% SPD caveat and dead_hang -> static_hold/END', () => {
+    expect(getModalityAttributeSplit('weighted', false)).toEqual({ str: 1 });
+    expect(getModalityAttributeSplit('weighted', true)).toEqual({ str: 0.5, spd: 0.5 });
+    expect(getModalityAttributeSplit('bodyweight', false)).toEqual({ str: 0.5, end: 0.5 });
+    expect(getModalityAttributeSplit('bodyweight', true)).toEqual({ spd: 0.5, str: 0.25, end: 0.25 });
+    expect(getModalityAttributeSplit('static_hold', false)).toEqual({ end: 1 });
+    expect(getModalityAttributeSplit('static_hold', true)).toEqual({ end: 0.5, spd: 0.5 });
+    expect(getModalityAttributeSplit('weighted_hold', false)).toEqual({ str: 0.5, end: 0.5 });
+    expect(getModalityAttributeSplit('weighted_hold', true)).toEqual({ spd: 0.5, str: 0.25, end: 0.25 });
+    expect(getModalityAttributeSplit('cardio_distance', false)).toEqual({ spd: 1 });
+    expect(getModalityAttributeSplit('cardio_timed', false)).toEqual({ spd: 0.5, end: 0.5 });
+    expect(getModalityAttributeSplit('mobility_yoga', false)).toEqual({ ki: 1 });
 
-  it('keeps active fighters safe within 72h (84h for Veridian)', () => {
-    const primal = createInitialFighter({
-      uid: 'u1',
-      name: 'Kael',
-      lineage: 'primal',
-      appearance: STARTER_APPEARANCE.primal,
-      weeklyTarget: 4,
-      nowMs: baseMs,
-    });
-    expect(evaluateFighterDecay(primal, baseMs + 48 * 3600000).status).toBe('active');
-    expect(evaluateFighterDecay(primal, baseMs + 73 * 3600000).isRusty).toBe(true);
-
-    const veridian = createInitialFighter({
-      uid: 'u2',
-      name: 'Soren',
-      lineage: 'veridian',
-      appearance: STARTER_APPEARANCE.veridian,
-      weeklyTarget: 4,
-      nowMs: baseMs,
-    });
-    expect(evaluateFighterDecay(veridian, baseMs + 78 * 3600000).status).toBe('active');
-    expect(evaluateFighterDecay(veridian, baseMs + 85 * 3600000).isRusty).toBe(true);
+    const deadHang = EXERCISE_LIBRARY.find((e) => e.id === 'dead_hang');
+    expect(deadHang).toBeDefined();
+    expect(deadHang?.modality).toBe('static_hold');
+    expect(deadHang?.isLegExercise).toBe(false);
   });
 
-  it('honors Recovery Bean decay freeze shield', () => {
-    const fighter = createInitialFighter({
-      uid: 'u1',
-      name: 'Kael',
-      lineage: 'primal',
-      appearance: STARTER_APPEARANCE.primal,
-      weeklyTarget: 4,
-      nowMs: baseMs,
+  it('applies daily set taper (8 for 1-16, 3 for 17-25, 0 for 26+) and cardio/mobility caps', () => {
+    const f = makeFighter('frost'); // neutral on STR/KI, +END/-SPD
+    const res1 = calculateWorkoutRewards({
+      fighter: f,
+      exercises: [makeExercise({ modality: 'weighted', sets: 28, weightLbs: 100, reps: 5 })],
+      pastWorkouts: [],
+      durationSec: 3600,
+      nowMs: BASE_MS,
+      rng: () => 0.5,
     });
-    fighter.decayFreezeUntilMs = baseMs + 48 * 3600000;
-    const evalRes = evaluateFighterDecay(fighter, baseMs + 36 * 3600000);
-    expect(evalRes.status).toBe('frozen');
-    expect(evalRes.isRusty).toBe(false);
-    expect(evalRes.xpDrained).toBe(0);
-  });
+    // 16*8 + 9*3 + 3*0 = 128 + 27 = 155 raw
+    expect(res1.rawXpTotal).toBe(155);
+    expect(res1.floorScaled).toBe(false);
+    expect(res1.updatedFighter.workingSetsToday).toBe(28);
 
-  it('drains XP, drops transformation to base, de-levels, and activates Zenkai on long idle', () => {
-    const fighter = createInitialFighter({
-      uid: 'u1',
-      name: 'Kael',
-      lineage: 'primal',
-      appearance: STARTER_APPEARANCE.primal,
-      weeklyTarget: 4,
-      nowMs: baseMs,
+    // Cardio: 40 min -> 160 uncapped, capped at 120/day
+    const cardioRes = calculateWorkoutRewards({
+      fighter: makeFighter('primal'),
+      exercises: [makeExercise({ modality: 'cardio_timed', sets: 1, durationSec: 2400 })],
+      pastWorkouts: [],
+      durationSec: 2400,
+      nowMs: BASE_MS,
+      rng: () => 0.5,
     });
-    fighter.level = 52;
-    fighter.peakLevel = 52;
-    fighter.currentXp = 20;
-    fighter.activeFormIndex = 1;
-    fighter.streakWeeks = 4;
+    expect(cardioRes.rawXpTotal).toBe(120);
+    expect(cardioRes.updatedFighter.cardioXpToday).toBe(120);
 
-    const evalRes = evaluateFighterDecay(fighter, baseMs + 8 * 86400000);
-    expect(evalRes.status).toBe('heavy_decay');
-    expect(evalRes.streakReset).toBe(true);
-    expect(evalRes.formDroppedToBase).toBe(true);
-    expect(evalRes.xpDrained).toBeGreaterThan(0);
-    expect(evalRes.levelsLost).toBeGreaterThan(0);
-    expect(evalRes.updatedFighter.level).toBeLessThan(52);
-    expect(evalRes.updatedFighter.activeFormIndex).toBe(0);
-    expect(evalRes.updatedFighter.zenkaiActive).toBe(true);
-  });
-});
-
-describe('Workout Rewards & Catalog Integrity', () => {
-  it('levels a Day-1 fighter from Lv 1 to Lv 2 on a valid 3+ working-set session', () => {
-    const fighter = createInitialFighter({
-      uid: 'u1',
-      name: 'Nova',
-      lineage: 'terran',
-      appearance: STARTER_APPEARANCE.terran,
-      weeklyTarget: 4,
-      nowMs: Date.UTC(2026, 11, 10, 12, 0, 0),
-    });
-    const reward = calculateWorkoutRewards({
-      fighter,
-      exercises: makeWorkoutExercises(3),
+    // Mobility: 30 min -> 120 uncapped, capped at 100/day
+    const mobRes = calculateWorkoutRewards({
+      fighter: makeFighter('cyber'),
+      exercises: [makeExercise({ modality: 'mobility_yoga', sets: 1, durationSec: 1800 })],
       pastWorkouts: [],
       durationSec: 1800,
-      nowMs: Date.UTC(2026, 11, 10, 12, 30, 0),
+      nowMs: BASE_MS,
+      rng: () => 0.5,
     });
-    expect(reward.isValidSession).toBe(true);
-    expect(reward.xpEarned).toBeGreaterThanOrEqual(100);
-    expect(reward.levelAfter).toBeGreaterThanOrEqual(2);
-    expect(reward.bpEarned).toBe(100);
-    expect(reward.zeniEarned).toBeGreaterThan(0);
+    expect(mobRes.rawXpTotal).toBe(100);
+    expect(mobRes.updatedFighter.mobilityXpToday).toBe(100);
   });
 
-  it('rejects < 3 working sets from full BP session status', () => {
-    const fighter = createInitialFighter({
-      uid: 'u1',
-      name: 'Nova',
-      lineage: 'terran',
-      appearance: STARTER_APPEARANCE.terran,
-      weeklyTarget: 4,
-    });
-    const reward = calculateWorkoutRewards({
-      fighter,
-      exercises: makeWorkoutExercises(2),
+  it('scales qualifying sessions up to 100 XP floor preserving multi-attribute ratios', () => {
+    const f = makeFighter('frost'); // STR/KI neutral -> 50/50 split on mobility + weighted stays exact
+    const res = calculateWorkoutRewards({
+      fighter: f,
+      exercises: [
+        makeExercise({ modality: 'weighted', sets: 2, weightLbs: 100, reps: 5 }), // 16 raw STR
+        makeExercise({ modality: 'mobility_yoga', sets: 1, durationSec: 240 }), // 16 raw KI
+      ],
       pastWorkouts: [],
+      durationSec: 16 * 60, // passes mixed 15m gate
+      nowMs: BASE_MS,
+      rng: () => 0.5,
+    });
+    expect(res.isValidSession).toBe(true);
+    expect(res.floorScaled).toBe(true);
+    expect(res.attributeXpGains.str).toBe(50);
+    expect(res.attributeXpGains.ki).toBe(50);
+    expect(res.xpEarned).toBe(100); // 1:1 feed to Overall
+  });
+
+  it('auto-promotes sub-gate sessions with >=1 PR and awards +15 standard / +30 Primal PR XP uncapped', () => {
+    const past = [
+      makePastWorkout([
+        makeExercise({ exerciseId: 'bench_press', name: 'Bench', modality: 'weighted', sets: 1, weightLbs: 135, reps: 5 }),
+      ]),
+    ];
+    const primalRes = calculateWorkoutRewards({
+      fighter: makeFighter('primal'),
+      exercises: [
+        makeExercise({ exerciseId: 'bench_press', name: 'Bench', modality: 'weighted', sets: 1, weightLbs: 185, reps: 5 }),
+      ],
+      pastWorkouts: past,
+      durationSec: 300, // under 15m and only 1 set
+      nowMs: BASE_MS,
+      rng: () => 0.5,
+    });
+    expect(primalRes.prPromoted).toBe(true);
+    expect(primalRes.isValidSession).toBe(true);
+    expect(primalRes.prBonusXp).toBe(30);
+    // Floor raises 8 -> 100, +30 PR = 130 raw STR, Primal +25% STR = 163
+    expect(primalRes.attributeXpGains.str).toBe(Math.round(130 * 1.25));
+    expect(primalRes.xpEarned).toBe(primalRes.attributeXpGains.str);
+
+    const frostRes = calculateWorkoutRewards({
+      fighter: makeFighter('frost'),
+      exercises: [
+        makeExercise({ exerciseId: 'bench_press', name: 'Bench', modality: 'weighted', sets: 1, weightLbs: 185, reps: 5 }),
+      ],
+      pastWorkouts: past,
       durationSec: 300,
+      nowMs: BASE_MS,
+      rng: () => 0.5,
     });
-    expect(reward.isValidSession).toBe(false);
-    expect(reward.bpEarned).toBe(0);
+    expect(frostRes.prBonusXp).toBe(15);
+    expect(frostRes.attributeXpGains.str).toBe(115);
   });
 
-  it('enforces daily BP cap of 1000 workouts and detects PR Limit Breakers', () => {
-    expect(DAILY_BP_CAP).toBe(1000);
-    const nowMs = Date.UTC(2026, 11, 10, 18, 0, 0);
-    const fighter = createInitialFighter({
-      uid: 'u1',
-      name: 'Kael',
-      lineage: 'primal',
-      appearance: STARTER_APPEARANCE.primal,
-      weeklyTarget: 4,
-      nowMs,
+  it('activates 1.25x Normal Streak after 1 full Weekly Target and grants 0 workout Zeni', () => {
+    let f = makeFighter('primal', { weeklyTarget: 2, weeklyBoard: { weekKey: '2026-W49', targetSlots: 2, unlockedSlots: 0 } });
+    const ex = [makeExercise({ modality: 'weighted', sets: 3, weightLbs: 100, reps: 5 })];
+    const r1 = calculateWorkoutRewards({ fighter: f, exercises: ex, pastWorkouts: [], durationSec: 1200, nowMs: BASE_MS, rng: () => 0.5 });
+    expect(r1.bpEarned).toBe(100);
+    expect(r1.updatedFighter.zeni).toBe(0);
+    expect(r1.updatedFighter.streakActive).toBe(false);
+    expect(r1.unlockedEncounter).not.toBeNull();
+
+    f = r1.updatedFighter;
+    const r2 = calculateWorkoutRewards({ fighter: f, exercises: ex, pastWorkouts: [], durationSec: 1200, nowMs: BASE_MS + 3600000, rng: () => 0.5 });
+    expect(r2.updatedFighter.streakActive).toBe(true);
+    expect(r2.updatedFighter.streakWeeks).toBe(1);
+    expect(r2.bpEarned).toBe(125);
+    expect(r2.streakMultiplier).toBe(1.25);
+  });
+});
+
+describe('v2 Decay, Zenkai Recovery, Beans & Lineage Switching', () => {
+  it('ticks -1 Lv across all 4 attrs and Overall every 24h (48h Veridian) without double-ticking', () => {
+    const trained = makeFighter('primal', {
+      level: 10,
+      peakLevel: 10,
+      currentXp: 90,
+      attributes: {
+        str: { level: 8, currentXp: 20, peakLevel: 8 },
+        spd: { level: 7, currentXp: 15, peakLevel: 7 },
+        end: { level: 6, currentXp: 10, peakLevel: 6 },
+        ki: { level: 5, currentXp: 5, peakLevel: 5 },
+      },
+      streakActive: true,
+      streakWeeks: 2,
+      zenkaiActive: true,
     });
-    const first = calculateWorkoutRewards({
-      fighter,
-      exercises: makeWorkoutExercises(4, 135, 10),
+
+    // 72h + 24h = 96h overdue -> 1 tick
+    const d1 = evaluateFighterDecay(trained, BASE_MS + 96 * 3600000);
+    expect(d1.status).toBe('decaying');
+    expect(d1.levelsLost).toBe(1);
+    expect(d1.streakReset).toBe(true);
+    expect(d1.updatedFighter.level).toBe(9);
+    expect(d1.updatedFighter.currentXp).toBe(0);
+    expect(d1.updatedFighter.attributes.str.level).toBe(7);
+    expect(d1.updatedFighter.attributes.str.currentXp).toBe(0);
+    expect(d1.updatedFighter.attributes.ki.level).toBe(4);
+    expect(d1.updatedFighter.zenkaiActive).toBe(false);
+    expect(d1.updatedFighter.peakLevel).toBe(10);
+
+    // Re-evaluating at same timestamp must NOT double-tick
+    const d1Repeat = evaluateFighterDecay(d1.updatedFighter, BASE_MS + 96 * 3600000);
+    expect(d1Repeat.levelsLost).toBe(0);
+    expect(d1Repeat.updatedFighter.level).toBe(9);
+
+    // Veridian at 96h (24h past grace) -> 0 ticks (needs 48h past grace = 120h)
+    const veridian = { ...trained, lineage: 'veridian' as const };
+    const vEarly = evaluateFighterDecay(veridian, BASE_MS + 96 * 3600000);
+    expect(vEarly.levelsLost).toBe(0);
+    const vLate = evaluateFighterDecay(veridian, BASE_MS + 120 * 3600000);
+    expect(vLate.levelsLost).toBe(1);
+  });
+
+  it('activates Zenkai 2x XP strictly on below-peak attributes and keeps peaks intact', () => {
+    const recovering = makeFighter('frost', {
+      level: 8,
+      peakLevel: 12,
+      streakActive: false,
+      zenkaiActive: false,
+      attributes: {
+        str: { level: 5, currentXp: 0, peakLevel: 9 }, // below peak -> 2x XP
+        spd: { level: 5, currentXp: 0, peakLevel: 5 }, // at peak -> 1x XP
+        end: { level: 5, currentXp: 0, peakLevel: 5 },
+        ki: { level: 5, currentXp: 0, peakLevel: 5 }, // at peak -> 1x XP
+      },
+    });
+    const res = calculateWorkoutRewards({
+      fighter: recovering,
+      exercises: [
+        makeExercise({ modality: 'weighted', sets: 3, weightLbs: 100, reps: 5 }), // 24 raw STR
+        makeExercise({ modality: 'mobility_yoga', sets: 1, durationSec: 600 }), // 40 raw KI
+      ],
       pastWorkouts: [],
       durationSec: 1800,
-      nowMs,
+      nowMs: BASE_MS,
+      rng: () => 0.5,
     });
-    expect(first.bpEarned).toBe(100);
-    expect(first.bpCappedToday).toBe(false);
-    expect(first.updatedFighter.bpWorkoutsToday).toBe(1);
-
-    const priorSession = {
-      id: 'w1',
-      ownerId: 'u1',
-      routineName: 'First',
-      durationSec: 1800,
-      workingSetsCount: 4,
-      cardioMinutes: 0,
-      totalVolumeLbs: 5400,
-      prCount: 0,
-      isValidSession: true,
-      xpEarned: first.xpEarned,
-      bpEarned: 100,
-      zeniEarned: first.zeniEarned,
-      streakMultiplier: 1,
-      zenkaiApplied: false,
-      levelBefore: 1,
-      levelAfter: first.levelAfter,
-      powerLevelAfter: first.powerLevelAfter,
-      exercises: makeWorkoutExercises(4, 135, 10),
-      prHighlights: [],
-      completedAtMs: nowMs,
-      createdAt: new Date(nowMs).toISOString(),
-    };
-
-    const second = calculateWorkoutRewards({
-      fighter: first.updatedFighter,
-      exercises: makeWorkoutExercises(4, 155, 10),
-      pastWorkouts: [priorSession],
-      durationSec: 1800,
-      nowMs: nowMs + 3600000,
-    });
-    expect(second.prHighlights.length).toBe(1);
-    expect(second.prBonusXp).toBeGreaterThan(0);
-    expect(second.bpEarned).toBeGreaterThanOrEqual(100);
-    expect(second.bpCappedToday).toBe(false);
-    expect(second.updatedFighter.bpWorkoutsToday).toBe(2);
-
-    // Third workout on the same day still awards BP because cap is 1000
-    const third = calculateWorkoutRewards({
-      fighter: second.updatedFighter,
-      exercises: makeWorkoutExercises(4, 160, 10),
-      pastWorkouts: [priorSession],
-      durationSec: 1800,
-      nowMs: nowMs + 7200000,
-    });
-    expect(third.bpCappedToday).toBe(false);
-    expect(third.bpEarned).toBeGreaterThanOrEqual(100);
-    expect(third.updatedFighter.bpWorkoutsToday).toBe(3);
-
-    // When the 1000 cap is reached, further workouts are capped
-    const cappedFighter = {
-      ...second.updatedFighter,
-      bpWorkoutsToday: DAILY_BP_CAP,
-    };
-    const cappedResult = calculateWorkoutRewards({
-      fighter: cappedFighter,
-      exercises: makeWorkoutExercises(4, 160, 10),
-      pastWorkouts: [priorSession],
-      durationSec: 1800,
-      nowMs: nowMs + 7200000,
-    });
-    expect(cappedResult.bpCappedToday).toBe(true);
-    expect(cappedResult.bpEarned).toBe(0);
-    expect(cappedResult.updatedFighter.bpWorkoutsToday).toBe(DAILY_BP_CAP);
+    expect(res.zenkaiApplied).toBe(true);
+    expect(res.bpEarned).toBe(125);
+    expect(res.updatedFighter.zenkaiActive).toBe(true); // stays active while below peak!
+    // STR raw scaled to floor: 24/64 * 100 = 37.5, * 2.0 Zenkai = 75
+    // KI raw scaled to floor: 40/64 * 100 = 62.5, * 1.0 (at peak) = 63
+    expect(res.attributeXpGains.str).toBe(75);
+    expect(res.attributeXpGains.ki).toBe(63);
+    expect(res.updatedFighter.peakLevel).toBe(12);
+    expect(res.updatedFighter.attributes.str.peakLevel).toBe(9);
   });
 
-  it('ships complete, unique cosmetic, move, exercise, routine, and boss catalogs', () => {
-    expect(COSMETIC_CATALOG).toHaveLength(42);
-    expect(SIGNATURE_MOVES).toHaveLength(8);
-    expect(SIGNATURE_MOVES.every((m) => m.bpCost > 0)).toBe(true);
-    expect(EXERCISE_LIBRARY).toHaveLength(36);
-    expect(STARTER_ROUTINES).toHaveLength(7);
-    expect(SAGA_BOSSES).toHaveLength(5);
-  });
+  it('caps Recovery Bean shields at 3 active stacks (+72h) and switches Lineage for 3,000 Zeni', () => {
+    let f = makeFighter('primal', { recoveryBeans: 4, zeni: 3500, level: 25, peakLevel: 28, defeatedBossIds: ['boss_1'] });
+    const b1 = applyRecoveryBean(f, BASE_MS);
+    expect(b1.ok).toBe(true);
+    if (!b1.ok) return;
+    f = b1.updatedFighter;
 
-  it('keeps all Saga Boss trophy cosmetic and move names synchronized with the canonical catalog', () => {
-    for (const boss of SAGA_BOSSES) {
-      const cosmetic = COSMETIC_CATALOG.find((c) => c.id === boss.droppedCosmeticId);
-      const move = SIGNATURE_MOVES.find((m) => m.id === boss.droppedMoveId);
-      expect(cosmetic, `missing cosmetic ${boss.droppedCosmeticId}`).toBeDefined();
-      expect(move, `missing move ${boss.droppedMoveId}`).toBeDefined();
-      expect(boss.droppedCosmeticName).toBe(cosmetic!.name);
-      expect(boss.droppedMoveName).toBe(move!.name);
+    const b2 = applyRecoveryBean(f, BASE_MS);
+    expect(b2.ok).toBe(true);
+    if (!b2.ok) return;
+    f = b2.updatedFighter;
+
+    const b3 = applyRecoveryBean(f, BASE_MS);
+    expect(b3.ok).toBe(true);
+    if (!b3.ok) return;
+    expect(b3.activeStacks).toBe(3);
+    f = b3.updatedFighter;
+
+    const b4 = applyRecoveryBean(f, BASE_MS);
+    expect(b4.ok).toBe(false);
+
+    const switched = switchFighterLineage(f, 'veridian', BASE_MS);
+    expect(switched.ok).toBe(true);
+    if (!switched.ok) return;
+    expect(switched.updatedFighter.lineage).toBe('veridian');
+    expect(switched.updatedFighter.zeni).toBe(500);
+    expect(switched.updatedFighter.level).toBe(25);
+    expect(switched.updatedFighter.peakLevel).toBe(28);
+    expect(switched.updatedFighter.defeatedBossIds).toEqual(['boss_1']);
+    expect(switched.updatedFighter.equippedMoves).not.toEqual(f.equippedMoves);
+  });
+});
+
+describe('v2 Catalog & Saga Boss Integrity', () => {
+  it('contains 4 lineages × 4 hair styles, 5 synced Saga Bosses, and valid starter routines', () => {
+    for (const l of ['primal', 'cyber', 'veridian', 'frost'] as LineageId[]) {
+      expect(getHairStylesForLineage(l)).toHaveLength(4);
     }
+    expect(SAGA_BOSSES).toHaveLength(5);
+    const cosmeticIds = new Set(COSMETIC_CATALOG.map((c) => c.id));
+    const equipIds = new Set(ACTIVE_EQUIPMENT_CATALOG.map((e) => e.id));
+    const techIds = new Set(TECHNIQUES_CATALOG.map((t) => t.id));
+    for (const boss of SAGA_BOSSES) {
+      expect(cosmeticIds.has(boss.droppedCosmeticId)).toBe(true);
+      expect(equipIds.has(boss.droppedEquipmentId)).toBe(true);
+      expect(techIds.has(boss.droppedMoveId)).toBe(true);
+    }
+    expect(STARTER_ROUTINES.length).toBeGreaterThanOrEqual(3);
   });
 });

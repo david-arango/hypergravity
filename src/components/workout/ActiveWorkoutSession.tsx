@@ -20,7 +20,7 @@ import {
   FighterProfile,
   LoggedExercise,
   SetTag,
-  StatAffinity,
+  ExerciseModality,
   WorkoutSession,
 } from '../../types/game';
 import {
@@ -31,6 +31,7 @@ import {
 } from '../../data/exerciseLibrary';
 import {
   formatDistance,
+  formatModalityLabel,
   formatWeight,
   toDistanceMiles,
   toWeightLbs,
@@ -179,7 +180,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
   const [customName, setCustomName] = useState('');
   const [customFormat, setCustomFormat] = useState<ExerciseFormat>('weighted');
   const [customCategory, setCustomCategory] = useState<ExerciseCatalogItem['category']>('Chest');
-  const [customAffinity, setCustomAffinity] = useState<StatAffinity>('str');
+  const [customModality, setCustomModality] = useState<ExerciseModality>('weighted');
+  const [customIsLeg, setCustomIsLeg] = useState<boolean>(false);
 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmLightFinish, setConfirmLightFinish] = useState(false);
@@ -396,7 +398,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
     name: string;
     category: string;
     format: ExerciseFormat;
-    statAffinity: StatAffinity;
+    modality: ExerciseModality;
+    isLegExercise: boolean;
     defaultReps: number;
     defaultDurationSec: number;
     defaultDistanceMiles: number;
@@ -421,7 +424,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       name: meta.name,
       category: meta.category,
       format: meta.format,
-      statAffinity: meta.statAffinity,
+      modality: meta.modality,
+      isLegExercise: meta.isLegExercise,
       sets,
     };
     onUpdateDraft([...exercises, newEx]);
@@ -436,7 +440,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       name: item.name,
       category: item.category,
       format: item.format,
-      statAffinity: item.statAffinity,
+      modality: item.modality,
+      isLegExercise: item.isLegExercise,
       defaultReps: item.defaultReps,
       defaultDurationSec: item.defaultDurationSec,
       defaultDistanceMiles: item.defaultDistanceMiles,
@@ -452,7 +457,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       name: trimmed.slice(0, 50),
       category: customCategory,
       format: customFormat,
-      statAffinity: customAffinity,
+      modality: customModality,
+      isLegExercise: customIsLeg || customCategory === 'Legs',
       defaultReps: customFormat === 'weighted' || customFormat === 'bodyweight' ? 10 : 0,
       defaultDurationSec: customFormat === 'timed' ? 60 : customFormat === 'cardio' ? 1200 : 0,
       defaultDistanceMiles: customFormat === 'cardio' ? 2 : 0,
@@ -681,13 +687,25 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                 </select>
                 <select
                   className="hg-select"
-                  value={customAffinity}
-                  onChange={(e) => setCustomAffinity(e.target.value as StatAffinity)}
+                  value={customModality}
+                  onChange={(e) => setCustomModality(e.target.value as ExerciseModality)}
                 >
-                  <option value="str">STR Affinity</option>
-                  <option value="spd">SPD Affinity</option>
-                  <option value="ki">KI Affinity</option>
+                  <option value="weighted">Weighted</option>
+                  <option value="bodyweight">Bodyweight</option>
+                  <option value="static_hold">Static Hold</option>
+                  <option value="weighted_hold">Weighted Hold</option>
+                  <option value="cardio_distance">Cardio (Dist)</option>
+                  <option value="cardio_timed">Cardio (Timed)</option>
+                  <option value="mobility_yoga">Mobility / Yoga</option>
                 </select>
+                <label className="hg-row hg-text-xs" style={{ gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={customIsLeg}
+                    onChange={(e) => setCustomIsLeg(e.target.checked)}
+                  />
+                  Leg Exercise (+50% SPD)
+                </label>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
@@ -837,16 +855,9 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                     <h2 className="font-display" style={{ fontSize: '1.06rem', fontWeight: 700 }}>
                       {ex.name}
                     </h2>
-                    <span
-                      className={`hg-badge ${
-                        ex.statAffinity === 'str'
-                          ? 'hg-badge-amber'
-                          : ex.statAffinity === 'spd'
-                          ? 'hg-badge-cyan'
-                          : 'hg-badge-emerald'
-                      }`}
-                    >
-                      {ex.statAffinity}
+                    <span className="hg-badge hg-badge-cyan">
+                      {formatModalityLabel(ex.modality)}
+                      {ex.isLegExercise ? ' · LEG' : ''}
                     </span>
                   </div>
                   <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 2 }}>

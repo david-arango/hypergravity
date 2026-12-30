@@ -54,25 +54,28 @@ import {
   RoutineCategory,
   RoutineExerciseTemplate,
   SagaBoss,
-  SignatureMove,
+  SignatureTechnique as SignatureMove,
   UnitDistance,
   UnitWeight,
   WorkoutRewardCalculation,
   WorkoutSession,
 } from './types/game';
 import {
-  calculateStreakMultiplier,
+  applyRecoveryBean,
   calculateWorkoutRewards,
   computePowerLevel,
   createInitialFighter,
   evaluateFighterDecay,
+  getAttributeLevels,
   getNextTransformationMilestone,
   getPhysiqueTier,
   getUnlockedTransformations,
   LINEAGES,
+  STREAK_XP_MULTIPLIER,
   xpRequiredForLevel,
 } from './utils/progressionMath';
-import { getCosmeticById, getSignatureMoveById } from './data/cosmeticsCatalog';
+import { getCosmeticById } from './data/cosmeticsCatalog';
+import { getTechniqueById as getSignatureMoveById } from './data/techniquesCatalog';
 import { FighterAvatarSVG } from './components/avatar/FighterAvatarSVG';
 import { CharacterCreator } from './components/avatar/CharacterCreator';
 import { CapsuleShop } from './components/avatar/CapsuleShop';
@@ -106,7 +109,9 @@ function hydrateTemplateExercises(
     name: t.name,
     category: t.category,
     format: t.format,
-    statAffinity: t.statAffinity,
+    modality: t.modality,
+    isLegExercise: t.isLegExercise,
+    restSeconds: t.restSeconds,
     sets: Array.from({ length: Math.max(1, t.targetSets || 3) }, () => ({
       id: makeSetId(),
       tag: 'working' as const,
@@ -254,7 +259,6 @@ export default function App() {
   useEffect(() => {
     if (!fighter || !decayEval || !user) return;
     const shouldSync =
-      decayEval.xpDrained > 0 ||
       decayEval.levelsLost > 0 ||
       decayEval.streakReset ||
       decayEval.formDroppedToBase ||
@@ -262,7 +266,7 @@ export default function App() {
       decayEval.updatedFighter.currentWeekKey !== fighter.currentWeekKey;
 
     if (!shouldSync) return;
-    const syncKey = `${fighter.uid}_${fighter.updatedAt}_${decayEval.xpDrained}_${decayEval.levelsLost}_${decayEval.updatedFighter.currentWeekKey}`;
+    const syncKey = `${fighter.uid}_${fighter.updatedAt}_${decayEval.levelsLost}_${decayEval.updatedFighter.currentWeekKey}`;
     if (decaySyncedForKey.current === syncKey) return;
     decaySyncedForKey.current = syncKey;
 
@@ -271,13 +275,19 @@ export default function App() {
       level: next.level,
       currentXp: next.currentXp,
       powerLevel: next.powerLevel,
-      stats: next.stats,
+      attributes: next.attributes,
+      streakActive: next.streakActive,
       streakWeeks: next.streakWeeks,
       workoutsThisWeek: next.workoutsThisWeek,
       currentWeekKey: next.currentWeekKey,
       zenkaiActive: next.zenkaiActive,
       activeFormIndex: next.activeFormIndex,
       decayAppliedAtMs: next.decayAppliedAtMs,
+      decayTicksApplied: next.decayTicksApplied,
+      weeklyBoard: next.weeklyBoard,
+      activeEncounters: next.activeEncounters,
+      capsuleShop: next.capsuleShop,
+      prSurgeStacks: next.prSurgeStacks,
     }).catch((err) => console.error('Decay sync error', err));
   }, [fighter, decayEval, user]);
 
@@ -392,7 +402,7 @@ export default function App() {
     const chosen = unlocked[formIndex] || unlocked[0];
     const powerLevel = computePowerLevel(
       fighter.level,
-      fighter.stats,
+      getAttributeLevels(fighter.attributes),
       chosen.powerMult
     );
     await patchFighterProfile(fighter.uid, {
@@ -407,27 +417,31 @@ export default function App() {
   };
 
   const handleConsumeBean = async () => {
-    if (!fighter || fighter.recoveryBeans <= 0) return;
-    const baseMs = Math.max(Date.now(), fighter.decayFreezeUntilMs || 0);
+    if (!fighter) return;
+    const res = applyRecoveryBean(fighter, Date.now());
+    if (!res.ok) {
+      showToast(res.error);
+      return;
+    }
     await patchFighterProfile(fighter.uid, {
-      recoveryBeans: fighter.recoveryBeans - 1,
-      decayFreezeUntilMs: baseMs + 24 * 3600000,
+      recoveryBeans: res.updatedFighter.recoveryBeans,
+      decayFreezeUntilMs: res.updatedFighter.decayFreezeUntilMs,
     });
-    showToast('Recovery Bean used — decay shielded for +24h.');
+    showToast(`Recovery Bean used — decay shielded (${res.activeStacks}/3 stacks).`);
   };
 
   const handleUpdateWeeklyTarget = async (target: number) => {
     if (!fighter) return;
     const clamped = Math.max(2, Math.min(6, Math.round(target)));
-    await patchFighterProfile(fighter.uid, { weeklyTarget: clamped });
-    showToast(`Weekly target set to ${clamped}×/week.`);
+    await patchFighterProfile(fighter.uid, { pendingWeeklyTarget: clamped });
+    showToast(`Weekly target queued: ${clamped}×/week (applies Monday).`);
   };
 
   const handleBuyCosmetic = async (item: CosmeticItem) => {
     if (!fighter) return;
     if (fighter.unlockedCosmetics.includes(item.id)) return;
     if (fighter.zeni < item.priceZeni) {
-      showToast('Not enough Zeni — log workouts or replay bosses.');
+      showToast('Not enough Zeni — defeat Bandits or open Loot Caches.');
       return;
     }
     const slotKeyMap: Record<CosmeticSlot, keyof FighterAppearance> = {
@@ -473,23 +487,8 @@ export default function App() {
     showToast('Gear equipped.');
   };
 
-  const handleBuyMove = async (move: SignatureMove) => {
-    if (!fighter) return;
-    if (fighter.unlockedMoves.includes(move.id)) return;
-    if (fighter.zeni < move.priceZeni) {
-      showToast('Not enough Zeni for that Signature Move.');
-      return;
-    }
-    const nextEquipped =
-      fighter.equippedMoves.length < 3
-        ? [...fighter.equippedMoves, move.id]
-        : fighter.equippedMoves;
-    await patchFighterProfile(fighter.uid, {
-      zeni: fighter.zeni - move.priceZeni,
-      unlockedMoves: [...fighter.unlockedMoves, move.id],
-      equippedMoves: nextEquipped,
-    });
-    showToast(`Unlocked ${move.name}`);
+  const handleBuyMove = async (_move: SignatureMove) => {
+    showToast('Techniques unlock through Attribute Milestones & Boss drops.');
   };
 
   const handleToggleEquipMove = async (moveId: string) => {
@@ -559,14 +558,16 @@ export default function App() {
       durationSec: Math.max(0, Math.round(durationSec)),
       workingSetsCount: reward.workingSetsCount,
       cardioMinutes: reward.cardioMinutes,
+      mobilityMinutes: reward.mobilityMinutes,
       totalVolumeLbs: reward.totalVolumeLbs,
       prCount: reward.prHighlights.length,
       isValidSession: reward.isValidSession,
+      prPromoted: reward.prPromoted,
       xpEarned: reward.xpEarned,
+      attributeXpGains: reward.attributeXpGains,
       bpEarned: reward.bpEarned,
-      zeniEarned: reward.zeniEarned,
       streakMultiplier: reward.streakMultiplier,
-      zenkaiApplied: reward.zenkaiMultiplier > 1,
+      zenkaiApplied: reward.zenkaiApplied,
       levelBefore: reward.levelBefore,
       levelAfter: reward.levelAfter,
       powerLevelAfter: reward.powerLevelAfter,
@@ -653,13 +654,14 @@ export default function App() {
 
     const log: Omit<BattleLog, 'id'> = {
       ownerId: fighter.uid,
+      encounterType: 'saga',
       bossId: boss.id,
       bossName: boss.name,
       isReplay: activeDuel.isReplay,
-      outcome: result.outcome,
-      bpSpent: Math.max(0, result.bpSpent),
-      turnsTaken: Math.max(0, result.turnsTaken),
-      zeniEarned: Math.max(0, result.zeniEarned),
+      outcome: result.outcome === 'retreat' ? 'fled' : result.outcome,
+      bpSpent: Math.max(0, Math.round(result.bpSpent)),
+      turnsTaken: Math.max(0, Math.round(result.turnsTaken)),
+      zeniEarned: Math.max(0, Math.round(result.zeniEarned)),
       droppedCosmeticId: isVictory ? result.droppedCosmeticId || '' : '',
       droppedMoveId: isVictory ? result.droppedMoveId || '' : '',
       fighterLevel: fighter.level,
@@ -682,12 +684,12 @@ export default function App() {
       if (isVictory) {
         showToast(
           activeDuel.isReplay
-            ? `Defeated ${boss.name} · +${result.zeniEarned} Zeni`
+            ? `Defeated ${boss.name}`
             : `Trophies claimed from ${boss.name}`
         );
       }
       setActiveDuel(null);
-      setActiveTab('sagas');
+      setActiveTab('radar');
     } catch (err) {
       console.error(err);
       showToast('Failed to record battle outcome.');
@@ -805,15 +807,12 @@ export default function App() {
   );
   const xpNeeded = xpRequiredForLevel(fighter.level);
   const xpPct = Math.min(100, Math.round((fighter.currentXp / xpNeeded) * 100));
-  const streakMult = calculateStreakMultiplier(
-    fighter.streakWeeks,
-    fighter.lineage
-  );
+  const streakMult = fighter.streakActive ? STREAK_XP_MULTIPLIER : 1.0;
   const weeklyPct = Math.min(
     100,
     Math.round((fighter.workoutsThisWeek / fighter.weeklyTarget) * 100)
   );
-  const bpReadyCount = fighter.battlePoints >= 300;
+  const bpReadyCount = fighter.battlePoints >= 200;
 
   const deckStatusBadge = (() => {
     if (evalState.status === 'frozen') {
@@ -836,7 +835,7 @@ export default function App() {
 
   const isDeckActive = activeTab === 'deck' && !showActiveSession && !activeDuel;
   const isGymActive = activeTab === 'gym' || showActiveSession;
-  const isSagasActive = activeTab === 'sagas' || Boolean(activeDuel);
+  const isRadarActive = activeTab === 'radar' || Boolean(activeDuel);
   const isShopActive = activeTab === 'shop' && !showActiveSession && !activeDuel;
   const isStatsActive = activeTab === 'stats' && !showActiveSession && !activeDuel;
 
@@ -1030,22 +1029,22 @@ export default function App() {
           )}
         </button>
         <button
-          id="nav-sagas"
+          id="nav-radar"
           type="button"
-          aria-current={isSagasActive ? 'page' : undefined}
-          className={`hg-nav-btn ${isSagasActive ? 'active' : ''}`}
+          aria-current={isRadarActive ? 'page' : undefined}
+          className={`hg-nav-btn ${isRadarActive ? 'active' : ''}`}
           onClick={() => {
             setSettingsOpen(false);
             setShowActiveSession(false);
-            setActiveTab('sagas');
+            setActiveTab('radar');
           }}
         >
           <Swords size={20} />
-          <span>Sagas</span>
+          <span>Radar</span>
           {bpReadyCount && !activeDuel && (
             <span
               className="hg-nav-dot"
-              title="300+ BP ready for Boss Duel"
+              title="200+ BP ready for Radar & Boss Sagas"
               aria-label="Battle Points ready"
             />
           )}
@@ -1097,7 +1096,7 @@ export default function App() {
             onBattleComplete={handleBattleComplete}
             onExit={() => {
               setActiveDuel(null);
-              setActiveTab('sagas');
+              setActiveTab('radar');
             }}
           />
         ) : showActiveSession && activeDraft ? (
@@ -1296,9 +1295,9 @@ export default function App() {
                       <button
                         type="button"
                         className="hg-btn hg-btn-cyan"
-                        onClick={() => setActiveTab('sagas')}
+                        onClick={() => setActiveTab('radar')}
                       >
-                        <Swords size={17} /> Boss Sagas ({fighter.battlePoints} BP)
+                        <Swords size={17} /> Radar & Sagas ({fighter.battlePoints} BP)
                       </button>
                     </div>
 
@@ -1333,7 +1332,7 @@ export default function App() {
                         </button>
                       ) : (
                         <span className="hg-text-xs hg-muted">
-                          Earn Beans from 3w streaks & Boss clears
+                          Rare drops from Caches, Mini-Bosses, Boss Roll 1 & Merchants
                         </span>
                       )}
                     </div>
@@ -1351,19 +1350,19 @@ export default function App() {
                     <div className="stat-grid-4">
                       <div className="stat-tile">
                         <div className="stat-tile-label">STR</div>
-                        <div className="stat-tile-val">{fighter.stats.str}</div>
+                        <div className="stat-tile-val">{fighter.attributes.str.level}</div>
                       </div>
                       <div className="stat-tile">
                         <div className="stat-tile-label">SPD</div>
-                        <div className="stat-tile-val">{fighter.stats.spd}</div>
+                        <div className="stat-tile-val">{fighter.attributes.spd.level}</div>
+                      </div>
+                      <div className="stat-tile">
+                        <div className="stat-tile-label">END</div>
+                        <div className="stat-tile-val">{fighter.attributes.end.level}</div>
                       </div>
                       <div className="stat-tile">
                         <div className="stat-tile-label">KI</div>
-                        <div className="stat-tile-val">{fighter.stats.ki}</div>
-                      </div>
-                      <div className="stat-tile">
-                        <div className="stat-tile-label">MAX HP</div>
-                        <div className="stat-tile-val">{fighter.stats.maxHp}</div>
+                        <div className="stat-tile-val">{fighter.attributes.ki.level}</div>
                       </div>
                     </div>
 
@@ -1423,7 +1422,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'sagas' && (
+            {activeTab === 'radar' && (
               <SagaArena
                 fighter={fighter}
                 battleLogs={battles}

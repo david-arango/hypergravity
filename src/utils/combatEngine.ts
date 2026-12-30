@@ -465,8 +465,8 @@ export function createInitialBattleState(params: {
   const enemyState: CombatantState = {
     name: params.enemyName,
     isBoss: isSaga,
-    archetype: params.enemyArchetype,
-    tier: params.enemyTier,
+    ...(params.enemyArchetype !== undefined ? { archetype: params.enemyArchetype } : {}),
+    ...(params.enemyTier !== undefined ? { tier: params.enemyTier } : {}),
     powerLevel: params.enemyPowerLevel,
     baseAttributes: { ...params.enemyAttributes },
     formIndex: 0,
@@ -505,16 +505,17 @@ export function createInitialBattleState(params: {
     state: {
       battleId: params.battleId,
       encounterType: params.encounterType,
-      encounterSlotId: params.encounterSlotId,
-      bossId: params.bossId,
+      ...(params.encounterSlotId !== undefined ? { encounterSlotId: params.encounterSlotId } : {}),
+      ...(params.bossId !== undefined ? { bossId: params.bossId } : {}),
       isReplay: Boolean(params.isReplay),
       isBandit: Boolean(params.isBandit),
       banditPurseZeni: params.banditPurseZeni ?? 0,
-      enemyTier: params.enemyTier,
+      ...(params.enemyTier !== undefined ? { enemyTier: params.enemyTier } : {}),
       startedAtMs: params.startedAtMs ?? Date.now(),
       turn: 1,
       turnStarted: false,
       turnOwner: firstActor,
+      enemyActedThisTurn: false,
       attacksUsedThisTurn: 0,
       tookActionThisTurn: false,
       playerCurrentBp: params.playerBp,
@@ -712,6 +713,8 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
         text: `${enemy.name} uses ${intentLabel} and fortifies (${Math.round(state.bossGuardBonus * 100)}% reduction on next hit).`,
       });
       state.bossIntentIndex = (state.bossIntentIndex + 1) % state.bossIntentTypes.length;
+      player.isGuarding = false;
+      player.buffs.activeGuardBlockPct = 0;
       return;
     }
     enemyAttacks = intentType === 'barrage' ? Math.max(2, enemyDerived.maxAttacks) : 1;
@@ -734,6 +737,8 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
       });
       if (enemy.currentHp <= 0) {
         state.outcome = 'victory';
+        player.isGuarding = false;
+        player.buffs.activeGuardBlockPct = 0;
         return;
       }
       continue;
@@ -758,6 +763,8 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
         });
         if (enemy.currentHp <= 0) {
           state.outcome = 'victory';
+          player.isGuarding = false;
+          player.buffs.activeGuardBlockPct = 0;
           return;
         }
       }
@@ -826,11 +833,15 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
 
     if (enemy.currentHp <= 0) {
       state.outcome = 'victory';
+      player.isGuarding = false;
+      player.buffs.activeGuardBlockPct = 0;
       return;
     }
     if (player.currentHp <= 0) {
       state.outcome = 'defeat';
       state.defeatReason = 'hp';
+      player.isGuarding = false;
+      player.buffs.activeGuardBlockPct = 0;
       return;
     }
   }
@@ -838,9 +849,11 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
   if (enemy.isBoss && state.bossIntentTypes.length > 0) {
     state.bossIntentIndex = (state.bossIntentIndex + 1) % state.bossIntentTypes.length;
   }
+  player.isGuarding = false;
+  player.buffs.activeGuardBlockPct = 0;
 }
 
-function advanceToNextTurn(state: ActiveBattleState): void {
+function advanceToNextTurn(state: ActiveBattleState, rng: () => number): void {
   if (state.outcome !== 'ongoing') return;
 
   // Tick cooldowns
@@ -868,18 +881,25 @@ function advanceToNextTurn(state: ActiveBattleState): void {
   tickBuffDurations(state.player.buffs);
   tickBuffDurations(state.enemy.buffs);
 
-  state.player.isGuarding = false;
-  state.player.buffs.activeGuardBlockPct = 0;
   state.enemy.isGuarding = false;
   state.enemy.buffs.activeGuardBlockPct = 0;
 
   state.turn += 1;
   state.attacksUsedThisTurn = 0;
   state.tookActionThisTurn = false;
+  state.enemyActedThisTurn = false;
 
   const pSpd = getCombatantDerived(state.player).attackSpeed;
   const eSpd = getCombatantDerived(state.enemy).attackSpeed;
   state.turnOwner = resolveTurnOrder(pSpd, eSpd, state.enemy.isBoss);
+
+  if (state.turnOwner === 'enemy' && state.outcome === 'ongoing') {
+    resolveEnemyPhase(state, rng);
+    state.enemyActedThisTurn = true;
+    if (state.outcome === 'ongoing') {
+      state.turnOwner = 'player';
+    }
+  }
 }
 
 function executePlayerOffensiveHit(params: {
@@ -1016,10 +1036,14 @@ export function executePlayerAction(
 
   if (action.type === 'end_turn') {
     state.turnStarted = true;
-    resolveEnemyPhase(state, rng);
-    if (state.outcome === 'ongoing') {
-      advanceToNextTurn(state);
+    if (!state.enemyActedThisTurn) {
+      resolveEnemyPhase(state, rng);
+      state.enemyActedThisTurn = true;
     }
+    if (state.outcome === 'ongoing') {
+      advanceToNextTurn(state, rng);
+    }
+    if (state.log.length > 200) state.log = state.log.slice(-200);
     return { ok: true, state };
   }
 
@@ -1035,9 +1059,12 @@ export function executePlayerAction(
       });
       return;
     }
-    resolveEnemyPhase(state, rng);
+    if (!state.enemyActedThisTurn) {
+      resolveEnemyPhase(state, rng);
+      state.enemyActedThisTurn = true;
+    }
     if (state.outcome === 'ongoing') {
-      advanceToNextTurn(state);
+      advanceToNextTurn(state, rng);
     }
   };
 
@@ -1071,6 +1098,7 @@ export function executePlayerAction(
     });
 
     finishTurnNow();
+    if (state.log.length > 200) state.log = state.log.slice(-200);
     return { ok: true, state };
   }
 
@@ -1097,6 +1125,7 @@ export function executePlayerAction(
     });
 
     finishTurnNow();
+    if (state.log.length > 200) state.log = state.log.slice(-200);
     return { ok: true, state };
   }
 
@@ -1137,6 +1166,7 @@ export function executePlayerAction(
     });
 
     finishTurnNow();
+    if (state.log.length > 200) state.log = state.log.slice(-200);
     return { ok: true, state };
   }
 
@@ -1178,6 +1208,7 @@ export function executePlayerAction(
     } else if (state.outcome === 'ongoing' && state.attacksUsedThisTurn >= pDerived.maxAttacks) {
       finishTurnNow();
     }
+    if (state.log.length > 200) state.log = state.log.slice(-200);
     return { ok: true, state };
   }
 
@@ -1566,6 +1597,7 @@ export function executePlayerAction(
       finishTurnNow();
     }
 
+    if (state.log.length > 200) state.log = state.log.slice(-200);
     return { ok: true, state };
   }
 
@@ -1582,8 +1614,12 @@ export function resolveEnemyOpeningTurn(
   const state = cloneState(prev);
   state.turnStarted = true;
   resolveEnemyPhase(state, rng);
+  state.enemyActedThisTurn = true;
   if (state.outcome === 'ongoing') {
     state.turnOwner = 'player';
+  }
+  if (state.log.length > 200) {
+    state.log = state.log.slice(-200);
   }
   return state;
 }

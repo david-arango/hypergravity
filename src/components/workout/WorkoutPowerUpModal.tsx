@@ -284,24 +284,6 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
             </div>
           )}
 
-          {reward.recoveryBeanAwarded && (
-            <div
-              className="hg-between anim-slam-in"
-              style={{
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '2px solid var(--accent-emerald-bright)',
-                background: '#0e2c21',
-                color: '#a7f3d0',
-              }}
-            >
-              <span className="font-display" style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Sprout size={17} /> Recovery Bean Earned
-              </span>
-              <span className="font-mono hg-text-xs">3-Week Streak (+1 Bean)</span>
-            </div>
-          )}
-
           {!reward.isValidSession && (
             <div
               style={{
@@ -313,7 +295,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
                 fontSize: '0.82rem',
               }}
             >
-              Under <strong>3 working sets</strong> or <strong>15m cardio</strong> — reduced XP/Zeni awarded and Rust timer was not reset.
+              Logged as <strong>No XP/BP</strong> — failed session gate and Rust timer was not reset.
             </div>
           )}
         </div>
@@ -378,8 +360,8 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
               +{reward.xpEarned.toLocaleString()}
             </div>
             <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 4 }}>
-              Base +{reward.baseXp} · PR +{reward.prBonusXp} · {reward.streakMultiplier.toFixed(2).replace(/\.00$/, '')}×
-              {reward.zenkaiMultiplier > 1 ? ` · Zenkai ${reward.zenkaiMultiplier}×` : ''}
+              Raw +{reward.rawXpTotal} · PR +{reward.prBonusXp} · {reward.streakMultiplier.toFixed(2).replace(/\.00$/, '')}×
+              {reward.zenkaiApplied ? ' · Zenkai 2×' : ''}
             </div>
           </div>
 
@@ -391,21 +373,19 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
               +{reward.bpEarned} BP
             </div>
             <div className="hg-text-xs hg-muted" style={{ marginTop: 4 }}>
-              {reward.bpCappedToday
-                ? 'Daily BP cap reached (∞ workouts today).'
-                : 'Banked for Boss Sagas.'}
+              Banked for Radar & Saga battles.
             </div>
           </div>
 
           <div className="stat-tile">
             <div className="stat-tile-label" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <Coins size={12} style={{ color: 'var(--accent-gold)' }} /> ZENI EARNED
+              <Coins size={12} style={{ color: 'var(--accent-gold)' }} /> PR SURGE
             </div>
             <div className="stat-tile-val" style={{ color: 'var(--accent-gold)' }}>
-              +{reward.zeniEarned}
+              +{reward.prStacksAdded}
             </div>
             <div className="hg-text-xs hg-muted" style={{ marginTop: 4 }}>
-              Spend on Capsule Shop gear & moves.
+              +50% all attributes on next fight.
             </div>
           </div>
         </div>
@@ -413,31 +393,31 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
         {/* Stat Gains */}
         <div style={{ marginBottom: 14 }}>
           <div className="font-mono hg-text-xs hg-muted" style={{ marginBottom: 6 }}>
-            ATTRIBUTE GAINS
+            ATTRIBUTE XP GAINS
           </div>
           <div className="stat-grid-4">
             <div className="stat-tile">
               <div className="stat-tile-label">STR</div>
               <div className="stat-tile-val" style={{ color: 'var(--accent-gold)' }}>
-                +{reward.statGains.str}
+                +{reward.attributeXpGains.str}
               </div>
             </div>
             <div className="stat-tile">
               <div className="stat-tile-label">SPD</div>
               <div className="stat-tile-val" style={{ color: 'var(--accent-sky)' }}>
-                +{reward.statGains.spd}
+                +{reward.attributeXpGains.spd}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-tile-label">END</div>
+              <div className="stat-tile-val" style={{ color: '#fca5a5' }}>
+                +{reward.attributeXpGains.end}
               </div>
             </div>
             <div className="stat-tile">
               <div className="stat-tile-label">KI</div>
               <div className="stat-tile-val" style={{ color: 'var(--accent-emerald-bright)' }}>
-                +{reward.statGains.ki}
-              </div>
-            </div>
-            <div className="stat-tile">
-              <div className="stat-tile-label">MAX HP</div>
-              <div className="stat-tile-val" style={{ color: '#fca5a5' }}>
-                +{reward.statGains.maxHp}
+                +{reward.attributeXpGains.ki}
               </div>
             </div>
           </div>
