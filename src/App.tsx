@@ -40,12 +40,12 @@ import {
   subscribeRoutines,
   subscribeWorkouts,
   upsertCustomRoutine,
+  wipeLegacyUserData,
 } from './services/firestoreService';
 import {
   ActiveBattleState,
   AppTab,
   BattleLog,
-  CosmeticItem,
   CosmeticSlot,
   CustomRoutine,
   EncounterSlot,
@@ -57,7 +57,6 @@ import {
   RoutineExerciseTemplate,
   SagaBoss,
   ShopStockOffer,
-  SignatureTechnique as SignatureMove,
   UnitDistance,
   UnitWeight,
   WorkoutRewardCalculation,
@@ -66,7 +65,6 @@ import {
 import {
   applyRecoveryBean,
   calculateWorkoutRewards,
-  computePowerLevel,
   createInitialFighter,
   evaluateFighterDecay,
   getAttributeLevels,
@@ -83,12 +81,15 @@ import { computeDerivedCombatStats } from './utils/combatEngine';
 import { applyRestyleCheckout } from './utils/restylePricing';
 import {
   clearLocalActiveBattle,
-  saveLocalActiveBattle,
+  loadLocalActiveBattle,
   sanitizeForFirestore,
+  saveLocalActiveBattle,
 } from './utils/battlePersistence';
 import { openLootCache } from './utils/encounterEngine';
+import { isLegacyFighterProfile, purchaseCapsuleShopOffer } from './utils/shopPurchase';
 import { getDiscountedPrice, getSalvageValue } from './data/equipmentCatalog';
 import { COSMETIC_ARMOR_POOL, getCosmeticById } from './data/cosmeticsCatalog';
+import { getBossById } from './data/sagaBosses';
 import { getTechniqueById as getSignatureMoveById } from './data/techniquesCatalog';
 import { FighterAvatarSVG } from './components/avatar/FighterAvatarSVG';
 import { CharacterCreator } from './components/avatar/CharacterCreator';
@@ -136,6 +137,8 @@ export default function App() {
     useState<WorkoutRewardCalculation | null>(null);
 
   const [activeDuel, setActiveDuel] = useState<ActiveDuel | null>(null);
+  const [battleTurnLocked, setBattleTurnLocked] = useState(false);
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
   const [toast, setToast] = useState<string | null>(null);
   const [authErrorBanner, setAuthErrorBanner] = useState<string | null>(null);
@@ -143,6 +146,8 @@ export default function App() {
   const [dataError, setDataError] = useState<string | null>(null);
 
   const decaySyncedForKey = useRef<string | null>(null);
+  const legacyWipedUidRef = useRef<string | null>(null);
+  const hasAutoResumedBattleRef = useRef(false);
   const toastTimer = useRef<number | null>(null);
   const settingsWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -150,6 +155,22 @@ export default function App() {
     setToast(msg);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  }, []);
+
+  // Live 60s clock driving decay countdowns, Monday rollovers, and shop reset timers.
+  useEffect(() => {
+    const tick = () => setNowTickMs(Date.now());
+    const intervalId = window.setInterval(tick, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', tick);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   useEffect(() => {
@@ -191,10 +212,13 @@ export default function App() {
         setActiveDraft(null);
         setShowActiveSession(false);
         setActiveDuel(null);
+        setBattleTurnLocked(false);
         setIsEditingFighter(false);
         setSettingsOpen(false);
         setFighterLoading(false);
         decaySyncedForKey.current = null;
+        legacyWipedUidRef.current = null;
+        hasAutoResumedBattleRef.current = false;
       }
     });
     return () => unsubAuth();
@@ -209,6 +233,30 @@ export default function App() {
     const unsubFighter = subscribeFighter(
       user.uid,
       (profile) => {
+        if (isLegacyFighterProfile(profile)) {
+          setFighter(null);
+          if (legacyWipedUidRef.current !== user.uid) {
+            legacyWipedUidRef.current = user.uid;
+            clearLocalActiveBattle(user.uid);
+            wipeLegacyUserData(user.uid)
+              .then(() => {
+                showToast(
+                  'Welcome to HyperGravity v2! Legacy v1 save cleared — forge your new fighter.'
+                );
+              })
+              .catch((err) => console.error('Legacy wipe error', err))
+              .finally(() => {
+                if (!settled) {
+                  settled = true;
+                  setFighterLoading(false);
+                }
+              });
+          } else if (!settled) {
+            settled = true;
+            setFighterLoading(false);
+          }
+          return;
+        }
         setFighter(profile);
         if (!settled) {
           settled = true;
@@ -238,12 +286,42 @@ export default function App() {
       unsubRoutines();
       unsubBattles();
     };
-  }, [user]);
+  }, [user, showToast]);
+
+  // Auto-resume an ongoing battle from Firestore (or localStorage fallback) once per load.
+  useEffect(() => {
+    if (!user || !fighter || hasAutoResumedBattleRef.current) return;
+    hasAutoResumedBattleRef.current = true;
+    const saved =
+      (fighter.activeBattle && fighter.activeBattle.outcome === 'ongoing'
+        ? fighter.activeBattle
+        : null) ?? loadLocalActiveBattle(user.uid);
+    if (!saved || saved.outcome !== 'ongoing') return;
+
+    const boss =
+      saved.encounterType === 'saga' && saved.bossId
+        ? getBossById(saved.bossId)
+        : undefined;
+    const encounterSlot =
+      saved.encounterType === 'procedural' && saved.encounterSlotId
+        ? fighter.activeEncounters.find((s) => s.id === saved.encounterSlotId)
+        : undefined;
+
+    setBattleTurnLocked(Boolean(saved.turnStarted));
+    setActiveDuel({
+      boss,
+      encounterSlot,
+      initialBattleState: saved,
+      isReplay: saved.isReplay,
+    });
+    setActiveTab('radar');
+    showToast('Resumed ongoing combat!');
+  }, [user, fighter, showToast]);
 
   const decayEval = useMemo(() => {
     if (!fighter) return null;
-    return evaluateFighterDecay(fighter, Date.now());
-  }, [fighter]);
+    return evaluateFighterDecay(fighter, nowTickMs);
+  }, [fighter, nowTickMs]);
 
   // Persist real decay / week-rollover transitions once per state snapshot
   useEffect(() => {
@@ -256,11 +334,11 @@ export default function App() {
       decayEval.updatedFighter.currentWeekKey !== fighter.currentWeekKey;
 
     if (!shouldSync) return;
-    const syncKey = `${fighter.uid}_${fighter.updatedAt}_${decayEval.levelsLost}_${decayEval.updatedFighter.currentWeekKey}`;
+    const next = decayEval.updatedFighter;
+    const syncKey = `${fighter.uid}_${fighter.updatedAt}_${decayEval.levelsLost}_${next.currentWeekKey}_${next.weeklyTarget}_${next.decayTicksApplied}`;
     if (decaySyncedForKey.current === syncKey) return;
     decaySyncedForKey.current = syncKey;
 
-    const next = decayEval.updatedFighter;
     patchFighterProfile(user.uid, {
       level: next.level,
       currentXp: next.currentXp,
@@ -268,6 +346,8 @@ export default function App() {
       attributes: next.attributes,
       streakActive: next.streakActive,
       streakWeeks: next.streakWeeks,
+      weeklyTarget: next.weeklyTarget,
+      pendingWeeklyTarget: next.pendingWeeklyTarget,
       workoutsThisWeek: next.workoutsThisWeek,
       currentWeekKey: next.currentWeekKey,
       zenkaiActive: next.zenkaiActive,
@@ -437,30 +517,6 @@ export default function App() {
     showToast(nextMuted ? 'Audio muted' : 'Audio chimes enabled');
   };
 
-  const handleSelectTransformation = async (formIndex: number) => {
-    if (!fighter || !decayEval) return;
-    if (decayEval.isRusty && formIndex > 0) {
-      showToast('Clear Rust with a valid workout before transforming.');
-      return;
-    }
-    const unlocked = getUnlockedTransformations(fighter.lineage, fighter.level);
-    const chosen = unlocked[formIndex] || unlocked[0];
-    const powerLevel = computePowerLevel(
-      fighter.level,
-      getAttributeLevels(fighter.attributes),
-      chosen.powerMult
-    );
-    await patchFighterProfile(fighter.uid, {
-      activeFormIndex: chosen.index,
-      powerLevel,
-    });
-    showToast(
-      chosen.index === 0
-        ? 'Reverted to Base Form'
-        : `Transformed into ${chosen.name}`
-    );
-  };
-
   const handleConsumeBean = async () => {
     if (!fighter) return;
     const res = applyRecoveryBean(fighter, Date.now());
@@ -478,36 +534,32 @@ export default function App() {
   const handleUpdateWeeklyTarget = async (target: number) => {
     if (!fighter) return;
     const clamped = Math.max(2, Math.min(6, Math.round(target)));
+    if (clamped === fighter.weeklyTarget) {
+      if (fighter.pendingWeeklyTarget !== null) {
+        await patchFighterProfile(fighter.uid, { pendingWeeklyTarget: null });
+        showToast('Weekly target unchanged (pending change cleared).');
+      }
+      return;
+    }
     await patchFighterProfile(fighter.uid, { pendingWeeklyTarget: clamped });
     showToast(`Weekly target queued: ${clamped}×/week (applies Monday).`);
   };
 
-  const handleBuyCosmetic = async (item: CosmeticItem) => {
+  const handleBuyShopOffer = async (slotId: string) => {
     if (!fighter) return;
-    if (fighter.unlockedCosmetics.includes(item.id)) return;
-    if (fighter.zeni < item.priceZeni) {
-      showToast('Not enough Zeni — defeat Bandits or open Loot Caches.');
+    const res = purchaseCapsuleShopOffer(fighter, slotId);
+    if (!res.ok) {
+      showToast(res.error);
       return;
     }
-    const slotKeyMap: Record<CosmeticSlot, keyof FighterAppearance> = {
-      hair: 'hairStyle',
-      top: 'topId',
-      bottom: 'bottomId',
-      boots: 'bootsId',
-      accessory: 'accessoryId',
-      aura: 'auraColor',
-    };
-    const nextValue = item.slot === 'aura' ? item.accentColor : item.id;
-    const nextAppearance: FighterAppearance = {
-      ...fighter.appearance,
-      [slotKeyMap[item.slot]]: nextValue,
-    };
+    const next = res.updatedFighter;
     await patchFighterProfile(fighter.uid, {
-      zeni: fighter.zeni - item.priceZeni,
-      unlockedCosmetics: [...fighter.unlockedCosmetics, item.id],
-      appearance: nextAppearance,
+      zeni: next.zeni,
+      unlockedEquipment: next.unlockedEquipment,
+      unlockedCosmetics: next.unlockedCosmetics,
+      capsuleShop: next.capsuleShop,
     });
-    showToast(`Unlocked & equipped ${item.name}`);
+    showToast(res.message);
   };
 
   const handleEquipCosmetic = async (slot: CosmeticSlot, itemId: string) => {
@@ -530,10 +582,6 @@ export default function App() {
     };
     await patchFighterProfile(fighter.uid, { appearance: nextAppearance });
     showToast('Gear equipped.');
-  };
-
-  const handleBuyMove = async (_move: SignatureMove) => {
-    showToast('Techniques unlock through Attribute Milestones & Boss drops.');
   };
 
   const handleToggleEquipMove = async (moveId: string) => {
@@ -666,6 +714,9 @@ export default function App() {
 
   const handlePersistBattleState = useCallback(
     (nextState: ActiveBattleState | null) => {
+      setBattleTurnLocked(
+        Boolean(nextState && nextState.outcome === 'ongoing' && nextState.turnStarted)
+      );
       if (!fighter) return;
       saveLocalActiveBattle(fighter.uid, nextState);
       patchFighterProfile(fighter.uid, {
@@ -914,6 +965,7 @@ export default function App() {
           ? `Victory over ${state.enemy.name}!`
           : `Defeated by ${state.enemy.name}.`
       );
+      setBattleTurnLocked(false);
       setActiveDuel(null);
       setActiveTab('radar');
     } catch (err) {
@@ -1024,9 +1076,21 @@ export default function App() {
   const lineageDef = LINEAGES[fighter.lineage];
   const physique = getPhysiqueTier(fighter.level);
   const unlockedForms = getUnlockedTransformations(fighter.lineage, fighter.level);
-  const activeForm =
-    unlockedForms[Math.min(fighter.activeFormIndex, unlockedForms.length - 1)] ||
-    unlockedForms[0];
+  const isBattleLocked = Boolean(
+    activeDuel &&
+      (battleTurnLocked ||
+        (fighter.activeBattle?.outcome === 'ongoing' && fighter.activeBattle.turnStarted))
+  );
+  const handleSwitchTab = (target: AppTab) => {
+    if (isBattleLocked && target !== 'radar') {
+      showToast('Combat locked after Turn 1 — finish the battle before leaving Radar!');
+      return;
+    }
+    setSettingsOpen(false);
+    if (target !== 'gym') setShowActiveSession(false);
+    if (target !== 'radar') setActiveDuel(null);
+    setActiveTab(target);
+  };
   const nextMilestone = getNextTransformationMilestone(
     fighter.lineage,
     fighter.level
@@ -1188,7 +1252,12 @@ export default function App() {
                 type="button"
                 className="hg-btn hg-btn-ghost hg-btn-sm"
                 style={{ width: '100%' }}
+                aria-disabled={isBattleLocked || undefined}
                 onClick={() => {
+                  if (isBattleLocked) {
+                    showToast('Combat locked after Turn 1 — finish the battle before restyling!');
+                    return;
+                  }
                   setSettingsOpen(false);
                   setIsEditingFighter(true);
                 }}
@@ -1224,13 +1293,11 @@ export default function App() {
           id="nav-deck"
           type="button"
           aria-current={isDeckActive ? 'page' : undefined}
+          aria-disabled={isBattleLocked || undefined}
+          title={isBattleLocked ? 'Finish locked battle before leaving Radar' : 'Deck'}
           className={`hg-nav-btn ${isDeckActive ? 'active' : ''}`}
-          onClick={() => {
-            setSettingsOpen(false);
-            setShowActiveSession(false);
-            setActiveDuel(null);
-            setActiveTab('deck');
-          }}
+          style={isBattleLocked ? { opacity: 0.48 } : undefined}
+          onClick={() => handleSwitchTab('deck')}
         >
           <Shield size={20} />
           <span>Deck</span>
@@ -1239,12 +1306,11 @@ export default function App() {
           id="nav-gym"
           type="button"
           aria-current={isGymActive ? 'page' : undefined}
+          aria-disabled={isBattleLocked || undefined}
+          title={isBattleLocked ? 'Finish locked battle before leaving Radar' : 'Gym'}
           className={`hg-nav-btn ${isGymActive ? 'active' : ''}`}
-          onClick={() => {
-            setSettingsOpen(false);
-            setActiveDuel(null);
-            setActiveTab('gym');
-          }}
+          style={isBattleLocked ? { opacity: 0.48 } : undefined}
+          onClick={() => handleSwitchTab('gym')}
         >
           <Dumbbell size={20} />
           <span>Gym</span>
@@ -1259,11 +1325,7 @@ export default function App() {
           type="button"
           aria-current={isRadarActive ? 'page' : undefined}
           className={`hg-nav-btn ${isRadarActive ? 'active' : ''}`}
-          onClick={() => {
-            setSettingsOpen(false);
-            setShowActiveSession(false);
-            setActiveTab('radar');
-          }}
+          onClick={() => handleSwitchTab('radar')}
         >
           <Swords size={20} />
           <span>Radar</span>
@@ -1279,13 +1341,11 @@ export default function App() {
           id="nav-shop"
           type="button"
           aria-current={isShopActive ? 'page' : undefined}
+          aria-disabled={isBattleLocked || undefined}
+          title={isBattleLocked ? 'Finish locked battle before leaving Radar' : 'Shop'}
           className={`hg-nav-btn ${isShopActive ? 'active' : ''}`}
-          onClick={() => {
-            setSettingsOpen(false);
-            setShowActiveSession(false);
-            setActiveDuel(null);
-            setActiveTab('shop');
-          }}
+          style={isBattleLocked ? { opacity: 0.48 } : undefined}
+          onClick={() => handleSwitchTab('shop')}
         >
           <ShoppingBag size={20} />
           <span>Shop</span>
@@ -1294,13 +1354,11 @@ export default function App() {
           id="nav-stats"
           type="button"
           aria-current={isStatsActive ? 'page' : undefined}
+          aria-disabled={isBattleLocked || undefined}
+          title={isBattleLocked ? 'Finish locked battle before leaving Radar' : 'Stats'}
           className={`hg-nav-btn ${isStatsActive ? 'active' : ''}`}
-          onClick={() => {
-            setSettingsOpen(false);
-            setShowActiveSession(false);
-            setActiveDuel(null);
-            setActiveTab('stats');
-          }}
+          style={isBattleLocked ? { opacity: 0.48 } : undefined}
+          onClick={() => handleSwitchTab('stats')}
         >
           <BarChart3 size={20} />
           <span>Stats</span>
@@ -1324,6 +1382,7 @@ export default function App() {
             onPersistBattleState={handlePersistBattleState}
             onBattleComplete={handleCombatComplete}
             onPreTurnExit={() => {
+              setBattleTurnLocked(false);
               setActiveDuel(null);
               setActiveTab('radar');
             }}
@@ -1385,7 +1444,7 @@ export default function App() {
                   <Sparkles size={19} style={{ flexShrink: 0 }} />
                   <div>
                     <strong className="font-display">
-                      ZENKAI COMEBACK · {fighter.lineage === 'primal' ? '2.15×' : '2.0×'} XP
+                      ZENKAI COMEBACK · 2.0× XP
                     </strong>
                     <div className="hg-text-xs">
                       Accelerated recovery XP active up to Peak Lv {fighter.peakLevel}.
@@ -1763,10 +1822,9 @@ export default function App() {
             {activeTab === 'shop' && (
               <CapsuleShop
                 fighter={fighter}
-                onBuyCosmetic={handleBuyCosmetic}
-                onEquipCosmetic={handleEquipCosmetic}
-                onBuyMove={handleBuyMove}
-                onToggleEquipMove={handleToggleEquipMove}
+                nowMs={nowTickMs}
+                onBuyOffer={handleBuyShopOffer}
+                onOpenDeck={() => setActiveTab('deck')}
               />
             )}
 
@@ -1775,6 +1833,7 @@ export default function App() {
                 fighter={fighter}
                 workouts={workouts}
                 decayEval={evalState}
+                nowMs={nowTickMs}
                 onConsumeBean={handleConsumeBean}
                 onUpdateWeeklyTarget={handleUpdateWeeklyTarget}
               />

@@ -10,30 +10,68 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  AttributeKey,
   DecayStateEvaluation,
   ExerciseFormat,
+  ExerciseModality,
   FighterProfile,
   WorkoutSession,
 } from '../../types/game';
 import { EXERCISE_LIBRARY } from '../../data/exerciseLibrary';
 import {
+  ATTRIBUTE_KEYS,
+  FREEZE_HOURS_PER_BEAN,
   LINEAGES,
+  MAX_FREEZE_STACKS,
   STREAK_XP_MULTIPLIER,
   formatDistance,
+  formatModalityLabel,
   formatWeight,
   getHistoricalExercisePRs,
   getIsoWeekKey,
+  xpRequiredForAttributeLevel,
 } from '../../utils/progressionMath';
 
 interface ScouterAnalyticsProps {
   fighter: FighterProfile;
   workouts: WorkoutSession[];
   decayEval: DecayStateEvaluation;
+  nowMs: number;
   onConsumeBean: () => void;
   onUpdateWeeklyTarget: (target: number) => void;
 }
 
 const WEEKLY_TARGETS = [2, 3, 4, 5, 6];
+const PR_MODALITIES: ('all' | ExerciseModality)[] = [
+  'all',
+  'weighted',
+  'bodyweight',
+  'static_hold',
+  'weighted_hold',
+  'cardio_distance',
+  'cardio_timed',
+  'mobility_yoga',
+];
+
+const ATTR_META: Record<AttributeKey, { label: string; color: string }> = {
+  str: { label: 'STR', color: 'var(--accent-gold)' },
+  spd: { label: 'SPD', color: 'var(--accent-sky)' },
+  end: { label: 'END', color: '#fca5a5' },
+  ki: { label: 'KI', color: 'var(--accent-emerald-bright)' },
+};
+
+function modalityFromLegacyFormat(format: ExerciseFormat): ExerciseModality {
+  switch (format) {
+    case 'weighted':
+      return 'weighted';
+    case 'bodyweight':
+      return 'bodyweight';
+    case 'timed':
+      return 'static_hold';
+    case 'cardio':
+      return 'cardio_timed';
+  }
+}
 
 function formatHoursLabel(hours: number): string {
   const safe = Math.max(0, hours);
@@ -65,17 +103,23 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
   fighter,
   workouts,
   decayEval,
+  nowMs,
   onConsumeBean,
   onUpdateWeeklyTarget,
 }) => {
   const [barMetric, setBarMetric] = useState<'sets' | 'tonnage'>('sets');
   const [selectedPowerIdx, setSelectedPowerIdx] = useState<number | null>(null);
-  const [prFilter, setPrFilter] = useState<'all' | ExerciseFormat>('all');
+  const [prFilter, setPrFilter] = useState<'all' | ExerciseModality>('all');
 
   const lineageDef = LINEAGES[fighter.lineage];
   const streakMult = fighter.streakActive ? STREAK_XP_MULTIPLIER : 1.0;
-  const zenkaiReady = fighter.zenkaiActive || fighter.level < fighter.peakLevel;
+  const zenkaiReady =
+    fighter.zenkaiActive ||
+    fighter.level < fighter.peakLevel ||
+    ATTRIBUTE_KEYS.some((k) => fighter.attributes[k].level < fighter.attributes[k].peakLevel);
   const zenkaiMultLabel = '2.0×';
+  const maxFreezeMs = MAX_FREEZE_STACKS * FREEZE_HOURS_PER_BEAN * 3600000;
+  const freezeCapReached = (fighter.decayFreezeUntilMs || 0) - nowMs >= maxFreezeMs - 60000;
 
   // Power Level timeline points
   const powerPoints = useMemo(() => {
@@ -150,16 +194,20 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
   // PR Leaderboard built strictly via getHistoricalExercisePRs(workouts)
   const prRows = useMemo(() => {
     const prMap = getHistoricalExercisePRs(workouts);
-    const metaById: Record<string, { name: string; format: ExerciseFormat; category: string }> = {};
+    const metaById: Record<string, { name: string; modality: ExerciseModality; category: string }> = {};
     for (const item of EXERCISE_LIBRARY) {
-      metaById[item.id] = { name: item.name, format: item.format, category: item.category };
+      metaById[item.id] = {
+        name: item.name,
+        modality: item.modality,
+        category: item.category,
+      };
     }
     for (const w of workouts) {
       for (const ex of w.exercises || []) {
         if (!metaById[ex.exerciseId]) {
           metaById[ex.exerciseId] = {
             name: ex.name,
-            format: ex.format,
+            modality: ex.modality || modalityFromLegacyFormat(ex.format),
             category: ex.category,
           };
         }
@@ -170,13 +218,13 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
       .map(([exerciseId, stats]) => {
         const meta = metaById[exerciseId] || {
           name: exerciseId.replace(/_/g, ' '),
-          format: (stats.best1RM > 0
+          modality: (stats.best1RM > 0
             ? 'weighted'
             : stats.bestDistanceMiles > 0
-            ? 'cardio'
+            ? 'cardio_distance'
             : stats.bestDurationSec > 0
-            ? 'timed'
-            : 'bodyweight') as ExerciseFormat,
+            ? 'static_hold'
+            : 'bodyweight') as ExerciseModality,
           category: 'Custom',
         };
         const hasData =
@@ -193,7 +241,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
       })
       .filter((row): row is NonNullable<typeof row> => row !== null);
 
-    const filtered = prFilter === 'all' ? rows : rows.filter((r) => r.format === prFilter);
+    const filtered = prFilter === 'all' ? rows : rows.filter((r) => r.modality === prFilter);
     return filtered.sort((a, b) => {
       if (b.best1RM !== a.best1RM) return b.best1RM - a.best1RM;
       if (b.bestDistanceMiles !== a.bestDistanceMiles) return b.bestDistanceMiles - a.bestDistanceMiles;
@@ -273,17 +321,32 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
   );
 
   const formatRecordText = (row: (typeof prRows)[number]): { best: string; sub: string } => {
-    if (row.format === 'weighted' && row.best1RM > 0) {
+    if (row.modality === 'weighted' && row.best1RM > 0) {
       return {
         best: `${formatWeight(row.best1RM, fighter.unitWeight)} ${fighter.unitWeight} e1RM`,
         sub: row.bestReps > 0 ? `Max ${row.bestReps} reps` : '',
       };
     }
-    if (row.format === 'bodyweight') {
+    if (row.modality === 'bodyweight') {
       return { best: `${row.bestReps} reps`, sub: '' };
     }
-    if (row.format === 'timed') {
-      return { best: `${formatDurationHold(row.bestDurationSec)} hold`, sub: '' };
+    if (row.modality === 'static_hold' || row.modality === 'weighted_hold') {
+      return {
+        best: `${formatDurationHold(row.bestDurationSec)} hold`,
+        sub: row.modality === 'weighted_hold' && row.best1RM > 0 ? `${formatWeight(row.best1RM, fighter.unitWeight)} ${fighter.unitWeight} e1RM` : '',
+      };
+    }
+    if (row.modality === 'cardio_distance' && row.bestDistanceMiles > 0) {
+      return {
+        best: `${formatDistance(row.bestDistanceMiles, fighter.unitDistance)} ${fighter.unitDistance}`,
+        sub: row.bestDurationSec > 0 ? `${Math.round(row.bestDurationSec / 60)}m best` : '',
+      };
+    }
+    if (row.modality === 'mobility_yoga') {
+      return {
+        best: `${Math.round(row.bestDurationSec / 60)}m session`,
+        sub: row.bestDurationSec > 0 && row.bestDurationSec < 60 ? `${Math.round(row.bestDurationSec)}s hold` : '',
+      };
     }
     if (row.bestDistanceMiles > 0) {
       return {
@@ -296,7 +359,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
 
   return (
     <div className="hg-col" style={{ gap: 14 }}>
-      {/* Unified Header + Consistency & Decay Panel (No duplicate stat chips above) */}
+      {/* Unified Header + Consistency & Decay Panel */}
       <section className="hg-panel">
         <div className="hg-panel-header" style={{ flexWrap: 'wrap' }}>
           <div>
@@ -312,14 +375,14 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
           </div>
           <div className="hg-row-wrap" style={{ gap: 6 }}>
             <span className="font-mono hg-text-xs hg-muted">
-              {lineageDef.baseGraceHours}H BUFFER ({lineageDef.shortName.toUpperCase()})
+              72H BUFFER · -1 LV / {decayEval.decayCadenceHours}H{fighter.lineage === 'veridian' ? ' (VERIDIAN)' : ''}
             </span>
             <span className={`hg-badge ${statusMeta.badge}`}>{statusMeta.label}</span>
           </div>
         </div>
 
         <div className="hg-grid-2" style={{ gap: 12 }}>
-          {/* Idle Countdown + Freeze */}
+          {/* Idle Countdown + Freeze Stacks (0-3/3) */}
           <div
             style={{
               background: 'var(--bg-input)',
@@ -336,7 +399,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
               <div className="hg-between" style={{ marginBottom: 4 }}>
                 <span className="font-mono hg-text-xs hg-muted">DECAY BUFFER</span>
                 <span className="font-mono hg-text-xs" style={{ color: 'var(--accent-emerald-bright)' }}>
-                  PL {fighter.powerLevel.toLocaleString()}
+                  Lv {fighter.level} · PL {fighter.powerLevel.toLocaleString()}
                 </span>
               </div>
               <div
@@ -366,27 +429,60 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
               <p className="hg-secondary hg-text-xs" style={{ margin: '8px 0 0' }}>
                 {decayEval.summaryText}
               </p>
+
+              {/* Active Freeze Stacks 0-3/3 */}
+              <div style={{ marginTop: 10 }}>
+                <div className="hg-between hg-text-xs" style={{ marginBottom: 5 }}>
+                  <span className="font-mono hg-muted">ACTIVE FREEZE STACKS</span>
+                  <span className="font-mono" style={{ color: 'var(--accent-sky)', fontWeight: 700 }}>
+                    {decayEval.freezeStacksActive}/{MAX_FREEZE_STACKS} Stacks (max +72h)
+                  </span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+                  {[1, 2, 3].map((stack) => {
+                    const active = decayEval.freezeStacksActive >= stack;
+                    return (
+                      <div
+                        key={stack}
+                        style={{
+                          height: 10,
+                          borderRadius: 99,
+                          border: '1.5px solid #040609',
+                          background: active
+                            ? 'linear-gradient(90deg, #0284c7, #38bdf8)'
+                            : '#162030',
+                          boxShadow: active ? '0 0 8px rgba(56, 189, 248, 0.35)' : undefined,
+                        }}
+                        title={`Freeze stack ${stack} (+24h)`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
-            <div
-              className="hg-between"
-              style={{ flexWrap: 'wrap', gap: 8, paddingTop: 8, borderTop: '1px solid var(--border-steel)' }}
-            >
-              <span className="hg-stat-chip bean">
-                <Sprout size={14} /> {fighter.recoveryBeans} Bean{fighter.recoveryBeans === 1 ? '' : 's'}
-              </span>
-              <button
-                type="button"
-                className="hg-btn hg-btn-emerald hg-btn-sm"
-                disabled={fighter.recoveryBeans <= 0}
-                onClick={onConsumeBean}
-              >
-                <Sprout size={14} /> Use Bean (+24h)
-              </button>
+            <div style={{ paddingTop: 8, borderTop: '1px solid var(--border-steel)' }}>
+              <div className="hg-between" style={{ flexWrap: 'wrap', gap: 8 }}>
+                <span className="hg-stat-chip bean">
+                  <Sprout size={14} /> {fighter.recoveryBeans} Bean{fighter.recoveryBeans === 1 ? '' : 's'}
+                </span>
+                <button
+                  type="button"
+                  className="hg-btn hg-btn-emerald hg-btn-sm"
+                  disabled={fighter.recoveryBeans <= 0 || freezeCapReached}
+                  onClick={onConsumeBean}
+                >
+                  <Sprout size={14} />{' '}
+                  {freezeCapReached ? 'Max Freeze (3/3)' : 'Use Bean (+24h)'}
+                </button>
+              </div>
+              <p className="hg-muted hg-text-xs" style={{ margin: '7px 0 0', lineHeight: 1.38 }}>
+                Ultra-rare drops: Loot Caches (5%), T3–T4 Mini-Bosses (8%/10%), Saga Boss Roll 1 (15%), Wandering Merchant (6% at 1,000z).
+              </p>
             </div>
           </div>
 
-          {/* Weekly Target, Streak & Zenkai */}
+          {/* Weekly Target (with Queued pendingWeeklyTarget), Streak & Zenkai */}
           <div
             style={{
               background: 'var(--bg-input)',
@@ -399,7 +495,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
             }}
           >
             <div>
-              <div className="hg-between" style={{ marginBottom: 6 }}>
+              <div className="hg-between" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
                 <span className="font-mono hg-text-xs hg-muted">WEEKLY TARGET</span>
                 <span className="font-mono" style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--accent-gold)' }}>
                   {fighter.workoutsThisWeek} / {fighter.weeklyTarget} Sessions
@@ -408,6 +504,15 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
               <div className="hg-bar-track">
                 <div className="hg-bar-fill xp" style={{ width: `${weeklyProgressPct}%` }} />
               </div>
+
+              {fighter.pendingWeeklyTarget !== null && fighter.pendingWeeklyTarget !== fighter.weeklyTarget && (
+                <div style={{ marginTop: 8 }}>
+                  <span className="hg-badge hg-badge-amber">
+                    Queued: {fighter.pendingWeeklyTarget}×/wk (applies Monday 00:00)
+                  </span>
+                </div>
+              )}
+
               <div
                 style={{
                   display: 'grid',
@@ -416,18 +521,31 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
                   marginTop: 10,
                 }}
               >
-                {WEEKLY_TARGETS.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => onUpdateWeeklyTarget(t)}
-                    className={`hg-btn hg-btn-sm ${
-                      fighter.weeklyTarget === t ? 'hg-btn-primary' : 'hg-btn-ghost'
-                    }`}
-                  >
-                    {t}×
-                  </button>
-                ))}
+                {WEEKLY_TARGETS.map((t) => {
+                  const isActive = fighter.weeklyTarget === t;
+                  const isQueued =
+                    fighter.pendingWeeklyTarget !== null &&
+                    fighter.pendingWeeklyTarget !== fighter.weeklyTarget &&
+                    fighter.pendingWeeklyTarget === t;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => onUpdateWeeklyTarget(t)}
+                      className={`hg-btn hg-btn-sm ${
+                        isActive ? 'hg-btn-primary' : isQueued ? 'hg-btn-cyan' : 'hg-btn-ghost'
+                      }`}
+                      style={{ flexDirection: 'column', gap: 1, padding: '5px 4px', minHeight: 40 }}
+                    >
+                      <span>{t}×</span>
+                      {isQueued && (
+                        <span className="font-mono" style={{ fontSize: '0.56rem', lineHeight: 1 }}>
+                          NEXT
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -465,6 +583,76 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* 4-Attribute Breakdown & All-Time Peaks */}
+      <section className="hg-panel">
+        <div className="hg-panel-header" style={{ flexWrap: 'wrap', gap: 6 }}>
+          <h2 className="hg-panel-title">
+            <Zap size={18} style={{ color: 'var(--accent-gold)' }} />
+            4-Attribute Breakdown &amp; Peaks
+          </h2>
+          <span className="font-mono hg-text-xs hg-muted">
+            {lineageDef.name} ({lineageDef.homageLabel})
+          </span>
+        </div>
+
+        <div className="hg-grid-2" style={{ gap: 10 }}>
+          {ATTRIBUTE_KEYS.map((key) => {
+            const attr = fighter.attributes[key];
+            const meta = ATTR_META[key];
+            const needed = xpRequiredForAttributeLevel(attr.level);
+            const pct = Math.min(100, Math.round((attr.currentXp / needed) * 100));
+            const isBuff = lineageDef.buffAttr === key;
+            const isNerf = lineageDef.nerfAttr === key;
+            const belowPeak = attr.level < attr.peakLevel;
+            return (
+              <div
+                key={key}
+                style={{
+                  background: 'var(--bg-input)',
+                  border: '2px solid var(--ink-hard)',
+                  borderRadius: 10,
+                  padding: 12,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div className="hg-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  <div className="hg-row" style={{ gap: 6 }}>
+                    <span className="font-display" style={{ fontWeight: 800, fontSize: '1.05rem', color: meta.color }}>
+                      {meta.label} Lv {attr.level}
+                    </span>
+                    {belowPeak && (
+                      <span className="hg-badge hg-badge-amber">2× Zenkai</span>
+                    )}
+                  </div>
+                  <span
+                    className={`hg-badge ${
+                      isBuff ? 'hg-badge-emerald' : isNerf ? 'hg-badge-red' : 'hg-badge-muted'
+                    }`}
+                  >
+                    {isBuff ? '+25% XP / +15% Stat' : isNerf ? '-15% XP / -10% Stat' : 'Neutral'}
+                  </span>
+                </div>
+
+                <div className="hg-between font-mono hg-text-xs hg-muted">
+                  <span>Peak Lv {attr.peakLevel}</span>
+                  <span>
+                    {Math.round(attr.currentXp)} / {needed} XP ({pct}%)
+                  </span>
+                </div>
+                <div className="hg-bar-track" style={{ height: 7 }}>
+                  <div
+                    className="hg-bar-fill xp"
+                    style={{ width: `${pct}%`, background: meta.color }}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -757,15 +945,15 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
             Personal Records
           </h2>
           <div className="hg-pill-strip">
-            {(['all', 'weighted', 'bodyweight', 'timed', 'cardio'] as const).map((f) => (
+            {PR_MODALITIES.map((m) => (
               <button
-                key={f}
+                key={m}
                 type="button"
-                onClick={() => setPrFilter(f)}
-                className={`hg-badge ${prFilter === f ? 'hg-badge-amber' : 'hg-badge-muted'}`}
+                onClick={() => setPrFilter(m)}
+                className={`hg-badge ${prFilter === m ? 'hg-badge-amber' : 'hg-badge-muted'}`}
                 style={{ cursor: 'pointer', padding: '5px 10px' }}
               >
-                {f}
+                {m === 'all' ? 'All' : formatModalityLabel(m)}
               </button>
             ))}
           </div>
@@ -806,7 +994,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
                         {row.name}
                       </div>
                       <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 2 }}>
-                        {row.category} · {row.format}
+                        {row.category} · {formatModalityLabel(row.modality)}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -838,7 +1026,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
                     <th style={{ padding: '8px 10px' }}>#</th>
                     <th style={{ padding: '8px 10px' }}>Exercise</th>
                     <th style={{ padding: '8px 10px' }}>Category</th>
-                    <th style={{ padding: '8px 10px' }}>Format</th>
+                    <th style={{ padding: '8px 10px' }}>Modality</th>
                     <th style={{ padding: '8px 10px', textAlign: 'right' }}>Best Record</th>
                   </tr>
                 </thead>
@@ -861,7 +1049,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
                           {row.category}
                         </td>
                         <td style={{ padding: '10px' }}>
-                          <span className="hg-badge hg-badge-muted">{row.format}</span>
+                          <span className="hg-badge hg-badge-muted">{formatModalityLabel(row.modality)}</span>
                         </td>
                         <td style={{ padding: '10px', textAlign: 'right' }}>
                           <div className="font-mono" style={{ fontWeight: 800, color: 'var(--accent-gold)' }}>
