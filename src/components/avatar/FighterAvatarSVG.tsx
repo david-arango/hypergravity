@@ -11,6 +11,7 @@ export interface FighterAvatarSVGProps {
   level: number;
   activeFormIndex?: number;
   isRusty?: boolean;
+  consistencyState?: 'prime' | 'streak' | 'zenkai' | 'rusty';
   size?: number;
   charging?: boolean;
   actionState?: 'idle' | 'attack' | 'guard' | 'hit' | 'beam';
@@ -287,6 +288,81 @@ function getPhysiqueSpec(tier: 1 | 2 | 3 | 4 | 5, isFem: boolean): PhysiqueSpec 
   return isFem ? fem[tier] : masc[tier];
 }
 
+function applyLineageSilhouette(base: PhysiqueSpec, lineage: LineageId): PhysiqueSpec {
+  switch (lineage) {
+    case 'primal':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 1.06),
+        trapLift: base.trapLift + 2,
+        jawY: base.jawY + 1,
+        stanceSpread: base.stanceSpread + 2,
+      };
+    case 'cyber':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 0.94),
+        waistW: Math.round(base.waistW * 0.92),
+        hipW: Math.round(base.hipW * 0.95),
+        deltR: Math.max(8, base.deltR - 1),
+      };
+    case 'veridian':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 0.98),
+        shoulderY: base.shoulderY - 2,
+        stanceSpread: Math.max(18, base.stanceSpread - 2),
+      };
+    case 'frost':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 1.08),
+        neckW: base.neckW + 1.2,
+        trapLift: base.trapLift + 3,
+        stanceSpread: base.stanceSpread + 1,
+      };
+  }
+}
+
+function normalizeHairStyle(style: string): string {
+  switch (style) {
+    case 'hair_primal_spikes':
+      return 'hair_spiky_01';
+    case 'hair_primal_crest':
+      return 'hair_apex_spikes';
+    case 'hair_primal_mane':
+      return 'hair_mane_01';
+    case 'hair_primal_dreads':
+      return 'hair_dreads_01';
+    case 'hair_cyber_undercut':
+      return 'hair_swept_01';
+    case 'hair_cyber_fringe':
+      return 'hair_bob_01';
+    case 'hair_cyber_cables':
+      return 'hair_twin_bangs';
+    case 'hair_cyber_mohawk':
+      return 'hair_mohawk_01';
+    case 'hair_veridian_topknot':
+      return 'hair_ponytail_01';
+    case 'hair_veridian_braid':
+      return 'hair_ponytail_01';
+    case 'hair_veridian_wind':
+      return 'hair_swept_01';
+    case 'hair_veridian_crop':
+      return 'hair_flat_01';
+    case 'hair_frost_crest':
+      return 'hair_spiky_02';
+    case 'hair_frost_fringe':
+      return 'hair_bob_01';
+    case 'hair_frost_braid_crown':
+      return 'hair_flat_01';
+    case 'hair_frost_crop':
+      return 'hair_bald_01';
+    default:
+      return style;
+  }
+}
+
 function getTopPalette(topId: string): {
   primary: string;
   secondary: string;
@@ -294,6 +370,18 @@ function getTopPalette(topId: string): {
   sleeves: 'tank' | 'short' | 'long' | 'gi' | 'armor';
 } {
   switch (topId) {
+    case 'top_primal_gi':
+      return { primary: '#f97316', secondary: '#78350f', accent: '#fbbf24', sleeves: 'gi' };
+    case 'top_cyber_weave':
+      return { primary: '#1e293b', secondary: '#0f172a', accent: '#06b6d4', sleeves: 'long' };
+    case 'top_veridian_tunic':
+      return { primary: '#065f46', secondary: '#d1fae5', accent: '#34d399', sleeves: 'gi' };
+    case 'top_frost_lamellar':
+      return { primary: '#334155', secondary: '#1e293b', accent: '#bae6fd', sleeves: 'armor' };
+    case 'top_sparring_harness':
+      return { primary: '#b45309', secondary: '#451a03', accent: '#fde68a', sleeves: 'tank' };
+    case 'top_starforge_cuirass':
+      return { primary: '#f59e0b', secondary: '#1e293b', accent: '#f8fafc', sleeves: 'armor' };
     case 'top_gravity_tank':
       return { primary: '#334155', secondary: '#1e293b', accent: '#38bdf8', sleeves: 'tank' };
     case 'top_slacker_tracksuit':
@@ -318,6 +406,16 @@ function getBottomPalette(bottomId: string): {
   cyber: boolean;
 } {
   switch (bottomId) {
+    case 'bot_primal_pants':
+      return { primary: '#ea580c', accent: '#a16207', baggy: true, armored: false, cyber: false };
+    case 'bot_cyber_pants':
+      return { primary: '#0f172a', accent: '#22d3ee', baggy: false, armored: false, cyber: true };
+    case 'bot_veridian_pants':
+      return { primary: '#047857', accent: '#fef08a', baggy: true, armored: false, cyber: false };
+    case 'bot_frost_pants':
+      return { primary: '#1e293b', accent: '#93c5fd', baggy: false, armored: true, cyber: false };
+    case 'bot_sovereign_faulds':
+      return { primary: '#0f172a', accent: '#facc15', baggy: false, armored: true, cyber: false };
     case 'bot_battle_tights':
       return { primary: '#1e293b', accent: '#475569', baggy: false, armored: false, cyber: false };
     case 'bot_training_joggers':
@@ -343,6 +441,16 @@ function getBootPalette(bootsId: string): {
   isShinGuard: boolean;
 } {
   switch (bootsId) {
+    case 'boot_primal_sandals':
+      return { primary: '#92400e', trim: '#fef3c7', sole: '#451a03', isWraps: true, isHeavy: false, isShinGuard: false };
+    case 'boot_cyber_runners':
+      return { primary: '#1e293b', trim: '#06b6d4', sole: '#0f172a', isWraps: false, isHeavy: false, isShinGuard: true };
+    case 'boot_veridian_slippers':
+      return { primary: '#065f46', trim: '#e2e8f0', sole: '#022c22', isWraps: true, isHeavy: false, isShinGuard: false };
+    case 'boot_frost_greaves':
+      return { primary: '#475569', trim: '#bae6fd', sole: '#1e293b', isWraps: false, isHeavy: true, isShinGuard: false };
+    case 'boot_nova_striders':
+      return { primary: '#f97316', trim: '#fef08a', sole: '#7c2d12', isWraps: false, isHeavy: false, isShinGuard: true };
     case 'boot_wrist_wraps':
       return { primary: '#f1f5f9', trim: '#1e293b', sole: '#0f172a', isWraps: true, isHeavy: false, isShinGuard: false };
     case 'boot_heavy_sabatons':
@@ -357,7 +465,8 @@ function getBootPalette(bootsId: string): {
   }
 }
 
-function renderBackHair(style: string, color: string, shadow: string, hi: string) {
+function renderBackHair(rawStyle: string, color: string, shadow: string, hi: string) {
+  const style = normalizeHairStyle(rawStyle);
   switch (style) {
     case 'hair_ponytail_01':
       return (
@@ -462,13 +571,14 @@ function renderBackHair(style: string, color: string, shadow: string, hi: string
 }
 
 function renderFrontHair(
-  style: string,
+  rawStyle: string,
   color: string,
   shadow: string,
   hi: string,
   skinHi: string,
   isSuperSpike: boolean
 ) {
+  const style = normalizeHairStyle(rawStyle);
   const spikeBoost = isSuperSpike ? -5 : 0;
   switch (style) {
     case 'hair_bald_01':
@@ -825,6 +935,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   level,
   activeFormIndex = 0,
   isRusty = false,
+  consistencyState,
   size = 280,
   charging = false,
   actionState = 'idle',
@@ -833,16 +944,23 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   const rawUid = useId();
   const uid = rawUid.replace(/:/g, '');
 
+  const effectiveState = consistencyState ?? (isRusty ? 'rusty' : 'prime');
+  const effRusty = isRusty || effectiveState === 'rusty';
+  const isHighEnergy = !effRusty && (effectiveState === 'streak' || effectiveState === 'zenkai');
+
   const physiqueTier = getPhysiqueTier(level);
-  const spec = getPhysiqueSpec(physiqueTier.tier, appearance.bodyFrame === 'fem');
+  const spec = applyLineageSilhouette(
+    getPhysiqueSpec(physiqueTier.tier, appearance.bodyFrame === 'fem'),
+    lineage
+  );
   const forms = getUnlockedTransformations(lineage, level);
-  const safeFormIdx = isRusty ? 0 : Math.max(0, Math.min(activeFormIndex, forms.length - 1));
+  const safeFormIdx = effRusty ? 0 : Math.max(0, Math.min(activeFormIndex, forms.length - 1));
   const activeForm = forms[safeFormIdx] || forms[0];
 
-  const isTransformed = !isRusty && activeForm.index > 0;
+  const isTransformed = !effRusty && activeForm.index > 0;
   const isOverdrive = isTransformed && activeForm.overdriveGrade > 0;
-  const showAura = !isRusty && (isTransformed || charging || physiqueTier.tier >= 4);
-  const showLightning = !isRusty && (activeForm.lightning || charging);
+  const showAura = !effRusty && (isTransformed || charging || physiqueTier.tier >= 4 || isHighEnergy);
+  const showLightning = !effRusty && (activeForm.lightning || charging || effectiveState === 'zenkai');
 
   const skin = appearance.skinColor || '#f2c4a2';
   const skinShadow = shadeHex(skin, -22);
@@ -2010,7 +2128,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             )}
 
             {/* Headband Accessory */}
-            {appearance.accessoryId === 'acc_headband' && (
+            {(appearance.accessoryId === 'acc_headband' || appearance.accessoryId === 'acc_dojo_wrap') && (
               <g>
                 {/* Flowing wind tails on left */}
                 <path
