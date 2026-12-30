@@ -42,11 +42,13 @@ import {
   upsertCustomRoutine,
 } from './services/firestoreService';
 import {
+  ActiveBattleState,
   AppTab,
   BattleLog,
   CosmeticItem,
   CosmeticSlot,
   CustomRoutine,
+  EncounterSlot,
   FighterAppearance,
   FighterProfile,
   LineageId,
@@ -54,6 +56,7 @@ import {
   RoutineCategory,
   RoutineExerciseTemplate,
   SagaBoss,
+  ShopStockOffer,
   SignatureTechnique as SignatureMove,
   UnitDistance,
   UnitWeight,
@@ -78,7 +81,14 @@ import {
 } from './utils/progressionMath';
 import { computeDerivedCombatStats } from './utils/combatEngine';
 import { applyRestyleCheckout } from './utils/restylePricing';
-import { getCosmeticById } from './data/cosmeticsCatalog';
+import {
+  clearLocalActiveBattle,
+  saveLocalActiveBattle,
+  sanitizeForFirestore,
+} from './utils/battlePersistence';
+import { openLootCache } from './utils/encounterEngine';
+import { getDiscountedPrice, getSalvageValue } from './data/equipmentCatalog';
+import { COSMETIC_ARMOR_POOL, getCosmeticById } from './data/cosmeticsCatalog';
 import { getTechniqueById as getSignatureMoveById } from './data/techniquesCatalog';
 import { FighterAvatarSVG } from './components/avatar/FighterAvatarSVG';
 import { CharacterCreator } from './components/avatar/CharacterCreator';
@@ -88,8 +98,8 @@ import { WorkoutHub } from './components/workout/WorkoutHub';
 import { ActiveWorkoutSession } from './components/workout/ActiveWorkoutSession';
 import { WorkoutPowerUpModal } from './components/workout/WorkoutPowerUpModal';
 import { ScouterAnalytics } from './components/analytics/ScouterAnalytics';
-import { SagaArena } from './components/battle/SagaArena';
-import { BossDuelStage } from './components/battle/BossDuelStage';
+import { RadarHub } from './components/battle/RadarHub';
+import { CombatCompletionPayload, CombatStage } from './components/battle/CombatStage';
 import { hydrateTemplateExercises } from './utils/workoutHydration';
 
 interface ActiveWorkoutDraft {
@@ -99,7 +109,9 @@ interface ActiveWorkoutDraft {
 }
 
 interface ActiveDuel {
-  boss: SagaBoss;
+  boss?: SagaBoss;
+  encounterSlot?: EncounterSlot;
+  initialBattleState?: ActiveBattleState;
   isReplay: boolean;
 }
 
@@ -652,75 +664,256 @@ export default function App() {
     }
   };
 
-  const handleBattleComplete = async (result: {
-    outcome: 'victory' | 'defeat' | 'retreat';
-    bpSpent: number;
-    turnsTaken: number;
-    zeniEarned: number;
-    droppedCosmeticId: string;
-    droppedMoveId: string;
-    recoveryBeanAwarded: boolean;
-  }) => {
-    if (!fighter || !activeDuel) return;
-    const boss = activeDuel.boss;
-    const isVictory = result.outcome === 'victory';
-    const nextBp = Math.max(0, fighter.battlePoints - result.bpSpent);
-    const nextZeni = fighter.zeni + Math.max(0, result.zeniEarned);
-    const nextDefeated =
-      isVictory && !fighter.defeatedBossIds.includes(boss.id)
-        ? [...fighter.defeatedBossIds, boss.id]
-        : fighter.defeatedBossIds;
-    const nextCosmetics =
-      isVictory &&
-      result.droppedCosmeticId &&
-      !fighter.unlockedCosmetics.includes(result.droppedCosmeticId)
-        ? [...fighter.unlockedCosmetics, result.droppedCosmeticId]
-        : fighter.unlockedCosmetics;
-    const nextMoves =
-      isVictory &&
-      result.droppedMoveId &&
-      !fighter.unlockedMoves.includes(result.droppedMoveId)
-        ? [...fighter.unlockedMoves, result.droppedMoveId]
-        : fighter.unlockedMoves;
-    const nextBeans =
-      fighter.recoveryBeans + (result.recoveryBeanAwarded ? 1 : 0);
+  const handlePersistBattleState = useCallback(
+    (nextState: ActiveBattleState | null) => {
+      if (!fighter) return;
+      saveLocalActiveBattle(fighter.uid, nextState);
+      patchFighterProfile(fighter.uid, {
+        activeBattle: nextState ? sanitizeForFirestore(nextState) : null,
+      }).catch((err) => console.error('Active battle persist error', err));
+    },
+    [fighter]
+  );
 
-    const log: Omit<BattleLog, 'id'> = {
+  const handleFleeProceduralEncounter = async (slotId: string) => {
+    if (!fighter) return;
+    const nextEncounters = fighter.activeEncounters.map((slot) =>
+      slot.id === slotId ? { ...slot, status: 'fled' as const } : slot
+    );
+    await patchFighterProfile(fighter.uid, { activeEncounters: nextEncounters });
+    showToast('Encounter fled.');
+  };
+
+  const handleDismissMerchant = async (slotId: string) => {
+    if (!fighter) return;
+    const nextEncounters = fighter.activeEncounters.map((slot) =>
+      slot.id === slotId
+        ? {
+            ...slot,
+            status: 'resolved' as const,
+            ...(slot.merchant ? { merchant: { ...slot.merchant, dismissed: true } } : {}),
+          }
+        : slot
+    );
+    await patchFighterProfile(fighter.uid, { activeEncounters: nextEncounters });
+    showToast('Wandering Merchant dismissed.');
+  };
+
+  const handleBuyMerchantOffer = async (slotId: string, offer: ShopStockOffer) => {
+    if (!fighter || offer.purchased) return;
+    const price = getDiscountedPrice(offer.basePriceZeni, fighter.lineage === 'frost');
+    if (fighter.zeni < price) {
+      showToast('Not enough Zeni for that offer.');
+      return;
+    }
+
+    let nextZeni = fighter.zeni - price;
+    let nextBeans = fighter.recoveryBeans;
+    let nextEquipment = [...fighter.unlockedEquipment];
+    let nextCosmetics = [...fighter.unlockedCosmetics];
+    let msg = `Purchased ${offer.name}`;
+
+    if (offer.kind === 'bean') {
+      nextBeans += 1;
+      msg = 'Acquired rare Recovery Bean!';
+    } else if (offer.kind === 'equipment') {
+      if (nextEquipment.includes(offer.itemId)) {
+        const salvage = getSalvageValue(offer.rarity);
+        nextZeni += salvage;
+        msg = `Duplicate ${offer.name} salvaged for +${salvage} Zeni.`;
+      } else {
+        nextEquipment.push(offer.itemId);
+      }
+    } else {
+      if (nextCosmetics.includes(offer.itemId)) {
+        const salvage = getSalvageValue(offer.rarity);
+        nextZeni += salvage;
+        msg = `Duplicate ${offer.name} salvaged for +${salvage} Zeni.`;
+      } else {
+        nextCosmetics.push(offer.itemId);
+      }
+    }
+
+    const nextEncounters = fighter.activeEncounters.map((slot) => {
+      if (slot.id !== slotId || !slot.merchant) return slot;
+      const updatedOffers = slot.merchant.offers.map((o) =>
+        o.slotId === offer.slotId ? { ...o, purchased: true } : o
+      );
+      return {
+        ...slot,
+        merchant: {
+          ...slot.merchant,
+          offers: updatedOffers,
+        },
+      };
+    });
+
+    await patchFighterProfile(fighter.uid, {
+      zeni: nextZeni,
+      recoveryBeans: nextBeans,
+      unlockedEquipment: nextEquipment,
+      unlockedCosmetics: nextCosmetics,
+      activeEncounters: nextEncounters,
+    });
+    showToast(msg);
+  };
+
+  const handleOpenLootCache = async (slotId: string) => {
+    if (!fighter) return;
+    const reward = openLootCache({
+      playerLevel: fighter.level,
+      lineage: fighter.lineage,
+      defeatedBossIds: fighter.defeatedBossIds,
+      ownedEquipmentIds: fighter.unlockedEquipment,
+      ownedCosmeticIds: fighter.unlockedCosmetics,
+      cosmeticPool: COSMETIC_ARMOR_POOL,
+    });
+    const nextZeni = fighter.zeni + reward.zeniEarned + reward.drop.salvageZeni;
+    const nextBp = fighter.battlePoints + reward.bpBonus;
+    const nextBeans = fighter.recoveryBeans + (reward.recoveryBeanAwarded ? 1 : 0);
+    const nextEquipment =
+      reward.drop.kind === 'equipment' && !reward.drop.isDuplicate
+        ? [...fighter.unlockedEquipment, reward.drop.itemId]
+        : fighter.unlockedEquipment;
+    const nextCosmetics =
+      reward.drop.kind === 'cosmetic' && !reward.drop.isDuplicate
+        ? [...fighter.unlockedCosmetics, reward.drop.itemId]
+        : fighter.unlockedCosmetics;
+
+    const nextEncounters = fighter.activeEncounters.map((slot) =>
+      slot.id === slotId ? { ...slot, status: 'resolved' as const, cacheReward: reward } : slot
+    );
+
+    await patchFighterProfile(fighter.uid, {
+      zeni: nextZeni,
+      battlePoints: nextBp,
+      recoveryBeans: nextBeans,
+      unlockedEquipment: nextEquipment,
+      unlockedCosmetics: nextCosmetics,
+      activeEncounters: nextEncounters,
+    });
+    showToast(
+      `Cache: +${reward.zeniEarned}z${reward.bpBonus ? ` · +${reward.bpBonus} BP` : ''}${reward.recoveryBeanAwarded ? ' · +1 Bean!' : ''} · ${reward.drop.name}${reward.drop.isDuplicate ? ` (dup +${reward.drop.salvageZeni}z)` : ''}`
+    );
+  };
+
+  const handleCombatComplete = async (payload: CombatCompletionPayload) => {
+    if (!fighter) return;
+    const { state, summary, sagaRewards, proceduralDrop, recoveryBeanAwarded } = payload;
+    const isVictory = summary.outcome === 'victory';
+
+    let nextZeni = summary.nextZeni;
+    let nextBeans = fighter.recoveryBeans + (recoveryBeanAwarded ? 1 : 0);
+    const nextDefeated =
+      isVictory && state.encounterType === 'saga' && state.bossId && !fighter.defeatedBossIds.includes(state.bossId)
+        ? [...fighter.defeatedBossIds, state.bossId]
+        : fighter.defeatedBossIds;
+    const nextCosmetics = [...fighter.unlockedCosmetics];
+    const nextEquipment = [...fighter.unlockedEquipment];
+    const nextMoves = [...fighter.unlockedMoves];
+
+    let droppedCosmeticId = '';
+    let droppedEquipmentId = '';
+    let droppedMoveId = '';
+    let salvageZeni = 0;
+
+    if (sagaRewards) {
+      nextZeni += sagaRewards.roll1.zeniEarned;
+      if (!nextMoves.includes(sagaRewards.techniqueId)) {
+        nextMoves.push(sagaRewards.techniqueId);
+      }
+      droppedMoveId = sagaRewards.techniqueId;
+      if (sagaRewards.roll2.kind === 'cosmetic') {
+        droppedCosmeticId = sagaRewards.roll2.itemId;
+        if (sagaRewards.roll2.isDuplicate) {
+          salvageZeni += sagaRewards.roll2.salvageZeni;
+        } else if (!nextCosmetics.includes(sagaRewards.roll2.itemId)) {
+          nextCosmetics.push(sagaRewards.roll2.itemId);
+        }
+      } else {
+        droppedEquipmentId = sagaRewards.roll2.itemId;
+        if (sagaRewards.roll2.isDuplicate) {
+          salvageZeni += sagaRewards.roll2.salvageZeni;
+        } else if (!nextEquipment.includes(sagaRewards.roll2.itemId)) {
+          nextEquipment.push(sagaRewards.roll2.itemId);
+        }
+      }
+    } else if (proceduralDrop) {
+      if (proceduralDrop.kind === 'cosmetic') {
+        droppedCosmeticId = proceduralDrop.itemId;
+        if (proceduralDrop.isDuplicate) {
+          salvageZeni += proceduralDrop.salvageZeni;
+        } else if (!nextCosmetics.includes(proceduralDrop.itemId)) {
+          nextCosmetics.push(proceduralDrop.itemId);
+        }
+      } else {
+        droppedEquipmentId = proceduralDrop.itemId;
+        if (proceduralDrop.isDuplicate) {
+          salvageZeni += proceduralDrop.salvageZeni;
+        } else if (!nextEquipment.includes(proceduralDrop.itemId)) {
+          nextEquipment.push(proceduralDrop.itemId);
+        }
+      }
+    }
+
+    nextZeni += salvageZeni;
+    const nextEncounters = state.encounterSlotId
+      ? fighter.activeEncounters.map((slot) =>
+          slot.id === state.encounterSlotId ? { ...slot, status: 'resolved' as const } : slot
+        )
+      : fighter.activeEncounters;
+
+    const zeniEarnedTotal = Math.max(
+      0,
+      (summary.zeniDelta > 0 ? summary.zeniDelta : 0) + (sagaRewards?.roll1.zeniEarned || 0)
+    );
+
+    const rawLog: Omit<BattleLog, 'id'> = {
       ownerId: fighter.uid,
-      encounterType: 'saga',
-      bossId: boss.id,
-      bossName: boss.name,
-      isReplay: activeDuel.isReplay,
-      outcome: result.outcome === 'retreat' ? 'fled' : result.outcome,
-      bpSpent: Math.max(0, Math.round(result.bpSpent)),
-      turnsTaken: Math.max(0, Math.round(result.turnsTaken)),
-      zeniEarned: Math.max(0, Math.round(result.zeniEarned)),
-      droppedCosmeticId: isVictory ? result.droppedCosmeticId || '' : '',
-      droppedMoveId: isVictory ? result.droppedMoveId || '' : '',
+      encounterType: state.encounterType,
+      bossId: state.bossId || state.battleId,
+      bossName: state.enemy.name,
+      ...(state.enemyTier ? { enemyTier: state.enemyTier } : {}),
+      isBandit: state.isBandit,
+      isReplay: state.isReplay,
+      outcome: summary.outcome,
+      emboldenedRefund: summary.emboldenedRefund,
+      bpSpent: Math.max(0, Math.round(summary.bpSpent)),
+      turnsTaken: Math.max(isVictory ? 1 : 0, Math.round(summary.turnsTaken)),
+      zeniEarned: Math.max(0, Math.round(zeniEarnedTotal)),
+      zeniLost: Math.max(0, Math.round(summary.zeniLost)),
+      salvageZeni: Math.max(0, Math.round(salvageZeni)),
+      droppedCosmeticId,
+      ...(droppedEquipmentId ? { droppedEquipmentId } : {}),
+      droppedMoveId,
+      recoveryBeanAwarded,
       fighterLevel: fighter.level,
       completedAtMs: Date.now(),
       createdAt: new Date().toISOString(),
     };
 
     try {
+      clearLocalActiveBattle(fighter.uid);
       await Promise.all([
         patchFighterProfile(fighter.uid, {
-          battlePoints: nextBp,
+          battlePoints: summary.nextBp,
           zeni: nextZeni,
+          recoveryBeans: nextBeans,
+          prSurgeStacks: 0,
           defeatedBossIds: nextDefeated,
           unlockedCosmetics: nextCosmetics,
+          unlockedEquipment: nextEquipment,
           unlockedMoves: nextMoves,
-          recoveryBeans: nextBeans,
+          activeEncounters: nextEncounters,
+          activeBattle: null,
         }),
-        createBattleLog(log),
+        createBattleLog(sanitizeForFirestore(rawLog)),
       ]);
-      if (isVictory) {
-        showToast(
-          activeDuel.isReplay
-            ? `Defeated ${boss.name}`
-            : `Trophies claimed from ${boss.name}`
-        );
-      }
+      showToast(
+        isVictory
+          ? `Victory over ${state.enemy.name}!`
+          : `Defeated by ${state.enemy.name}.`
+      );
       setActiveDuel(null);
       setActiveTab('radar');
     } catch (err) {
@@ -1122,12 +1315,15 @@ export default function App() {
         )}
 
         {activeDuel ? (
-          <BossDuelStage
+          <CombatStage
             fighter={fighter}
             boss={activeDuel.boss}
+            encounterSlot={activeDuel.encounterSlot}
+            initialBattleState={activeDuel.initialBattleState}
             isReplay={activeDuel.isReplay}
-            onBattleComplete={handleBattleComplete}
-            onExit={() => {
+            onPersistBattleState={handlePersistBattleState}
+            onBattleComplete={handleCombatComplete}
+            onPreTurnExit={() => {
               setActiveDuel(null);
               setActiveTab('radar');
             }}
@@ -1549,10 +1745,18 @@ export default function App() {
             )}
 
             {activeTab === 'radar' && (
-              <SagaArena
+              <RadarHub
                 fighter={fighter}
                 battleLogs={battles}
+                onStartProceduralEncounter={(slot) =>
+                  setActiveDuel({ encounterSlot: slot, isReplay: false })
+                }
+                onFleeProceduralEncounter={handleFleeProceduralEncounter}
+                onBuyMerchantOffer={handleBuyMerchantOffer}
+                onDismissMerchant={handleDismissMerchant}
+                onOpenLootCache={handleOpenLootCache}
                 onSelectBoss={(boss, isReplay) => setActiveDuel({ boss, isReplay })}
+                onOpenDeck={() => setActiveTab('deck')}
               />
             )}
 
