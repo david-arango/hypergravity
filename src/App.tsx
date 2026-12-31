@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
@@ -30,16 +31,16 @@ import {
   signOutUser,
 } from './firebase';
 import {
-  createBattleLog,
-  createWorkoutSession,
-  patchFighterProfile,
-  removeCustomRoutine,
-  saveFighterProfile,
+  createBattleLog as fsCreateBattleLog,
+  createWorkoutSession as fsCreateWorkoutSession,
+  patchFighterProfile as fsPatchFighterProfile,
+  removeCustomRoutine as fsRemoveCustomRoutine,
+  saveFighterProfile as fsSaveFighterProfile,
   subscribeBattles,
   subscribeFighter,
   subscribeRoutines,
   subscribeWorkouts,
-  upsertCustomRoutine,
+  upsertCustomRoutine as fsUpsertCustomRoutine,
   wipeLegacyUserData,
 } from './services/firestoreService';
 import {
@@ -65,6 +66,7 @@ import {
 import {
   applyRecoveryBean,
   calculateWorkoutRewards,
+  computePowerLevel,
   createInitialFighter,
   evaluateFighterDecay,
   getAttributeLevels,
@@ -116,9 +118,32 @@ interface ActiveDuel {
   isReplay: boolean;
 }
 
+const DEV_BYPASS_USER = {
+  uid: 'dev-local-user',
+  email: 'dev@hypergravity.local',
+  displayName: 'Dev Tester',
+} as User;
+
 export default function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [devBypassActive, setDevBypassActive] = useState<boolean>(
+    () =>
+      import.meta.env.DEV &&
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('dev') === '1'
+  );
+  const [user, setUser] = useState<User | null>(() =>
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('dev') === '1'
+      ? DEV_BYPASS_USER
+      : null
+  );
+  const [authReady, setAuthReady] = useState<boolean>(
+    () =>
+      import.meta.env.DEV &&
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('dev') === '1'
+  );
   const [fighterLoading, setFighterLoading] = useState(false);
 
   const [fighter, setFighter] = useState<FighterProfile | null>(null);
@@ -156,6 +181,109 @@ export default function App() {
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);
   }, []);
+
+  const saveFighterProfile = useCallback(
+    async (profile: FighterProfile) => {
+      if (import.meta.env.DEV && devBypassActive) {
+        setFighter(profile);
+        return;
+      }
+      await fsSaveFighterProfile(profile);
+    },
+    [devBypassActive]
+  );
+
+  const patchFighterProfile = useCallback(
+    async (uid: string, patch: Partial<FighterProfile>) => {
+      if (import.meta.env.DEV && devBypassActive) {
+        setFighter((prev) =>
+          prev ? { ...prev, ...patch, updatedAt: new Date().toISOString() } : prev
+        );
+        return;
+      }
+      await fsPatchFighterProfile(uid, patch);
+    },
+    [devBypassActive]
+  );
+
+  const createWorkoutSession = useCallback(
+    async (session: Omit<WorkoutSession, 'id'>) => {
+      if (import.meta.env.DEV && devBypassActive) {
+        const localSession: WorkoutSession = {
+          id: `dev-wo-${Date.now()}`,
+          ...session,
+        };
+        setWorkouts((prev) => [localSession, ...prev]);
+        return localSession.id;
+      }
+      return fsCreateWorkoutSession(session);
+    },
+    [devBypassActive]
+  );
+
+  const upsertCustomRoutine = useCallback(
+    async (
+      uid: string,
+      routine: {
+        id?: string;
+        name: string;
+        category: RoutineCategory;
+        notes: string;
+        exercises: RoutineExerciseTemplate[];
+      }
+    ) => {
+      if (import.meta.env.DEV && devBypassActive) {
+        const id = routine.id || `dev-rt-${Date.now()}`;
+        const nowMs = Date.now();
+        const nextRoutine: CustomRoutine = {
+          id,
+          ownerId: uid,
+          name: routine.name,
+          category: routine.category,
+          notes: routine.notes,
+          exercises: routine.exercises,
+          updatedAtMs: nowMs,
+          createdAt: new Date(nowMs).toISOString(),
+          updatedAt: new Date(nowMs).toISOString(),
+        };
+        setRoutines((prev) => {
+          const exists = prev.some((r) => r.id === id);
+          return exists
+            ? prev.map((r) => (r.id === id ? nextRoutine : r))
+            : [nextRoutine, ...prev];
+        });
+        return id;
+      }
+      return fsUpsertCustomRoutine(uid, routine);
+    },
+    [devBypassActive]
+  );
+
+  const removeCustomRoutine = useCallback(
+    async (routineId: string) => {
+      if (import.meta.env.DEV && devBypassActive) {
+        setRoutines((prev) => prev.filter((r) => r.id !== routineId));
+        return;
+      }
+      await fsRemoveCustomRoutine(routineId);
+    },
+    [devBypassActive]
+  );
+
+  const createBattleLog = useCallback(
+    async (log: Omit<BattleLog, 'id'>) => {
+      if (import.meta.env.DEV && devBypassActive) {
+        const localLog: BattleLog = {
+          id: `dev-bt-${Date.now()}`,
+          ...log,
+        };
+        setBattles((prev) => [localLog, ...prev]);
+        return localLog.id;
+      }
+      return fsCreateBattleLog(log);
+    },
+    [devBypassActive]
+  );
 
   // Live 60s clock driving decay countdowns, Monday rollovers, and shop reset timers.
   useEffect(() => {
@@ -200,6 +328,7 @@ export default function App() {
     if (isEmbeddedWebview()) {
       setNeedsStandaloneBrowser(true);
     }
+    if (import.meta.env.DEV && devBypassActive) return;
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
@@ -222,10 +351,10 @@ export default function App() {
       }
     });
     return () => unsubAuth();
-  }, []);
+  }, [devBypassActive]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || (import.meta.env.DEV && devBypassActive)) return;
     setFighterLoading(true);
     setDataError(null);
     let settled = false;
@@ -376,16 +505,42 @@ export default function App() {
     }
   };
 
+  const handleEnableDevBypass = () => {
+    if (!import.meta.env.DEV) return;
+    setDevBypassActive(true);
+    setUser(DEV_BYPASS_USER);
+    setAuthReady(true);
+    setAuthErrorBanner(null);
+    showToast('Dev Bypass active — pick any Evolution level and forge your fighter!');
+  };
+
+  const handleExitDevBypass = () => {
+    setDevBypassActive(false);
+    setUser(null);
+    setFighter(null);
+    setWorkouts([]);
+    setRoutines([]);
+    setBattles([]);
+    setActiveDraft(null);
+    setShowActiveSession(false);
+    setActiveDuel(null);
+    setBattleTurnLocked(false);
+    setIsEditingFighter(false);
+    setSettingsOpen(false);
+  };
+
   const handleCreateFighter = async (data: {
     name: string;
     lineage: LineageId;
     appearance: FighterAppearance;
     weeklyTarget: number;
+    selectedLevel?: number;
   }) => {
     setIsSavingFighter(true);
     setAuthErrorBanner(null);
     try {
-      let activeUser = auth.currentUser;
+      const isDevBypass = import.meta.env.DEV && devBypassActive;
+      let activeUser = isDevBypass ? DEV_BYPASS_USER : auth.currentUser;
       if (!activeUser) {
         const res = await signInWithGooglePopup();
         if (!res.ok) {
@@ -401,17 +556,50 @@ export default function App() {
       }
       if (!activeUser) return;
 
-      const freshFighter = createInitialFighter({
+      let freshFighter = createInitialFighter({
         uid: activeUser.uid,
         name: data.name,
         lineage: data.lineage,
         appearance: data.appearance,
         weeklyTarget: data.weeklyTarget,
       });
+
+      if (isDevBypass) {
+        const targetLevel = Math.max(1, Math.round(data.selectedLevel ?? 1));
+        let totalXp = 0;
+        for (let lv = 1; lv < targetLevel; lv += 1) {
+          totalXp += xpRequiredForLevel(lv);
+        }
+        const seededAttrs = {
+          str: { level: targetLevel, currentXp: 0, peakLevel: targetLevel },
+          spd: { level: targetLevel, currentXp: 0, peakLevel: targetLevel },
+          end: { level: targetLevel, currentXp: 0, peakLevel: targetLevel },
+          ki: { level: targetLevel, currentXp: 0, peakLevel: targetLevel },
+        };
+        freshFighter = {
+          ...freshFighter,
+          level: targetLevel,
+          peakLevel: targetLevel,
+          totalXpEarned: totalXp,
+          attributes: seededAttrs,
+          powerLevel: computePowerLevel(
+            targetLevel,
+            getAttributeLevels(seededAttrs),
+            1
+          ),
+          zeni: 999999,
+          battlePoints: 999999,
+        };
+      }
+
       await saveFighterProfile(freshFighter);
       setFighter(freshFighter);
       setActiveTab('deck');
-      showToast(`${freshFighter.name} entered Gravity Gym!`);
+      showToast(
+        isDevBypass
+          ? `DEV: ${freshFighter.name} (Lv ${freshFighter.level}) forged with 999,999 Zeni & BP!`
+          : `${freshFighter.name} entered Gravity Gym!`
+      );
     } catch (err) {
       console.error(err);
       showToast('Failed to forge fighter. Please try again.');
@@ -1017,22 +1205,38 @@ export default function App() {
             </div>
           </div>
           <div className="hg-topbar-actions">
+            {import.meta.env.DEV && devBypassActive && (
+              <span className="hg-stat-chip bp" title="Local Dev Bypass Active">
+                DEV BYPASS
+              </span>
+            )}
             {user ? (
               <button
                 type="button"
                 className="hg-btn hg-btn-ghost hg-btn-sm"
-                onClick={signOutUser}
+                onClick={devBypassActive ? handleExitDevBypass : signOutUser}
               >
-                <LogOut size={14} /> Sign Out
+                <LogOut size={14} /> {devBypassActive ? 'Exit Dev' : 'Sign Out'}
               </button>
             ) : (
-              <button
-                type="button"
-                className="hg-btn hg-btn-primary hg-btn-sm"
-                onClick={handleSignIn}
-              >
-                <LogIn size={14} /> Sign In
-              </button>
+              <>
+                {import.meta.env.DEV && (
+                  <button
+                    type="button"
+                    className="hg-btn hg-btn-cyan hg-btn-sm"
+                    onClick={handleEnableDevBypass}
+                  >
+                    <Zap size={14} /> Dev Bypass
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="hg-btn hg-btn-primary hg-btn-sm"
+                  onClick={handleSignIn}
+                >
+                  <LogIn size={14} /> Sign In
+                </button>
+              </>
             )}
           </div>
         </header>
@@ -1277,7 +1481,11 @@ export default function App() {
                   style={{ width: '100%', color: '#fca5a5' }}
                   onClick={() => {
                     setSettingsOpen(false);
-                    signOutUser();
+                    if (devBypassActive) {
+                      handleExitDevBypass();
+                    } else {
+                      signOutUser();
+                    }
                   }}
                 >
                   <LogOut size={14} /> Sign Out
