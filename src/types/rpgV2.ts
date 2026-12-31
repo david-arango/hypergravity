@@ -17,6 +17,8 @@ export type EnemyTier = 1 | 2 | 3 | 4;
 
 export type EnemyArchetype = 'bruiser' | 'speedster' | 'tank' | 'ki_caster';
 
+export type EnemyModelVariant = 0 | 1 | 2 | 3;
+
 export type EquipmentArchetype = 'str' | 'spd' | 'end' | 'ki' | 'hybrid';
 
 export type TacticalModifierId =
@@ -155,6 +157,7 @@ export interface ProceduralEnemy {
   tier: EnemyTier;
   powerLevel: number;
   archetype: EnemyArchetype;
+  modelVariant?: EnemyModelVariant;
   attributes: AttributeValues;
   modifiers: TacticalModifierId[];
   isBandit: boolean;
@@ -282,6 +285,7 @@ export interface CombatantState {
   name: string;
   isBoss: boolean;
   archetype?: EnemyArchetype;
+  modelVariant?: EnemyModelVariant;
   tier?: EnemyTier;
   powerLevel: number;
   baseAttributes: AttributeValues;

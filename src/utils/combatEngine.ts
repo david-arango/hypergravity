@@ -16,6 +16,7 @@ import {
   CombatantState,
   CombatResolutionSummary,
   DerivedCombatStats,
+  EnemyModelVariant,
   EnemyTier,
   LoadoutValidationResult,
   SignatureTechnique,
@@ -376,6 +377,7 @@ export function createInitialBattleState(params: {
   enemyPowerLevel: number;
   enemyAttributes: AttributeValues;
   enemyArchetype?: CombatantState['archetype'];
+  enemyModelVariant?: EnemyModelVariant;
   enemyModifiers?: TacticalModifierId[];
   minBpGate?: number;
   bossIntents?: {
@@ -466,6 +468,7 @@ export function createInitialBattleState(params: {
     name: params.enemyName,
     isBoss: isSaga,
     ...(params.enemyArchetype !== undefined ? { archetype: params.enemyArchetype } : {}),
+    ...(params.enemyModelVariant !== undefined ? { modelVariant: params.enemyModelVariant } : {}),
     ...(params.enemyTier !== undefined ? { tier: params.enemyTier } : {}),
     powerLevel: params.enemyPowerLevel,
     baseAttributes: { ...params.enemyAttributes },
@@ -699,6 +702,7 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
   let intentType: 'assault' | 'heavy' | 'barrage' | 'fortify' | 'ultimate' = 'assault';
   let intentLabel = 'Attack';
   let intentMult = 1;
+  let enemyArmorPiercePct = 0;
 
   if (enemy.isBoss && state.bossIntentTypes.length > 0) {
     const idx = state.bossIntentIndex % state.bossIntentTypes.length;
@@ -720,7 +724,34 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
     enemyAttacks = intentType === 'barrage' ? Math.max(2, enemyDerived.maxAttacks) : 1;
   } else {
     enemyAttacks = enemyDerived.maxAttacks;
-    intentLabel = state.isBandit ? 'Bandit Strike' : 'Strike';
+    if (enemy.archetype === 'tank' && state.turn % 3 === 0) {
+      enemy.isGuarding = true;
+      enemy.buffs.activeGuardBlockPct = 0.35;
+      state.log.push({
+        turn: state.turn,
+        actor: 'enemy',
+        text: `${enemy.name} raises Iron Guard (35% block on next hit).`,
+      });
+      player.isGuarding = false;
+      player.buffs.activeGuardBlockPct = 0;
+      return;
+    }
+    if (enemy.archetype === 'bruiser') {
+      intentLabel = state.isBandit ? 'Bandit Smash' : 'Heavy Smash';
+      intentMult = 1.2;
+    } else if (enemy.archetype === 'speedster') {
+      intentLabel = state.isBandit ? 'Bandit Blitz' : 'Blitz Flurry';
+      if (state.turn % 2 === 1) {
+        enemyAttacks = Math.min(4, enemyDerived.maxAttacks + 1);
+      }
+    } else if (enemy.archetype === 'tank') {
+      intentLabel = state.isBandit ? 'Bandit Bash' : 'Shield Bash';
+    } else if (enemy.archetype === 'ki_caster') {
+      intentLabel = state.isBandit ? 'Bandit Void Blast' : 'Void Blast';
+      enemyArmorPiercePct = 0.3;
+    } else {
+      intentLabel = state.isBandit ? 'Bandit Strike' : 'Strike';
+    }
   }
 
   for (let hit = 0; hit < enemyAttacks; hit++) {
@@ -784,6 +815,7 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
       rawDamage,
       isCrit,
       critMult: enemyDerived.critMultiplier,
+      armorPiercePct: enemyArmorPiercePct,
     });
 
     player.currentHp = Math.max(0, player.currentHp - finalDamage);

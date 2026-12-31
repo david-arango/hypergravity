@@ -129,6 +129,7 @@ export const CombatStage: React.FC<CombatStageProps> = ({
         enemyPowerLevel: e.powerLevel,
         enemyAttributes: e.attributes,
         enemyArchetype: e.archetype,
+        enemyModelVariant: e.modelVariant,
         enemyModifiers: e.modifiers,
         playerName: fighter.name,
         playerPowerLevel: fighter.level,
@@ -388,6 +389,7 @@ export const CombatStage: React.FC<CombatStageProps> = ({
               <ProceduralEnemySVG
                 tier={battle.enemyTier || 1}
                 archetype={battle.enemy.archetype || 'bruiser'}
+                variant={battle.enemy.modelVariant}
                 isBandit={battle.isBandit}
                 size={150}
               />
