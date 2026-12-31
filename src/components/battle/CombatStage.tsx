@@ -847,6 +847,7 @@ export const CombatStage: React.FC<CombatStageProps> = ({
               appearance={fighter.appearance}
               level={fighter.level}
               activeFormIndex={displayBattle.player.formIndex}
+              activeEquipmentId={displayBattle.player.activeEquipmentId}
               actionState={activeBeat?.playerAnim ?? 'idle'}
               size={152}
               charging={

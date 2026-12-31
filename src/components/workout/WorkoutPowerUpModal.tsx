@@ -168,6 +168,7 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
             appearance={fighter.appearance}
             level={reward.levelAfter}
             activeFormIndex={previewFormIndex}
+            activeEquipmentId={fighter.activeEquipmentId}
             isRusty={false}
             size={158}
             charging={reward.isValidSession}

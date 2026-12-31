@@ -1878,6 +1878,7 @@ export default function App() {
                           appearance={fighter.appearance}
                           level={fighter.level}
                           activeFormIndex={0}
+                          activeEquipmentId={fighter.activeEquipmentId}
                           isRusty={evalState.isRusty}
                           consistencyState={consistencyState}
                           size={272}
