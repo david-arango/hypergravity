@@ -31,6 +31,7 @@ import {
   getIsoWeekKey,
   xpRequiredForAttributeLevel,
 } from '../../utils/progressionMath';
+import { filterWorkoutsForCurrentFighter } from '../../utils/characterReset';
 
 interface ScouterAnalyticsProps {
   fighter: FighterProfile;
@@ -121,9 +122,14 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
   const maxFreezeMs = MAX_FREEZE_STACKS * FREEZE_HOURS_PER_BEAN * 3600000;
   const freezeCapReached = (fighter.decayFreezeUntilMs || 0) - nowMs >= maxFreezeMs - 60000;
 
-  // Power Level timeline points
+  // Power Level timeline points scoped to the current fighter so kept history doesn't cause a cliff
+  const fighterPowerWorkouts = useMemo(
+    () => filterWorkoutsForCurrentFighter(workouts, fighter.createdAt),
+    [workouts, fighter.createdAt]
+  );
+
   const powerPoints = useMemo(() => {
-    const sorted = [...workouts].sort(
+    const sorted = [...fighterPowerWorkouts].sort(
       (a, b) => (a.completedAtMs || 0) - (b.completedAtMs || 0)
     );
     const pts = sorted.map((w) => ({
@@ -146,7 +152,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
       });
     }
     return pts;
-  }, [workouts, fighter.powerLevel]);
+  }, [fighterPowerWorkouts, fighter.powerLevel]);
 
   // Last 6 ISO weeks bar data
   const weeklyBars = useMemo(() => {
@@ -796,7 +802,10 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
           </div>
           <div className="hg-between font-mono hg-text-xs hg-muted" style={{ marginTop: 8 }}>
             <span>{activePowerPt.label}</span>
-            <span>{workouts.length} session{workouts.length === 1 ? '' : 's'}</span>
+            <span>
+              {fighterPowerWorkouts.length} session
+              {fighterPowerWorkouts.length === 1 ? '' : 's'}
+            </span>
           </div>
         </section>
 
