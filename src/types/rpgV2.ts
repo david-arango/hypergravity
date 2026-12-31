@@ -75,7 +75,6 @@ export interface SignatureTechnique {
   lineageId?: V2LineageId;
   bossSourceId?: string;
   gates: Partial<Record<AttributeKey, number>>;
-  bpCost: number;
   kiCost: number;
   /** When set, Ki cost is computed as round(maxKi * kiCostPctMax) instead of flat kiCost. */
   kiCostPctMax?: number;
@@ -86,8 +85,8 @@ export interface SignatureTechnique {
   powerMultiplier: number;
   hitCount: number;
   effectTag: TechniqueEffectTag;
-  /** True for non-offensive defensive/channel actions that end the turn as a sole action. */
-  isSoleTurnAction?: boolean;
+  /** True for free Quick Actions (e.g. Adrenaline Sacrifice) that do not end the player's turn. */
+  isQuickAction?: boolean;
   description: string;
   beamColor: string;
   beamCoreColor: string;
@@ -279,6 +278,7 @@ export interface CombatantBuffState {
   speedDebuffTurns: number;
   deepMeditationTurnsLeft: number;
   activeGuardBlockPct: number;
+  focusBonusPct: number;
 }
 
 export interface CombatantState {
@@ -307,6 +307,40 @@ export interface CombatTurnLogEntry {
   turn: number;
   actor: 'player' | 'enemy' | 'system';
   text: string;
+}
+
+export interface CombatPopupEvent {
+  target: 'player' | 'enemy';
+  text: string;
+  color: string;
+}
+
+export interface CombatBeat {
+  id: string;
+  actor: 'player' | 'enemy' | 'system';
+  actionKind:
+    | 'strike'
+    | 'technique'
+    | 'guard'
+    | 'charge'
+    | 'transform'
+    | 'quick_action'
+    | 'meditate'
+    | 'enemy_opening'
+    | 'assault'
+    | 'heavy'
+    | 'barrage'
+    | 'fortify'
+    | 'ultimate';
+  title: string;
+  subtitle?: string;
+  playerAnim: 'idle' | 'attack' | 'guard' | 'hit' | 'beam';
+  enemyAnim: 'idle' | 'attack' | 'guard' | 'hit' | 'ultimate';
+  beamColor?: string;
+  beamCoreColor?: string;
+  beamLabel?: string;
+  popups: CombatPopupEvent[];
+  stateAfter: ActiveBattleState;
 }
 
 export interface ActiveBattleState {

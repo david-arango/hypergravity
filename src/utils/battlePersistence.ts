@@ -1,4 +1,5 @@
 import { ActiveBattleState } from '../types/game';
+import { isCurrentCombatBattle } from './combatEngine';
 
 const STORAGE_PREFIX = 'hg_active_battle_';
 
@@ -33,7 +34,14 @@ export function loadLocalActiveBattle(uid: string): ActiveBattleState | null {
     const raw = window.localStorage.getItem(getActiveBattleStorageKey(uid));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ActiveBattleState;
-    if (!parsed || typeof parsed !== 'object' || !parsed.battleId || parsed.outcome !== 'ongoing') {
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !parsed.battleId ||
+      parsed.outcome !== 'ongoing' ||
+      !isCurrentCombatBattle(parsed)
+    ) {
+      window.localStorage.removeItem(getActiveBattleStorageKey(uid));
       return null;
     }
     return parsed;

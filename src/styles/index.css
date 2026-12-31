@@ -1201,6 +1201,13 @@ a {
   to { opacity: 1; }
 }
 
+@keyframes hgPopupRise {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }
+  18% { opacity: 1; transform: translate(-50%, -2px) scale(1.06); }
+  75% { opacity: 1; transform: translate(-50%, -22px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -34px) scale(0.95); }
+}
+
 .anim-aura { animation: hgAuraPulse 1.4s ease-in-out infinite; transform-origin: center bottom; }
 .anim-float { animation: hgFloat 2.8s ease-in-out infinite; }
 .anim-flicker { animation: hgFlicker 2.2s linear infinite; }
@@ -1210,6 +1217,55 @@ a {
 .anim-beam { animation: hgBeamBlast 0.75s var(--ease-surface-enter) forwards; transform-origin: left center; }
 .anim-slam-in { animation: hgSlamIn 240ms var(--ease-surface-enter); }
 
+.hg-combat-popup {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-weight: 800;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 0 #05070c, 0 0 8px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  z-index: 6;
+  animation: hgPopupRise 680ms ease-out forwards;
+}
+
+.hg-turn-spotlight {
+  border-radius: 12px;
+  padding: 6px 4px 2px;
+  border: 2px solid transparent;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.hg-turn-spotlight-player {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.06);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+}
+
+.hg-turn-spotlight-enemy {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(239, 68, 68, 0.08);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.2);
+}
+
+.hg-beam-overlay {
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  top: 50%;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-aura,
   .anim-float,
@@ -1218,7 +1274,8 @@ a {
     animation: none !important;
   }
   .anim-slam-in,
-  .anim-shake {
+  .anim-shake,
+  .hg-combat-popup {
     animation: hgFadeIn 150ms ease-out;
   }
   .hg-bar-fill {

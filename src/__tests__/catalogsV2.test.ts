@@ -27,13 +27,14 @@ describe('v2 Signature Techniques Catalog', () => {
     expect(TECHNIQUES_CATALOG.filter((t) => t.source === 'boss')).toHaveLength(5);
   });
 
-  it('defines correct lineage starters with zero gates and 2-turn cooldowns', () => {
+  it('defines correct lineage starters with zero gates, Ki costs, and 2-turn cooldowns', () => {
     for (const lineage of ['primal', 'cyber', 'veridian', 'frost'] as const) {
       const starter = getLineageStarterTechnique(lineage);
-      expect(starter.bpCost).toBe(20);
+      expect(starter.kiCost).toBeGreaterThan(0);
       expect(starter.cooldownTurns).toBe(2);
       expect(Object.keys(starter.gates)).toHaveLength(0);
     }
+    expect(getTechniqueById('tech_adrenaline_sacrifice')?.isQuickAction).toBe(true);
   });
 
   it('enforces AND dual-gate checks on all 5 Boss-Learned techniques', () => {

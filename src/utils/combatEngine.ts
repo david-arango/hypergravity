@@ -14,8 +14,11 @@ import {
   CombatActionInput,
   CombatantBuffState,
   CombatantState,
+  CombatBeat,
+  CombatPopupEvent,
   CombatResolutionSummary,
   DerivedCombatStats,
+  EnemyArchetype,
   EnemyModelVariant,
   EnemyTier,
   LoadoutValidationResult,
@@ -25,13 +28,20 @@ import {
   V2LineageId,
 } from '../types/rpgV2';
 
-export const STRIKE_BP = 12;
-export const GUARD_BP = 15;
-export const CHARGE_BP = 15;
-export const TRANSFORM_BP = 30;
-export const STRIKE_KI_COST = 15;
-export const ACTIVE_GUARD_KI_GAIN = 12;
-export const KI_CHARGE_BASE_GAIN = 35;
+export const COMBAT_BATTLE_ID_PREFIX = 'v3_';
+
+export const PROCEDURAL_ENTRY_BP: Record<EnemyTier, number> = {
+  1: 50,
+  2: 75,
+  3: 100,
+  4: 125,
+};
+
+export const STRIKE_KI_GAIN = 12;
+export const ACTIVE_GUARD_KI_GAIN = 15;
+export const KI_CHARGE_MIN_GAIN = 35;
+export const KI_CHARGE_MAX_PCT = 0.4;
+export const CHARGE_FOCUS_BONUS = 0.15;
 
 export const DODGE_CAP = 0.55;
 export const CRIT_CAP = 0.45;
@@ -42,6 +52,16 @@ export const COMBINED_MITIGATION_CAP = 0.7;
 export const MAX_BLOCK_CAP = 0.7;
 export const MIN_BLOCK_BASE = 0.35;
 export const ASYMPTOTIC_K = 30;
+
+export type EnemyIntentType = 'assault' | 'heavy' | 'barrage' | 'fortify' | 'ultimate';
+
+export interface EnemyIntentTemplate {
+  type: EnemyIntentType;
+  label: string;
+  damageMultiplier: number;
+  guardBonus?: number;
+  telegraphText: string;
+}
 
 export const LINEAGE_STAT_AFFINITY: Record<
   V2LineageId,
@@ -57,7 +77,7 @@ export const MODIFIER_DEFINITIONS: Record<TacticalModifierId, TacticalModifierDe
   high_gravity: {
     id: 'high_gravity',
     name: 'High Gravity',
-    description: 'Increases player Ki costs by +5 per action.',
+    description: 'Increases Ki costs on Ki-spending Techniques by +5.',
     accentColor: '#a855f7',
     kiCostAdd: 5,
   },
@@ -112,6 +132,157 @@ export const MODIFIER_DEFINITIONS: Record<TacticalModifierId, TacticalModifierDe
   },
 };
 
+export function isCurrentCombatBattle(state: ActiveBattleState | null | undefined): boolean {
+  return Boolean(
+    state &&
+      typeof state.battleId === 'string' &&
+      state.battleId.startsWith(COMBAT_BATTLE_ID_PREFIX)
+  );
+}
+
+export function getBattleEntryBpCost(params: {
+  encounterType: 'procedural' | 'saga';
+  enemyTier?: EnemyTier;
+  minBpGate?: number;
+  isReplay?: boolean;
+}): number {
+  if (params.encounterType === 'saga') {
+    return params.isReplay ? 0 : Math.max(0, Math.round(params.minBpGate ?? 200));
+  }
+  return PROCEDURAL_ENTRY_BP[params.enemyTier ?? 1];
+}
+
+export function getStrikeComboProfile(hitCount: 1 | 2 | 3 | 4): {
+  hits: 1 | 2 | 3 | 4;
+  perHitMult: number;
+} {
+  if (hitCount === 4) return { hits: 4, perHitMult: 0.38 };
+  if (hitCount === 3) return { hits: 3, perHitMult: 0.45 };
+  if (hitCount === 2) return { hits: 2, perHitMult: 0.6 };
+  return { hits: 1, perHitMult: 1.0 };
+}
+
+export function getChargeKiGain(
+  playerMaxKi: number,
+  activeEquipmentId?: string | null
+): number {
+  const eq = getEquipmentById(activeEquipmentId);
+  const baseGain = Math.max(KI_CHARGE_MIN_GAIN, Math.round(playerMaxKi * KI_CHARGE_MAX_PCT));
+  return baseGain + (eq?.passiveTag === 'meditation_efficiency' ? 12 : 0);
+}
+
+export function getProceduralEnemyIntents(
+  archetype: EnemyArchetype = 'bruiser',
+  isBandit = false
+): EnemyIntentTemplate[] {
+  if (archetype === 'speedster') {
+    return [
+      {
+        type: 'barrage',
+        label: isBandit ? 'Bandit Blitz' : 'Blitz Flurry',
+        damageMultiplier: 1.12,
+        telegraphText: isBandit
+          ? 'Feints low and primes a rapid flurry of strikes.'
+          : 'Blurs side-to-side preparing a multi-hit combo.',
+      },
+      {
+        type: 'assault',
+        label: isBandit ? 'Sucker Punch' : 'Snap Rush',
+        damageMultiplier: 1.0,
+        telegraphText: 'Coils tight for a sharp darting strike.',
+      },
+      {
+        type: 'barrage',
+        label: isBandit ? 'Cutpurse Rush' : 'Afterimage Volley',
+        damageMultiplier: 1.18,
+        telegraphText: 'Sparks crackle around both fists for a fast volley.',
+      },
+    ];
+  }
+  if (archetype === 'tank') {
+    return [
+      {
+        type: 'assault',
+        label: isBandit ? 'Bandit Bash' : 'Shield Bash',
+        damageMultiplier: 0.96,
+        telegraphText: 'Steps forward behind heavy plating.',
+      },
+      {
+        type: 'fortify',
+        label: isBandit ? 'Scavenger Guard' : 'Iron Guard',
+        damageMultiplier: 0,
+        guardBonus: 0.35,
+        telegraphText: 'Locks into a defensive shell — prime chance to Charge or shatter guard.',
+      },
+      {
+        type: 'heavy',
+        label: isBandit ? 'Vault Crusher' : 'Seismic Slam',
+        damageMultiplier: 1.28,
+        telegraphText: 'Draws back both arms for a crushing overhead blow.',
+      },
+    ];
+  }
+  if (archetype === 'ki_caster') {
+    return [
+      {
+        type: 'assault',
+        label: isBandit ? 'Bandit Void Blast' : 'Void Blast',
+        damageMultiplier: 1.02,
+        telegraphText: 'Condenses an armor-piercing orb of void energy.',
+      },
+      {
+        type: 'heavy',
+        label: isBandit ? 'Ambush Beam' : 'Focused Beam',
+        damageMultiplier: 1.26,
+        telegraphText: 'Crosses wrists as a humming armor-piercing beam charges up.',
+      },
+      {
+        type: 'ultimate',
+        label: isBandit ? 'Lootbreaker Nova' : 'Starburst Barrage',
+        damageMultiplier: 1.48,
+        telegraphText: 'Overcharges a blazing void aura — bracing with Guard is advised!',
+      },
+    ];
+  }
+  // bruiser (default)
+  return [
+    {
+      type: 'assault',
+      label: isBandit ? 'Bandit Smash' : 'Heavy Smash',
+      damageMultiplier: 1.2,
+      telegraphText: isBandit
+        ? 'Circles hungrily for a direct smashing strike.'
+        : 'Plants both feet and drives forward with a heavy smash.',
+    },
+    {
+      type: 'heavy',
+      label: isBandit ? 'Skullcracker' : 'Crushing Hook',
+      damageMultiplier: 1.32,
+      telegraphText: 'Winds up a brutal full-body swing.',
+    },
+    {
+      type: 'assault',
+      label: isBandit ? 'Street Takedown' : 'Pressing Drive',
+      damageMultiplier: 1.05,
+      telegraphText: 'Pushes forward relentlessly with lowered shoulders.',
+    },
+  ];
+}
+
+export function getCurrentEnemyIntent(
+  state: ActiveBattleState
+): EnemyIntentTemplate | null {
+  if (!state.bossIntentTypes.length) return null;
+  const idx = state.bossIntentIndex % state.bossIntentTypes.length;
+  return {
+    type: state.bossIntentTypes[idx],
+    label: state.bossIntentNames[idx] ?? 'Strike',
+    damageMultiplier: state.bossIntentMultipliers[idx] ?? 1,
+    guardBonus: state.bossGuardBonus,
+    telegraphText: state.bossIntentTelegraphs[idx] ?? 'Prepares to strike.',
+  };
+}
+
 export function createEmptyBuffs(): CombatantBuffState {
   return {
     dodgeBonus: 0,
@@ -131,6 +302,7 @@ export function createEmptyBuffs(): CombatantBuffState {
     speedDebuffTurns: 0,
     deepMeditationTurnsLeft: 0,
     activeGuardBlockPct: 0,
+    focusBonusPct: 0,
   };
 }
 
@@ -200,7 +372,6 @@ export function computeDerivedCombatStats(params: {
     modCrit += def.critChanceBonus ?? 0;
   }
 
-  // Raw formulas + lineage stat affinities + equipment bonuses
   const rawMelee =
     (18 + 2.5 * effectiveAttrs.str) * strMult + (eqBonus.meleeDamageFlat ?? 0);
   const baseMeleeDmg = Math.max(
@@ -301,10 +472,6 @@ export function getTechniqueKiCost(
   return base + extra;
 }
 
-export function getStrikeKiCost(enemyModifiers: TacticalModifierId[] = []): number {
-  return STRIKE_KI_COST + (enemyModifiers.includes('high_gravity') ? 5 : 0);
-}
-
 export function validateCombatLoadout(params: {
   attributes: AttributeValues;
   activeEquipmentId?: string | null;
@@ -344,7 +511,9 @@ export function validateCombatLoadout(params: {
   if (!valid) {
     const items: string[] = [];
     if (lockedEquipmentId) {
-      const name = ACTIVE_EQUIPMENT_CATALOG.find((e) => e.id === lockedEquipmentId)?.name ?? lockedEquipmentId;
+      const name =
+        ACTIVE_EQUIPMENT_CATALOG.find((e) => e.id === lockedEquipmentId)?.name ??
+        lockedEquipmentId;
       items.push(`${name} (${lockedEquipmentReason})`);
     }
     for (const tid of lockedTechniqueIds) {
@@ -380,20 +549,20 @@ export function createInitialBattleState(params: {
   enemyModelVariant?: EnemyModelVariant;
   enemyModifiers?: TacticalModifierId[];
   minBpGate?: number;
-  bossIntents?: {
-    type: 'assault' | 'heavy' | 'barrage' | 'fortify' | 'ultimate';
-    label: string;
-    damageMultiplier: number;
-    guardBonus?: number;
-    telegraphText: string;
-  }[];
+  bossIntents?: EnemyIntentTemplate[];
   playerName: string;
   playerPowerLevel: number;
   playerAttributes: AttributeValues;
   playerLineage: V2LineageId;
   activeEquipmentId?: string | null;
   equippedTechIds: string[];
-  unlockedForms: { index: number; name: string; shortTag: string; powerMult: number; auraColor: string }[];
+  unlockedForms: {
+    index: number;
+    name: string;
+    shortTag: string;
+    powerMult: number;
+    auraColor: string;
+  }[];
   playerBp: number;
   playerZeni: number;
   prSurgeStacks: number;
@@ -409,11 +578,16 @@ export function createInitialBattleState(params: {
   }
 
   const isSaga = params.encounterType === 'saga';
-  const minBp = isSaga ? params.minBpGate ?? 200 : Math.min(STRIKE_BP, GUARD_BP);
-  if (params.playerBp < minBp) {
+  const entryBpCost = getBattleEntryBpCost({
+    encounterType: params.encounterType,
+    enemyTier: params.enemyTier,
+    minBpGate: params.minBpGate,
+    isReplay: params.isReplay,
+  });
+  if (params.playerBp < entryBpCost) {
     return {
       ok: false,
-      error: `Requires at least ${minBp} BP to enter this encounter (you have ${params.playerBp} BP).`,
+      error: `Requires at least ${entryBpCost} BP to enter this encounter (you have ${params.playerBp} BP).`,
     };
   }
 
@@ -468,7 +642,6 @@ export function createInitialBattleState(params: {
     name: params.enemyName,
     isBoss: isSaga,
     ...(params.enemyArchetype !== undefined ? { archetype: params.enemyArchetype } : {}),
-    ...(params.enemyModelVariant !== undefined ? { modelVariant: params.enemyModelVariant } : {}),
     ...(params.enemyTier !== undefined ? { tier: params.enemyTier } : {}),
     powerLevel: params.enemyPowerLevel,
     baseAttributes: { ...params.enemyAttributes },
@@ -484,14 +657,20 @@ export function createInitialBattleState(params: {
     buffs: createEmptyBuffs(),
   };
 
-  const intents = params.bossIntents ?? [];
+  const intents =
+    params.bossIntents && params.bossIntents.length > 0
+      ? params.bossIntents
+      : getProceduralEnemyIntents(params.enemyArchetype, Boolean(params.isBandit));
+  const fortifyIntent = intents.find((i) => i.type === 'fortify');
 
   const log = [
     {
       turn: 1,
       actor: 'system' as const,
       text: `${params.enemyName} (PL ${params.enemyPowerLevel}) enters combat. ${
-        firstActor === 'player' ? `${params.playerName} acts first.` : `${params.enemyName} seizes initiative!`
+        firstActor === 'player'
+          ? `${params.playerName} acts first.`
+          : `${params.enemyName} holds initiative and strikes first on Engage!`
       }`,
     },
   ];
@@ -503,10 +682,14 @@ export function createInitialBattleState(params: {
     });
   }
 
+  const versionedBattleId = params.battleId.startsWith(COMBAT_BATTLE_ID_PREFIX)
+    ? params.battleId
+    : `${COMBAT_BATTLE_ID_PREFIX}${params.battleId}`;
+
   return {
     ok: true,
     state: {
-      battleId: params.battleId,
+      battleId: versionedBattleId,
       encounterType: params.encounterType,
       ...(params.encounterSlotId !== undefined ? { encounterSlotId: params.encounterSlotId } : {}),
       ...(params.bossId !== undefined ? { bossId: params.bossId } : {}),
@@ -521,8 +704,8 @@ export function createInitialBattleState(params: {
       enemyActedThisTurn: false,
       attacksUsedThisTurn: 0,
       tookActionThisTurn: false,
-      playerCurrentBp: params.playerBp,
-      bpSpent: 0,
+      playerCurrentBp: Math.max(0, params.playerBp - entryBpCost),
+      bpSpent: entryBpCost,
       startingBp: params.playerBp,
       startingZeni: params.playerZeni,
       equippedTechIds: [...params.equippedTechIds],
@@ -534,7 +717,7 @@ export function createInitialBattleState(params: {
       bossIntentMultipliers: intents.map((i) => i.damageMultiplier),
       bossIntentTypes: intents.map((i) => i.type),
       bossIntentTelegraphs: intents.map((i) => i.telegraphText),
-      bossGuardBonus: intents[0]?.guardBonus ?? 0.3,
+      bossGuardBonus: fortifyIntent?.guardBonus ?? intents[0]?.guardBonus ?? 0.35,
       bossFortified: false,
       player: playerState,
       enemy: enemyState,
@@ -685,11 +868,29 @@ function applyEquipmentDamageMult(
   return damage * mult;
 }
 
-function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
-  if (state.outcome !== 'ongoing') return;
+interface EnemyPhaseMeta {
+  intentType: EnemyIntentType;
+  intentLabel: string;
+  enemyAnim: CombatBeat['enemyAnim'];
+  playerAnim: CombatBeat['playerAnim'];
+  popups: CombatPopupEvent[];
+}
 
+function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): EnemyPhaseMeta {
   const enemy = state.enemy;
   const player = state.player;
+  const popups: CombatPopupEvent[] = [];
+
+  if (state.outcome !== 'ongoing') {
+    return {
+      intentType: 'assault',
+      intentLabel: 'Strike',
+      enemyAnim: 'idle',
+      playerAnim: 'idle',
+      popups,
+    };
+  }
+
   const enemyDerived = getCombatantDerived(enemy);
   const playerDerived = getCombatantDerived(player);
 
@@ -699,15 +900,15 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
   const kiSiphon = enemy.modifiers.includes('ki_siphon') ? 8 : 0;
 
   let enemyAttacks = 1;
-  let intentType: 'assault' | 'heavy' | 'barrage' | 'fortify' | 'ultimate' = 'assault';
-  let intentLabel = 'Attack';
+  let intentType: EnemyIntentType = 'assault';
+  let intentLabel = state.isBandit ? 'Bandit Strike' : 'Strike';
   let intentMult = 1;
   let enemyArmorPiercePct = 0;
 
-  if (enemy.isBoss && state.bossIntentTypes.length > 0) {
+  if (state.bossIntentTypes.length > 0) {
     const idx = state.bossIntentIndex % state.bossIntentTypes.length;
     intentType = state.bossIntentTypes[idx];
-    intentLabel = state.bossIntentNames[idx] ?? 'Boss Strike';
+    intentLabel = state.bossIntentNames[idx] ?? intentLabel;
     intentMult = state.bossIntentMultipliers[idx] ?? 1;
     if (intentType === 'fortify') {
       state.bossFortified = true;
@@ -716,43 +917,39 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
         actor: 'enemy',
         text: `${enemy.name} uses ${intentLabel} and fortifies (${Math.round(state.bossGuardBonus * 100)}% reduction on next hit).`,
       });
+      popups.push({
+        target: 'enemy',
+        text: `GUARD ${Math.round(state.bossGuardBonus * 100)}%`,
+        color: '#67e8f9',
+      });
       state.bossIntentIndex = (state.bossIntentIndex + 1) % state.bossIntentTypes.length;
       player.isGuarding = false;
       player.buffs.activeGuardBlockPct = 0;
-      return;
+      return {
+        intentType,
+        intentLabel,
+        enemyAnim: 'guard',
+        playerAnim: 'idle',
+        popups,
+      };
     }
-    enemyAttacks = intentType === 'barrage' ? Math.max(2, enemyDerived.maxAttacks) : 1;
-  } else {
-    enemyAttacks = enemyDerived.maxAttacks;
-    if (enemy.archetype === 'tank' && state.turn % 3 === 0) {
-      enemy.isGuarding = true;
-      enemy.buffs.activeGuardBlockPct = 0.35;
-      state.log.push({
-        turn: state.turn,
-        actor: 'enemy',
-        text: `${enemy.name} raises Iron Guard (35% block on next hit).`,
-      });
-      player.isGuarding = false;
-      player.buffs.activeGuardBlockPct = 0;
-      return;
-    }
-    if (enemy.archetype === 'bruiser') {
-      intentLabel = state.isBandit ? 'Bandit Smash' : 'Heavy Smash';
-      intentMult = 1.2;
-    } else if (enemy.archetype === 'speedster') {
-      intentLabel = state.isBandit ? 'Bandit Blitz' : 'Blitz Flurry';
-      if (state.turn % 2 === 1) {
-        enemyAttacks = Math.min(4, enemyDerived.maxAttacks + 1);
-      }
-    } else if (enemy.archetype === 'tank') {
-      intentLabel = state.isBandit ? 'Bandit Bash' : 'Shield Bash';
-    } else if (enemy.archetype === 'ki_caster') {
-      intentLabel = state.isBandit ? 'Bandit Void Blast' : 'Void Blast';
-      enemyArmorPiercePct = 0.3;
-    } else {
-      intentLabel = state.isBandit ? 'Bandit Strike' : 'Strike';
-    }
+    enemyAttacks =
+      intentType === 'barrage'
+        ? (Math.min(4, Math.max(2, enemyDerived.maxAttacks)) as 2 | 3 | 4)
+        : 1;
   }
+
+  if (!enemy.isBoss && enemy.archetype === 'ki_caster') {
+    enemyArmorPiercePct = 0.3;
+  }
+
+  let anyHitLanded = false;
+  let anyBlocked = false;
+
+  const barragePerHitMult =
+    enemyAttacks > 1
+      ? getStrikeComboProfile(Math.min(4, enemyAttacks) as 1 | 2 | 3 | 4).perHitMult
+      : 1;
 
   for (let hit = 0; hit < enemyAttacks; hit++) {
     if (player.currentHp <= 0 || enemy.currentHp <= 0) break;
@@ -766,11 +963,19 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
         actor: 'player',
         text: `${player.name} vanishes with Afterimage Feint, evading ${intentLabel} and countering for ${counterDmg} DMG!`,
       });
+      popups.push({ target: 'player', text: 'AFTERIMAGE!', color: '#38bdf8' });
+      popups.push({ target: 'enemy', text: `-${counterDmg}`, color: '#38bdf8' });
       if (enemy.currentHp <= 0) {
         state.outcome = 'victory';
         player.isGuarding = false;
         player.buffs.activeGuardBlockPct = 0;
-        return;
+        return {
+          intentType,
+          intentLabel,
+          enemyAnim: 'hit',
+          playerAnim: 'attack',
+          popups,
+        };
       }
       continue;
     }
@@ -783,6 +988,7 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
         actor: 'player',
         text: `${player.name} dodged ${enemy.name}'s ${intentLabel}!`,
       });
+      popups.push({ target: 'player', text: 'DODGED!', color: '#67e8f9' });
       const eq = getEquipmentById(player.activeEquipmentId);
       if (eq?.passiveTag === 'dodge_counter') {
         const counterDmg = Math.max(1, Math.round(playerDerived.baseMeleeDmg * 0.5));
@@ -792,11 +998,18 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
           actor: 'player',
           text: `${eq.name} triggers dodge counter for ${counterDmg} DMG!`,
         });
+        popups.push({ target: 'enemy', text: `-${counterDmg} CTR`, color: '#fbbf24' });
         if (enemy.currentHp <= 0) {
           state.outcome = 'victory';
           player.isGuarding = false;
           player.buffs.activeGuardBlockPct = 0;
-          return;
+          return {
+            intentType,
+            intentLabel,
+            enemyAnim: 'hit',
+            playerAnim: 'attack',
+            popups,
+          };
         }
       }
       continue;
@@ -804,10 +1017,7 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
 
     const isCrit = rng() < enemyDerived.critChance;
     const rawDamage =
-      enemyDerived.baseMeleeDmg *
-      intentMult *
-      (1 + berserkerBonus) *
-      (enemyAttacks > 1 && !enemy.isBoss ? 0.65 : enemyAttacks > 1 && intentType === 'barrage' ? 0.55 : 1);
+      enemyDerived.baseMeleeDmg * intentMult * (1 + berserkerBonus) * barragePerHitMult;
 
     const { finalDamage, blockedDamage, mitigatedByGuard } = resolveHitDamage({
       attacker: enemy,
@@ -819,6 +1029,22 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
     });
 
     player.currentHp = Math.max(0, player.currentHp - finalDamage);
+    if (mitigatedByGuard) {
+      anyBlocked = true;
+      popups.push({
+        target: 'player',
+        text: `BLOCKED -${finalDamage}`,
+        color: '#34d399',
+      });
+    } else {
+      anyHitLanded = true;
+      popups.push({
+        target: 'player',
+        text: `-${finalDamage}${isCrit ? ' CRIT!' : ''}`,
+        color: isCrit ? '#fde047' : '#f87171',
+      });
+    }
+
     state.log.push({
       turn: state.turn,
       actor: 'enemy',
@@ -836,10 +1062,10 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
           actor: 'enemy',
           text: `Ki Siphon drains ${drained} Ki.`,
         });
+        popups.push({ target: 'player', text: `-${drained} KI`, color: '#c084fc' });
       }
     }
 
-    // Post-hit reflect / counter hooks
     if (player.buffs.counterTurns > 0 && player.buffs.counterDamageOnHit > 0) {
       const cDmg = Math.max(1, Math.round(player.buffs.counterDamageOnHit));
       enemy.currentHp = Math.max(0, enemy.currentHp - cDmg);
@@ -848,6 +1074,7 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
         actor: 'player',
         text: `Cryo Carapace retaliates for ${cDmg} DMG.`,
       });
+      popups.push({ target: 'enemy', text: `-${cDmg} CTR`, color: '#38bdf8' });
     }
     const eq = getEquipmentById(player.activeEquipmentId);
     const reflectPct =
@@ -861,34 +1088,54 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): void {
         actor: 'player',
         text: `Reflects ${refl} blocked DMG back at ${enemy.name}!`,
       });
+      popups.push({ target: 'enemy', text: `-${refl} REFL`, color: '#34d399' });
     }
 
     if (enemy.currentHp <= 0) {
       state.outcome = 'victory';
       player.isGuarding = false;
       player.buffs.activeGuardBlockPct = 0;
-      return;
+      return {
+        intentType,
+        intentLabel,
+        enemyAnim: 'hit',
+        playerAnim: anyBlocked ? 'guard' : 'idle',
+        popups,
+      };
     }
     if (player.currentHp <= 0) {
       state.outcome = 'defeat';
       state.defeatReason = 'hp';
       player.isGuarding = false;
       player.buffs.activeGuardBlockPct = 0;
-      return;
+      return {
+        intentType,
+        intentLabel,
+        enemyAnim: intentType === 'ultimate' ? 'ultimate' : 'attack',
+        playerAnim: 'hit',
+        popups,
+      };
     }
   }
 
-  if (enemy.isBoss && state.bossIntentTypes.length > 0) {
+  if (state.bossIntentTypes.length > 0) {
     state.bossIntentIndex = (state.bossIntentIndex + 1) % state.bossIntentTypes.length;
   }
   player.isGuarding = false;
   player.buffs.activeGuardBlockPct = 0;
+
+  return {
+    intentType,
+    intentLabel,
+    enemyAnim: intentType === 'ultimate' ? 'ultimate' : 'attack',
+    playerAnim: anyBlocked && !anyHitLanded ? 'guard' : anyHitLanded ? 'hit' : 'idle',
+    popups,
+  };
 }
 
-function advanceToNextTurn(state: ActiveBattleState, rng: () => number): void {
+function finalizeRoundTicks(state: ActiveBattleState): void {
   if (state.outcome !== 'ongoing') return;
 
-  // Tick cooldowns
   for (const key of Object.keys(state.cooldowns)) {
     if (state.cooldowns[key] > 0) {
       state.cooldowns[key] -= 1;
@@ -896,7 +1143,6 @@ function advanceToNextTurn(state: ActiveBattleState, rng: () => number): void {
     }
   }
 
-  // Handle Deep Meditation completion check
   if (state.player.buffs.deepMeditationTurnsLeft > 0) {
     state.player.buffs.deepMeditationTurnsLeft -= 1;
     if (state.player.buffs.deepMeditationTurnsLeft === 0) {
@@ -920,18 +1166,7 @@ function advanceToNextTurn(state: ActiveBattleState, rng: () => number): void {
   state.attacksUsedThisTurn = 0;
   state.tookActionThisTurn = false;
   state.enemyActedThisTurn = false;
-
-  const pSpd = getCombatantDerived(state.player).attackSpeed;
-  const eSpd = getCombatantDerived(state.enemy).attackSpeed;
-  state.turnOwner = resolveTurnOrder(pSpd, eSpd, state.enemy.isBoss);
-
-  if (state.turnOwner === 'enemy' && state.outcome === 'ongoing') {
-    resolveEnemyPhase(state, rng);
-    state.enemyActedThisTurn = true;
-    if (state.outcome === 'ongoing') {
-      state.turnOwner = 'player';
-    }
-  }
+  state.turnOwner = 'player';
 }
 
 function executePlayerOffensiveHit(params: {
@@ -944,25 +1179,25 @@ function executePlayerOffensiveHit(params: {
   isMeleeStrike?: boolean;
   onCritKiRefund?: number;
   label: string;
+  popups: CombatPopupEvent[];
   rng: () => number;
-}): void {
-  const { state, rng } = params;
+}): { landed: boolean } {
+  const { state, rng, popups } = params;
   const player = state.player;
   const enemy = state.enemy;
   const pDerived = getCombatantDerived(player);
   const eDerived = getCombatantDerived(enemy);
 
-  // Step 2: Evasion roll
   if (rng() < eDerived.dodgeChance) {
     state.log.push({
       turn: state.turn,
       actor: 'enemy',
       text: `${enemy.name} evaded ${params.label}!`,
     });
-    return;
+    popups.push({ target: 'enemy', text: 'EVADED', color: '#94a3b8' });
+    return { landed: false };
   }
 
-  // Step 3: Crit roll
   const forcedCrit = player.buffs.guaranteedCritNext;
   if (forcedCrit) {
     player.buffs.guaranteedCritNext = false;
@@ -977,7 +1212,6 @@ function executePlayerOffensiveHit(params: {
     Math.max(pDerived.critMultiplier, params.critMultOverride ?? pDerived.critMultiplier)
   );
 
-  // Step 4: Damage -> Crit -> Guard -> DR -> min 1 floor
   const boostedRaw = applyEquipmentDamageMult(player, enemy, state.turn, params.rawDamage);
   const bossFortifyPct = state.bossFortified ? state.bossGuardBonus : 0;
   if (params.shatterGuard && state.bossFortified) {
@@ -987,6 +1221,7 @@ function executePlayerOffensiveHit(params: {
       actor: 'player',
       text: `${params.label} shatters ${enemy.name}'s guard!`,
     });
+    popups.push({ target: 'enemy', text: 'SHATTER!', color: '#fb923c' });
   } else if (state.bossFortified) {
     state.bossFortified = false;
   }
@@ -1005,18 +1240,23 @@ function executePlayerOffensiveHit(params: {
   });
 
   enemy.currentHp = Math.max(0, enemy.currentHp - finalDamage);
+  popups.push({
+    target: 'enemy',
+    text: `-${finalDamage}${isCrit ? ' CRIT!' : ''}`,
+    color: isCrit ? '#fde047' : '#f8fafc',
+  });
   state.log.push({
     turn: state.turn,
     actor: 'player',
     text: `${player.name}'s ${params.label} deals ${finalDamage} DMG${isCrit ? ' (CRIT!)' : ''}.`,
   });
 
-  // Step 5: Post-hit hooks
   if (isCrit) {
     const eqRefund = eq?.passiveTag === 'crit_ki_refund' ? 8 : 0;
     const totalRefund = (params.onCritKiRefund ?? 0) + eqRefund;
     if (totalRefund > 0) {
       player.currentKi = Math.min(player.maxKi, player.currentKi + totalRefund);
+      popups.push({ target: 'player', text: `+${totalRefund} KI`, color: '#38bdf8' });
       state.log.push({
         turn: state.turn,
         actor: 'player',
@@ -1028,6 +1268,7 @@ function executePlayerOffensiveHit(params: {
   if (params.isMeleeStrike && enemy.modifiers.includes('thorns_plating')) {
     const thorns = Math.max(1, Math.round(finalDamage * 0.15));
     player.currentHp = Math.max(0, player.currentHp - thorns);
+    popups.push({ target: 'player', text: `-${thorns} THORNS`, color: '#fb923c' });
     state.log.push({
       turn: state.turn,
       actor: 'enemy',
@@ -1041,13 +1282,59 @@ function executePlayerOffensiveHit(params: {
     state.outcome = 'defeat';
     state.defeatReason = 'hp';
   }
+
+  return { landed: true };
 }
 
-export function executePlayerAction(
+export function engageBattle(
+  prev: ActiveBattleState,
+  rng: () => number = Math.random
+): { state: ActiveBattleState; beats: CombatBeat[] } {
+  if (prev.outcome !== 'ongoing' || prev.turnStarted) {
+    return { state: prev, beats: [] };
+  }
+
+  const state = cloneState(prev);
+  state.turnStarted = true;
+  const beats: CombatBeat[] = [];
+
+  if (state.turnOwner === 'enemy') {
+    const enemyMeta = resolveEnemyPhase(state, rng);
+    state.enemyActedThisTurn = true;
+    if (state.outcome === 'ongoing') {
+      state.turnOwner = 'player';
+    }
+    if (state.log.length > 200) state.log = state.log.slice(-200);
+    beats.push({
+      id: `${state.battleId}_open_${state.turn}`,
+      actor: 'enemy',
+      actionKind: 'enemy_opening',
+      title: `${state.enemy.name} — ${enemyMeta.intentLabel}`,
+      subtitle: 'Enemy Initiative!',
+      playerAnim: enemyMeta.playerAnim,
+      enemyAnim: enemyMeta.enemyAnim,
+      popups: enemyMeta.popups,
+      stateAfter: cloneState(state),
+    });
+  }
+
+  return { state, beats };
+}
+
+export function resolveEnemyOpeningTurn(
+  prev: ActiveBattleState,
+  rng: () => number = Math.random
+): ActiveBattleState {
+  return engageBattle(prev, rng).state;
+}
+
+export function executeCombatRound(
   prev: ActiveBattleState,
   action: CombatActionInput,
   rng: () => number = Math.random
-): { ok: true; state: ActiveBattleState } | { ok: false; error: string } {
+):
+  | { ok: true; state: ActiveBattleState; beats: CombatBeat[] }
+  | { ok: false; error: string } {
   if (prev.outcome !== 'ongoing') {
     return { ok: false, error: 'Battle has already concluded.' };
   }
@@ -1057,59 +1344,74 @@ export function executePlayerAction(
   const enemy = state.enemy;
   const pDerived = getCombatantDerived(player);
 
-  // If enemy holds initiative at the start of a fresh turn, resolve enemy phase first?
-  // Note: UI/caller can invoke runEnemyOpeningIfNeeded; if player is still channeling Deep Meditation, allow end_turn only.
   if (player.buffs.deepMeditationTurnsLeft > 0 && action.type !== 'end_turn') {
     return {
       ok: false,
-      error: 'Channeling Deep Meditation — must skip action this turn.',
+      error: 'Channeling Deep Meditation — click Continue to advance.',
+    };
+  }
+  if (action.type === 'end_turn' && player.buffs.deepMeditationTurnsLeft <= 0) {
+    return {
+      ok: false,
+      error: 'Choose an action for this turn.',
     };
   }
 
-  if (action.type === 'end_turn') {
-    state.turnStarted = true;
-    if (!state.enemyActedThisTurn) {
-      resolveEnemyPhase(state, rng);
-      state.enemyActedThisTurn = true;
-    }
+  const beats: CombatBeat[] = [];
+  const turnNum = state.turn;
+  const finishWithEnemyBeat = (playerBeat: CombatBeat) => {
+    beats.push(playerBeat);
     if (state.outcome === 'ongoing') {
-      advanceToNextTurn(state, rng);
-    }
-    if (state.log.length > 200) state.log = state.log.slice(-200);
-    return { ok: true, state };
-  }
-
-  const finishTurnNow = () => {
-    if (state.outcome !== 'ongoing') return;
-    if (state.playerCurrentBp <= 0) {
-      state.outcome = 'defeat';
-      state.defeatReason = 'bp';
-      state.log.push({
-        turn: state.turn,
-        actor: 'system',
-        text: 'Battle Points exhausted! Immediate defeat.',
+      const enemyMeta = resolveEnemyPhase(state, rng);
+      state.enemyActedThisTurn = true;
+      if (state.outcome === 'ongoing') {
+        finalizeRoundTicks(state);
+      }
+      if (state.log.length > 200) state.log = state.log.slice(-200);
+      beats.push({
+        id: `${state.battleId}_t${turnNum}_enemy`,
+        actor: 'enemy',
+        actionKind: enemyMeta.intentType,
+        title: `${enemy.name} — ${enemyMeta.intentLabel}`,
+        subtitle: 'Enemy Turn',
+        playerAnim: enemyMeta.playerAnim,
+        enemyAnim: enemyMeta.enemyAnim,
+        popups: enemyMeta.popups,
+        stateAfter: cloneState(state),
       });
-      return;
+    } else if (state.log.length > 200) {
+      state.log = state.log.slice(-200);
     }
-    if (!state.enemyActedThisTurn) {
-      resolveEnemyPhase(state, rng);
-      state.enemyActedThisTurn = true;
-    }
-    if (state.outcome === 'ongoing') {
-      advanceToNextTurn(state, rng);
-    }
+    return { ok: true as const, state, beats };
   };
 
-  if (action.type === 'guard') {
-    if (state.attacksUsedThisTurn > 0) {
-      return { ok: false, error: 'Active Guard must be your sole action for the turn.' };
-    }
-    if (state.playerCurrentBp < GUARD_BP) {
-      return { ok: false, error: `Requires ${GUARD_BP} BP.` };
-    }
+  if (action.type === 'end_turn') {
     state.turnStarted = true;
-    state.playerCurrentBp -= GUARD_BP;
-    state.bpSpent += GUARD_BP;
+    const popups: CombatPopupEvent[] = [
+      { target: 'player', text: 'CHANNELING...', color: '#c084fc' },
+    ];
+    state.log.push({
+      turn: state.turn,
+      actor: 'player',
+      text: `${player.name} continues Deep Meditation (${player.buffs.deepMeditationTurnsLeft} turn${
+        player.buffs.deepMeditationTurnsLeft === 1 ? '' : 's'
+      } left).`,
+    });
+    return finishWithEnemyBeat({
+      id: `${state.battleId}_t${turnNum}_med`,
+      actor: 'player',
+      actionKind: 'meditate',
+      title: 'Deep Meditation',
+      subtitle: 'Channeling Ki...',
+      playerAnim: 'beam',
+      enemyAnim: 'idle',
+      popups,
+      stateAfter: cloneState(state),
+    });
+  }
+
+  if (action.type === 'guard') {
+    state.turnStarted = true;
     state.tookActionThisTurn = true;
 
     const eq = getEquipmentById(player.activeEquipmentId);
@@ -1129,53 +1431,64 @@ export function executePlayerAction(
       text: `${player.name} braces in Active Guard (${Math.round(rolled * 100)}% block, +${kiGain} Ki).`,
     });
 
-    finishTurnNow();
-    if (state.log.length > 200) state.log = state.log.slice(-200);
-    return { ok: true, state };
+    return finishWithEnemyBeat({
+      id: `${state.battleId}_t${turnNum}_guard`,
+      actor: 'player',
+      actionKind: 'guard',
+      title: 'Active Guard',
+      subtitle: `${Math.round(rolled * 100)}% Block`,
+      playerAnim: 'guard',
+      enemyAnim: 'idle',
+      popups: [
+        { target: 'player', text: `GUARD ${Math.round(rolled * 100)}%`, color: '#34d399' },
+        { target: 'player', text: `+${kiGain} KI`, color: '#38bdf8' },
+      ],
+      stateAfter: cloneState(state),
+    });
   }
 
   if (action.type === 'charge') {
-    if (state.attacksUsedThisTurn > 0) {
-      return { ok: false, error: 'Ki Charge must be your sole action for the turn.' };
-    }
-    if (state.playerCurrentBp < CHARGE_BP) {
-      return { ok: false, error: `Requires ${CHARGE_BP} BP.` };
-    }
     state.turnStarted = true;
-    state.playerCurrentBp -= CHARGE_BP;
-    state.bpSpent += CHARGE_BP;
     state.tookActionThisTurn = true;
 
-    const eq = getEquipmentById(player.activeEquipmentId);
-    const baseGain = Math.max(KI_CHARGE_BASE_GAIN, Math.round(player.maxKi * 0.35));
-    const kiGain = baseGain + (eq?.passiveTag === 'meditation_efficiency' ? 12 : 0);
+    const kiGain = getChargeKiGain(player.maxKi, player.activeEquipmentId);
     player.currentKi = Math.min(player.maxKi, player.currentKi + kiGain);
+    player.buffs.focusBonusPct = CHARGE_FOCUS_BONUS;
     state.log.push({
       turn: state.turn,
       actor: 'player',
-      text: `${player.name} charges Ki (+${kiGain} Ki).`,
+      text: `${player.name} charges Ki (+${kiGain} Ki, +${Math.round(
+        CHARGE_FOCUS_BONUS * 100
+      )}% Focus on next attack).`,
     });
 
-    finishTurnNow();
-    if (state.log.length > 200) state.log = state.log.slice(-200);
-    return { ok: true, state };
+    return finishWithEnemyBeat({
+      id: `${state.battleId}_t${turnNum}_charge`,
+      actor: 'player',
+      actionKind: 'charge',
+      title: 'Ki Charge',
+      subtitle: `+${kiGain} Ki · +${Math.round(CHARGE_FOCUS_BONUS * 100)}% Focus`,
+      playerAnim: 'beam',
+      enemyAnim: 'idle',
+      popups: [
+        { target: 'player', text: `+${kiGain} KI`, color: '#38bdf8' },
+        {
+          target: 'player',
+          text: `+${Math.round(CHARGE_FOCUS_BONUS * 100)}% FOCUS`,
+          color: '#fbbf24',
+        },
+      ],
+      stateAfter: cloneState(state),
+    });
   }
 
   if (action.type === 'transform') {
-    if (state.attacksUsedThisTurn > 0) {
-      return { ok: false, error: 'Transform must be your sole action for the turn.' };
-    }
-    if (state.playerCurrentBp < TRANSFORM_BP) {
-      return { ok: false, error: `Requires ${TRANSFORM_BP} BP.` };
-    }
     const targetForm = state.unlockedForms.find((f) => f.index === action.formIndex);
     if (!targetForm || targetForm.index <= 0 || targetForm.index === player.formIndex) {
       return { ok: false, error: 'Invalid transformation form selected.' };
     }
 
     state.turnStarted = true;
-    state.playerCurrentBp -= TRANSFORM_BP;
-    state.bpSpent += TRANSFORM_BP;
     state.tookActionThisTurn = true;
 
     const oldMaxHp = player.maxHp;
@@ -1197,51 +1510,64 @@ export function executePlayerAction(
       text: `${player.name} transforms into ${targetForm.name} (${targetForm.powerMult}× all attributes)!`,
     });
 
-    finishTurnNow();
-    if (state.log.length > 200) state.log = state.log.slice(-200);
-    return { ok: true, state };
+    return finishWithEnemyBeat({
+      id: `${state.battleId}_t${turnNum}_transform`,
+      actor: 'player',
+      actionKind: 'transform',
+      title: `${targetForm.name}!`,
+      subtitle: `${targetForm.powerMult}× All Attributes`,
+      playerAnim: 'beam',
+      enemyAnim: 'idle',
+      popups: [
+        {
+          target: 'player',
+          text: `${targetForm.shortTag} ${targetForm.powerMult}×`,
+          color: targetForm.auraColor || '#fbbf24',
+        },
+      ],
+      stateAfter: cloneState(state),
+    });
   }
 
   if (action.type === 'strike') {
-    if (state.attacksUsedThisTurn >= pDerived.maxAttacks) {
-      return { ok: false, error: `Max attacks (${pDerived.maxAttacks}) reached this turn.` };
-    }
-    const kiCost = getStrikeKiCost(enemy.modifiers);
-    if (player.currentKi < kiCost) {
-      return { ok: false, error: `Requires ${kiCost} Ki.` };
-    }
-    if (state.playerCurrentBp < STRIKE_BP) {
-      return { ok: false, error: `Requires ${STRIKE_BP} BP.` };
-    }
-
     state.turnStarted = true;
-    state.playerCurrentBp -= STRIKE_BP;
-    state.bpSpent += STRIKE_BP;
-    player.currentKi -= kiCost;
-    state.attacksUsedThisTurn += 1;
+    state.attacksUsedThisTurn = 1;
     state.tookActionThisTurn = true;
 
-    executePlayerOffensiveHit({
-      state,
-      rawDamage: pDerived.baseMeleeDmg,
-      isMeleeStrike: true,
-      label: 'Strike',
-      rng,
-    });
+    const popups: CombatPopupEvent[] = [];
+    player.currentKi = Math.min(player.maxKi, player.currentKi + STRIKE_KI_GAIN);
+    popups.push({ target: 'player', text: `+${STRIKE_KI_GAIN} KI`, color: '#38bdf8' });
 
-    if (state.outcome === 'ongoing' && state.playerCurrentBp <= 0) {
-      state.outcome = 'defeat';
-      state.defeatReason = 'bp';
-      state.log.push({
-        turn: state.turn,
-        actor: 'system',
-        text: 'Battle Points exhausted! Immediate defeat.',
+    const combo = getStrikeComboProfile(pDerived.maxAttacks);
+    const focusMult = 1 + (player.buffs.focusBonusPct || 0);
+    const perHitRaw = pDerived.baseMeleeDmg * combo.perHitMult * focusMult;
+    let anyLanded = false;
+
+    for (let i = 0; i < combo.hits && state.outcome === 'ongoing'; i++) {
+      const label = combo.hits > 1 ? `Strike (${i + 1}/${combo.hits})` : 'Strike';
+      const hit = executePlayerOffensiveHit({
+        state,
+        rawDamage: perHitRaw,
+        isMeleeStrike: true,
+        label,
+        popups,
+        rng,
       });
-    } else if (state.outcome === 'ongoing' && state.attacksUsedThisTurn >= pDerived.maxAttacks) {
-      finishTurnNow();
+      if (hit.landed) anyLanded = true;
     }
-    if (state.log.length > 200) state.log = state.log.slice(-200);
-    return { ok: true, state };
+    player.buffs.focusBonusPct = 0;
+
+    return finishWithEnemyBeat({
+      id: `${state.battleId}_t${turnNum}_strike`,
+      actor: 'player',
+      actionKind: 'strike',
+      title: combo.hits > 1 ? `Strike Combo (${combo.hits}×)` : 'Strike',
+      subtitle: focusMult > 1 ? `Focused +${Math.round((focusMult - 1) * 100)}%` : `+${STRIKE_KI_GAIN} Ki`,
+      playerAnim: 'attack',
+      enemyAnim: anyLanded ? 'hit' : 'idle',
+      popups,
+      stateAfter: cloneState(state),
+    });
   }
 
   if (action.type === 'technique') {
@@ -1255,15 +1581,6 @@ export function executePlayerAction(
     if (tech.maxUsesPerBattle && (state.usesRemaining[tech.id] ?? 0) <= 0) {
       return { ok: false, error: `${tech.name} has no uses left this battle.` };
     }
-    if (tech.isSoleTurnAction && state.attacksUsedThisTurn > 0) {
-      return { ok: false, error: `${tech.name} must be your sole action for the turn.` };
-    }
-    if (!tech.isSoleTurnAction && tech.effectTag !== 'adrenaline_sacrifice' && state.attacksUsedThisTurn >= pDerived.maxAttacks) {
-      return { ok: false, error: `Max attacks (${pDerived.maxAttacks}) reached this turn.` };
-    }
-    if (state.playerCurrentBp < tech.bpCost) {
-      return { ok: false, error: `Requires ${tech.bpCost} BP.` };
-    }
     const kiCost = getTechniqueKiCost(tech, player.maxKi, enemy.modifiers);
     if (player.currentKi < kiCost) {
       return { ok: false, error: `Requires ${kiCost} Ki.` };
@@ -1276,8 +1593,6 @@ export function executePlayerAction(
     }
 
     state.turnStarted = true;
-    state.playerCurrentBp -= tech.bpCost;
-    state.bpSpent += tech.bpCost;
     player.currentKi -= kiCost;
     if (tech.cooldownTurns > 0) {
       state.cooldowns[tech.id] = tech.cooldownTurns;
@@ -1285,51 +1600,69 @@ export function executePlayerAction(
     if (tech.maxUsesPerBattle) {
       state.usesRemaining[tech.id] = Math.max(0, (state.usesRemaining[tech.id] ?? 1) - 1);
     }
-    state.tookActionThisTurn = true;
 
-    // Resolve technique-specific effect
-    let shouldEndTurn = Boolean(tech.isSoleTurnAction);
+    const popups: CombatPopupEvent[] = [];
+    const focusMult = 1 + (player.buffs.focusBonusPct || 0);
+    let anyLanded = false;
+    let isDefensiveTech = false;
+    let usedFocus = false;
+
+    const runHit = (params: {
+      rawDamage: number;
+      armorPiercePct?: number;
+      shatterGuard?: boolean;
+      critChanceBonus?: number;
+      critMultOverride?: number;
+      isMeleeStrike?: boolean;
+      onCritKiRefund?: number;
+      label: string;
+    }) => {
+      usedFocus = true;
+      const res = executePlayerOffensiveHit({
+        ...params,
+        state,
+        rawDamage: params.rawDamage * focusMult,
+        popups,
+        rng,
+      });
+      if (res.landed) anyLanded = true;
+    };
+
     switch (tech.effectTag) {
       case 'low_hp_bonus': {
-        state.attacksUsedThisTurn += 1;
         const lowBonus = player.currentHp / player.maxHp < 0.5 ? 1.4 : 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier * lowBonus,
           isMeleeStrike: true,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'dodge_buff_2t': {
-        state.attacksUsedThisTurn += 1;
         player.buffs.dodgeBonus = 0.1;
         player.buffs.dodgeBonusTurns = 2;
-        executePlayerOffensiveHit({
-          state,
+        popups.push({ target: 'player', text: '+10% DODGE', color: '#38bdf8' });
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'crit_ki_refund': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           onCritKiRefund: 15,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'dr_counter_2t': {
+        isDefensiveTech = true;
         player.buffs.drBonus = 0.15;
         player.buffs.drBonusTurns = 2;
         player.buffs.counterDamageOnHit = Math.round(pDerived.baseMeleeDmg * 0.45);
         player.buffs.counterTurns = 2;
+        popups.push({ target: 'player', text: '+15% DR & CTR', color: '#38bdf8' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
@@ -1338,26 +1671,20 @@ export function executePlayerAction(
         break;
       }
       case 'armor_pierce': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           armorPiercePct: 0.35,
           isMeleeStrike: true,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'guard_shatter': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           shatterGuard: true,
           isMeleeStrike: true,
           label: tech.name,
-          rng,
         });
         break;
       }
@@ -1368,39 +1695,57 @@ export function executePlayerAction(
         player.currentKi = Math.min(player.maxKi, player.currentKi + kiGain);
         player.buffs.meleeDmgBonusPct = 0.35;
         player.buffs.meleeDmgBonusTurns = 1;
+        popups.push({ target: 'player', text: `-${hpCost} HP`, color: '#f87171' });
+        popups.push({ target: 'player', text: `+${kiGain} KI`, color: '#38bdf8' });
+        popups.push({ target: 'player', text: '+35% DMG', color: '#fbbf24' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
           text: `Adrenaline Sacrifice! -${hpCost} HP → +${kiGain} Ki & +35% melee damage this turn.`,
         });
-        break;
+        if (state.log.length > 200) state.log = state.log.slice(-200);
+        // Quick Action: does NOT end the player's turn or trigger enemy attack!
+        return {
+          ok: true,
+          state,
+          beats: [
+            {
+              id: `${state.battleId}_t${turnNum}_quick_${tech.id}`,
+              actor: 'player',
+              actionKind: 'quick_action',
+              title: tech.name,
+              subtitle: 'Quick Action — still your turn!',
+              playerAnim: 'beam',
+              enemyAnim: 'idle',
+              popups,
+              stateAfter: cloneState(state),
+            },
+          ],
+        };
       }
       case 'block_str_finisher': {
-        state.attacksUsedThisTurn += 1;
         const blockScale = 1 + pDerived.maxBlockPct;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier * blockScale * 0.72,
           isMeleeStrike: true,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'dodge_buff_1t': {
-        state.attacksUsedThisTurn += 1;
         player.buffs.dodgeBonus = 0.08;
         player.buffs.dodgeBonusTurns = 1;
-        executePlayerOffensiveHit({
-          state,
+        popups.push({ target: 'player', text: '+8% DODGE', color: '#22d3ee' });
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'afterimage_feint': {
+        isDefensiveTech = true;
         player.buffs.afterimageEvadeActive = true;
+        popups.push({ target: 'player', text: 'AFTERIMAGE READY', color: '#38bdf8' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
@@ -1409,36 +1754,33 @@ export function executePlayerAction(
         break;
       }
       case 'speed_multi_hit': {
-        state.attacksUsedThisTurn += 1;
         const hits = Math.max(2, pDerived.maxAttacks);
         for (let i = 0; i < hits && state.outcome === 'ongoing'; i++) {
-          executePlayerOffensiveHit({
-            state,
+          runHit({
             rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
             label: `${tech.name} (${i + 1}/${hits})`,
-            rng,
           });
         }
         break;
       }
       case 'phantom_barrage': {
-        state.attacksUsedThisTurn += 1;
         const ignoreDebuff = getCombatantDerived(player, true);
         const hits = 4;
         for (let i = 0; i < hits && state.outcome === 'ongoing'; i++) {
-          executePlayerOffensiveHit({
-            state,
+          runHit({
             rawDamage: ignoreDebuff.baseMeleeDmg * tech.powerMultiplier,
             label: `${tech.name} (${i + 1}/${hits})`,
-            rng,
           });
         }
         break;
       }
       case 'iron_brace': {
+        isDefensiveTech = true;
         player.buffs.drBonus = 0.14;
         player.buffs.drBonusTurns = 1;
         player.currentKi = Math.min(player.maxKi, player.currentKi + 16);
+        popups.push({ target: 'player', text: '+14% DR', color: '#94a3b8' });
+        popups.push({ target: 'player', text: '+16 KI', color: '#38bdf8' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
@@ -1447,6 +1789,7 @@ export function executePlayerAction(
         break;
       }
       case 'fortified_guard': {
+        isDefensiveTech = true;
         const minB = pDerived.minBlockPct;
         const maxB = pDerived.maxBlockPct;
         const mid = (minB + maxB) / 2;
@@ -1455,6 +1798,8 @@ export function executePlayerAction(
         player.buffs.fortifiedGuardActive = true;
         player.buffs.activeGuardBlockPct = rolled;
         player.currentKi = Math.min(player.maxKi, player.currentKi + 22);
+        popups.push({ target: 'player', text: `GUARD ${Math.round(rolled * 100)}%`, color: '#34d399' });
+        popups.push({ target: 'player', text: '+22 KI', color: '#38bdf8' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
@@ -1463,10 +1808,12 @@ export function executePlayerAction(
         break;
       }
       case 'second_wind': {
+        isDefensiveTech = true;
         const heal = Math.round(player.maxHp * 0.35);
         player.currentHp = Math.min(player.maxHp, player.currentHp + heal);
         player.buffs.speedDebuffPct = 0;
         player.buffs.speedDebuffTurns = 0;
+        popups.push({ target: 'player', text: `+${heal} HP`, color: '#34d399' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
@@ -1475,10 +1822,12 @@ export function executePlayerAction(
         break;
       }
       case 'unbreakable_bastion': {
+        isDefensiveTech = true;
         player.buffs.reflectBlockedPct = 0.55;
         player.buffs.reflectTurns = 2;
         player.isGuarding = true;
         player.buffs.activeGuardBlockPct = pDerived.maxBlockPct;
+        popups.push({ target: 'player', text: 'REFLECT 55%', color: '#2dd4bf' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
@@ -1487,18 +1836,17 @@ export function executePlayerAction(
         break;
       }
       case 'crit_mult_boost': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           critMultOverride: CRIT_MULT_CAP,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'deep_meditation': {
+        isDefensiveTech = true;
         player.buffs.deepMeditationTurnsLeft = 2;
+        popups.push({ target: 'player', text: 'MEDITATING (2T)', color: '#c084fc' });
         state.log.push({
           turn: state.turn,
           actor: 'player',
@@ -1507,53 +1855,42 @@ export function executePlayerAction(
         break;
       }
       case 'nova_beam': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           critChanceBonus: 0.15,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'supernova_overload': {
-        state.attacksUsedThisTurn += 1;
         const extraKi = player.currentKi;
         player.currentKi = 0;
         const scale = 1 + extraKi * 0.02;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier * scale,
           label: `${tech.name} (+${extraKi} extra Ki)`,
-          rng,
         });
         break;
       }
       case 'twin_breaker': {
-        state.attacksUsedThisTurn += 1;
         for (let i = 0; i < 2 && state.outcome === 'ongoing'; i++) {
-          executePlayerOffensiveHit({
-            state,
+          runHit({
             rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
             shatterGuard: i === 0,
             label: `${tech.name} (${i + 1}/2)`,
-            rng,
           });
         }
         break;
       }
       case 'speed_debuff': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           label: tech.name,
-          rng,
         });
         if (state.outcome === 'ongoing') {
           enemy.buffs.speedDebuffPct = 0.2;
           enemy.buffs.speedDebuffTurns = 2;
+          popups.push({ target: 'enemy', text: '-20% SPD (2T)', color: '#fbbf24' });
           state.log.push({
             turn: state.turn,
             actor: 'player',
@@ -1563,39 +1900,31 @@ export function executePlayerAction(
         break;
       }
       case 'squadron_volley': {
-        state.attacksUsedThisTurn += 1;
         for (let i = 0; i < 3 && state.outcome === 'ongoing'; i++) {
-          executePlayerOffensiveHit({
-            state,
+          runHit({
             rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
             onCritKiRefund: 10,
             label: `${tech.name} (${i + 1}/3)`,
-            rng,
           });
         }
         break;
       }
       case 'royal_nova': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           critChanceBonus: 0.15,
           label: tech.name,
-          rng,
         });
         break;
       }
       case 'collapse_supernova': {
-        state.attacksUsedThisTurn += 1;
-        executePlayerOffensiveHit({
-          state,
+        runHit({
           rawDamage: pDerived.baseMeleeDmg * tech.powerMultiplier,
           label: tech.name,
-          rng,
         });
         const recoil = Math.max(1, Math.round(player.maxHp * 0.2));
         player.currentHp = Math.max(0, player.currentHp - recoil);
+        popups.push({ target: 'player', text: `-${recoil} RECOIL`, color: '#f97316' });
         state.log.push({
           turn: state.turn,
           actor: 'system',
@@ -1614,60 +1943,62 @@ export function executePlayerAction(
       }
     }
 
-    if (state.outcome === 'ongoing' && state.playerCurrentBp <= 0) {
-      state.outcome = 'defeat';
-      state.defeatReason = 'bp';
-      state.log.push({
-        turn: state.turn,
-        actor: 'system',
-        text: 'Battle Points exhausted! Immediate defeat.',
-      });
-    } else if (
-      state.outcome === 'ongoing' &&
-      (shouldEndTurn || state.attacksUsedThisTurn >= pDerived.maxAttacks)
-    ) {
-      finishTurnNow();
+    if (usedFocus) {
+      player.buffs.focusBonusPct = 0;
     }
+    state.tookActionThisTurn = true;
+    state.attacksUsedThisTurn = usedFocus ? 1 : 0;
 
-    if (state.log.length > 200) state.log = state.log.slice(-200);
-    return { ok: true, state };
+    return finishWithEnemyBeat({
+      id: `${state.battleId}_t${turnNum}_tech_${tech.id}`,
+      actor: 'player',
+      actionKind: 'technique',
+      title: tech.name,
+      subtitle:
+        usedFocus && focusMult > 1
+          ? `Focused +${Math.round((focusMult - 1) * 100)}%`
+          : undefined,
+      playerAnim: isDefensiveTech ? 'guard' : 'beam',
+      enemyAnim: anyLanded ? 'hit' : 'idle',
+      ...(usedFocus
+        ? {
+            beamColor: tech.beamColor,
+            beamCoreColor: tech.beamCoreColor,
+            beamLabel: tech.shortName,
+          }
+        : {}),
+      popups,
+      stateAfter: cloneState(state),
+    });
   }
 
   return { ok: false, error: 'Unsupported combat action.' };
 }
 
-export function resolveEnemyOpeningTurn(
+export function executePlayerAction(
   prev: ActiveBattleState,
+  action: CombatActionInput,
   rng: () => number = Math.random
-): ActiveBattleState {
-  if (prev.outcome !== 'ongoing' || prev.turn !== 1 || prev.turnOwner !== 'enemy' || prev.turnStarted) {
-    return prev;
-  }
-  const state = cloneState(prev);
-  state.turnStarted = true;
-  resolveEnemyPhase(state, rng);
-  state.enemyActedThisTurn = true;
-  if (state.outcome === 'ongoing') {
-    state.turnOwner = 'player';
-  }
-  if (state.log.length > 200) {
-    state.log = state.log.slice(-200);
-  }
-  return state;
+):
+  | { ok: true; state: ActiveBattleState; beats: CombatBeat[] }
+  | { ok: false; error: string } {
+  return executeCombatRound(prev, action, rng);
 }
 
 export function resolveBattleSettlement(
   state: ActiveBattleState
 ): CombatResolutionSummary {
   const outcome = state.outcome === 'victory' ? 'victory' : 'defeat';
-  const emboldenedRefund =
-    outcome === 'victory' && (state.encounterType === 'procedural' || state.isReplay);
+  const isReplay = Boolean(state.isReplay);
+  const emboldenedRefund = outcome === 'victory' && state.encounterType === 'procedural';
 
+  let bpSpent = state.bpSpent;
   let nextBp = state.startingBp;
-  if (emboldenedRefund) {
+  if (isReplay) {
+    bpSpent = 0;
     nextBp = state.startingBp;
-  } else if (outcome === 'defeat' && state.encounterType === 'saga') {
-    nextBp = 0;
+  } else if (emboldenedRefund) {
+    nextBp = state.startingBp;
   } else {
     nextBp = Math.max(0, state.startingBp - state.bpSpent);
   }
@@ -1689,9 +2020,9 @@ export function resolveBattleSettlement(
     outcome,
     defeatReason: outcome === 'defeat' ? state.defeatReason : undefined,
     encounterType: state.encounterType,
-    isReplay: state.isReplay,
+    isReplay,
     emboldenedRefund,
-    bpSpent: state.bpSpent,
+    bpSpent,
     bpDelta: nextBp - state.startingBp,
     nextBp,
     zeniDelta,
