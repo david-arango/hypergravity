@@ -338,6 +338,7 @@ export interface CombatBeat {
   enemyAnim: 'idle' | 'attack' | 'guard' | 'hit' | 'ultimate';
   beamColor?: string;
   beamCoreColor?: string;
+  beamDirection?: 'player_to_enemy' | 'enemy_to_player';
   beamLabel?: string;
   popups: CombatPopupEvent[];
   stateAfter: ActiveBattleState;

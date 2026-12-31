@@ -22,6 +22,8 @@ import {
 } from '../utils/combatEngine';
 import { createInitialFighter, STARTER_APPEARANCE } from '../utils/progressionMath';
 import { CombatStage } from '../components/battle/CombatStage';
+import { ProceduralEnemySVG } from '../components/battle/ProceduralEnemySVG';
+import { getBossById } from '../data/sagaBosses';
 import { getTechniqueById } from '../data/techniquesCatalog';
 
 const FIXED_NO_DODGE_NO_CRIT = () => 0.99;
@@ -515,3 +517,331 @@ describe('CombatStage SSR rendering', () => {
     expect(medHtml).toContain('Channeling Deep Meditation (2 turns left) — Continue');
   });
 });
+
+describe('Procedural Enemy & Reverse Beam VFX Parity', () => {
+  const baseForms = [{ index: 0, name: 'Base', shortTag: 'BASE', powerMult: 1, auraColor: '#f59e0b' }];
+
+  it('renders ProceduralEnemySVG VFX overlays across idle, attack, guard, hit, and ultimate states', () => {
+    const idleHtml = renderToStaticMarkup(
+      React.createElement(ProceduralEnemySVG, {
+        tier: 2,
+        archetype: 'ki_caster',
+        variant: 1,
+        actionState: 'idle',
+      })
+    );
+    expect(idleHtml).toContain('anim-float');
+    expect(idleHtml).not.toContain('data-vfx="enemy-');
+
+    const attackHtml = renderToStaticMarkup(
+      React.createElement(ProceduralEnemySVG, {
+        tier: 2,
+        archetype: 'bruiser',
+        actionState: 'attack',
+      })
+    );
+    expect(attackHtml).toContain('data-vfx="enemy-attack-lines"');
+    expect(attackHtml).toContain('translate(-10px, 2px)');
+
+    const guardHtml = renderToStaticMarkup(
+      React.createElement(ProceduralEnemySVG, {
+        tier: 2,
+        archetype: 'tank',
+        actionState: 'guard',
+      })
+    );
+    expect(guardHtml).toContain('data-vfx="enemy-guard-dome"');
+    expect(guardHtml).toContain('translate(4px, 0px)');
+
+    const hitHtml = renderToStaticMarkup(
+      React.createElement(ProceduralEnemySVG, {
+        tier: 2,
+        archetype: 'speedster',
+        actionState: 'hit',
+      })
+    );
+    expect(hitHtml).toContain('data-vfx="enemy-hit-burst"');
+    expect(hitHtml).toContain('anim-shake');
+    expect(hitHtml).toContain('brightness(1.65)');
+
+    const ultimateHtml = renderToStaticMarkup(
+      React.createElement(ProceduralEnemySVG, {
+        tier: 2,
+        archetype: 'ki_caster',
+        actionState: 'ultimate',
+      })
+    );
+    expect(ultimateHtml).toContain('data-vfx="enemy-ultimate-ring"');
+    expect(ultimateHtml).toContain('data-vfx="enemy-ultimate-orb"');
+    expect(ultimateHtml).toContain('scale(1.05)');
+    expect(ultimateHtml).toContain('drop-shadow(0 0 18px');
+  });
+
+  it('emits reverse beam metadata across ki_caster 3-turn cycle and faster-enemy opening strike', () => {
+    const init = createInitialBattleState({
+      battleId: 'b_vfx_ki_caster',
+      encounterType: 'procedural',
+      enemyTier: 2,
+      enemyArchetype: 'ki_caster',
+      enemyName: 'Void Mystic',
+      enemyPowerLevel: 12,
+      enemyAttributes: { str: 5, spd: 8, end: 80, ki: 10 },
+      playerName: 'Aria',
+      playerPowerLevel: 12,
+      playerAttributes: { str: 5, spd: 12, end: 80, ki: 10 },
+      playerLineage: 'primal',
+      equippedTechIds: ['tech_savage_slam'],
+      unlockedForms: baseForms,
+      playerBp: 300,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    if (!init.ok) throw new Error(init.error);
+
+    let state = engageBattle(init.state, FIXED_NO_DODGE_NO_CRIT).state;
+    const enemyBeats = [];
+    for (let turn = 0; turn < 3; turn++) {
+      const round = executeCombatRound(state, { type: 'guard' }, FIXED_NO_DODGE_NO_CRIT);
+      if (!round.ok) throw new Error(round.error);
+      state = round.state;
+      const eBeat = round.beats.find((b) => b.actor === 'enemy');
+      if (!eBeat) throw new Error(`Missing enemy beat on turn ${turn + 1}`);
+      enemyBeats.push(eBeat);
+    }
+
+    expect(enemyBeats[0].title).toContain('Void Blast');
+    expect(enemyBeats[0].beamColor).toBe('#a855f7');
+    expect(enemyBeats[0].beamCoreColor).toBe('#fae8ff');
+    expect(enemyBeats[0].beamDirection).toBe('enemy_to_player');
+    expect(enemyBeats[0].enemyAnim).toBe('attack');
+
+    expect(enemyBeats[1].title).toContain('Focused Beam');
+    expect(enemyBeats[1].beamColor).toBe('#a855f7');
+    expect(enemyBeats[1].beamCoreColor).toBe('#fae8ff');
+    expect(enemyBeats[1].beamDirection).toBe('enemy_to_player');
+    expect(enemyBeats[1].enemyAnim).toBe('attack');
+
+    expect(enemyBeats[2].title).toContain('Starburst Barrage');
+    expect(enemyBeats[2].beamColor).toBe('#e879f9');
+    expect(enemyBeats[2].beamCoreColor).toBe('#ffffff');
+    expect(enemyBeats[2].beamDirection).toBe('enemy_to_player');
+    expect(enemyBeats[2].enemyAnim).toBe('ultimate');
+
+    // Faster ki_caster opening strike emits reverse beam on engageBattle
+    const fastInit = createInitialBattleState({
+      battleId: 'b_vfx_ki_open',
+      encounterType: 'procedural',
+      enemyTier: 2,
+      enemyArchetype: 'ki_caster',
+      enemyName: 'Astral Oracle',
+      enemyPowerLevel: 12,
+      enemyAttributes: { str: 5, spd: 30, end: 80, ki: 10 },
+      playerName: 'Aria',
+      playerPowerLevel: 12,
+      playerAttributes: { str: 5, spd: 8, end: 80, ki: 10 },
+      playerLineage: 'primal',
+      equippedTechIds: ['tech_savage_slam'],
+      unlockedForms: baseForms,
+      playerBp: 300,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    if (!fastInit.ok) throw new Error(fastInit.error);
+    const engaged = engageBattle(fastInit.state, FIXED_NO_DODGE_NO_CRIT);
+    expect(engaged.beats).toHaveLength(1);
+    expect(engaged.beats[0].actionKind).toBe('enemy_opening');
+    expect(engaged.beats[0].beamColor).toBe('#a855f7');
+    expect(engaged.beats[0].beamDirection).toBe('enemy_to_player');
+  });
+
+  it('emits gold reverse beam for Bandit ki_caster', () => {
+    const init = createInitialBattleState({
+      battleId: 'b_vfx_bandit_caster',
+      encounterType: 'procedural',
+      enemyTier: 2,
+      enemyArchetype: 'ki_caster',
+      isBandit: true,
+      banditPurseZeni: 250,
+      enemyName: 'Bandit Mystic',
+      enemyPowerLevel: 12,
+      enemyAttributes: { str: 5, spd: 6, end: 80, ki: 10 },
+      playerName: 'Aria',
+      playerPowerLevel: 12,
+      playerAttributes: { str: 5, spd: 12, end: 80, ki: 10 },
+      playerLineage: 'primal',
+      equippedTechIds: ['tech_savage_slam'],
+      unlockedForms: baseForms,
+      playerBp: 300,
+      playerZeni: 100,
+      prSurgeStacks: 0,
+    });
+    if (!init.ok) throw new Error(init.error);
+
+    const active = engageBattle(init.state, FIXED_NO_DODGE_NO_CRIT).state;
+    const round = executeCombatRound(active, { type: 'guard' }, FIXED_NO_DODGE_NO_CRIT);
+    if (!round.ok) throw new Error(round.error);
+    const eBeat = round.beats.find((b) => b.actor === 'enemy');
+    expect(eBeat?.beamColor).toBe('#facc15');
+    expect(eBeat?.beamCoreColor).toBe('#fef9c3');
+    expect(eBeat?.beamDirection).toBe('enemy_to_player');
+  });
+
+  it('keeps beams off tank fortify guard turns and bruiser melee intents', () => {
+    const tankInit = createInitialBattleState({
+      battleId: 'b_vfx_tank',
+      encounterType: 'procedural',
+      enemyTier: 2,
+      enemyArchetype: 'tank',
+      enemyName: 'Bastion Golem',
+      enemyPowerLevel: 12,
+      enemyAttributes: { str: 5, spd: 6, end: 80, ki: 5 },
+      playerName: 'Aria',
+      playerPowerLevel: 12,
+      playerAttributes: { str: 5, spd: 12, end: 80, ki: 10 },
+      playerLineage: 'primal',
+      equippedTechIds: ['tech_savage_slam'],
+      unlockedForms: baseForms,
+      playerBp: 300,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    if (!tankInit.ok) throw new Error(tankInit.error);
+    let tankState = engageBattle(tankInit.state, FIXED_NO_DODGE_NO_CRIT).state;
+    // Turn 1: Shield Bash; Turn 2: Iron Guard (fortify)
+    const t1 = executeCombatRound(tankState, { type: 'guard' }, FIXED_NO_DODGE_NO_CRIT);
+    if (!t1.ok) throw new Error(t1.error);
+    tankState = t1.state;
+    const t2 = executeCombatRound(tankState, { type: 'guard' }, FIXED_NO_DODGE_NO_CRIT);
+    if (!t2.ok) throw new Error(t2.error);
+    const guardBeat = t2.beats.find((b) => b.actor === 'enemy');
+    expect(guardBeat?.title).toContain('Iron Guard');
+    expect(guardBeat?.enemyAnim).toBe('guard');
+    expect(guardBeat?.beamColor).toBeUndefined();
+
+    const bruiserInit = createInitialBattleState({
+      battleId: 'b_vfx_bruiser',
+      encounterType: 'procedural',
+      enemyTier: 2,
+      enemyArchetype: 'bruiser',
+      enemyName: 'Titan Brawler',
+      enemyPowerLevel: 12,
+      enemyAttributes: { str: 5, spd: 6, end: 80, ki: 5 },
+      playerName: 'Aria',
+      playerPowerLevel: 12,
+      playerAttributes: { str: 5, spd: 12, end: 80, ki: 10 },
+      playerLineage: 'primal',
+      equippedTechIds: ['tech_savage_slam'],
+      unlockedForms: baseForms,
+      playerBp: 300,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    if (!bruiserInit.ok) throw new Error(bruiserInit.error);
+    const bActive = engageBattle(bruiserInit.state, FIXED_NO_DODGE_NO_CRIT).state;
+    const bRound = executeCombatRound(bActive, { type: 'guard' }, FIXED_NO_DODGE_NO_CRIT);
+    if (!bRound.ok) throw new Error(bRound.error);
+    const bBeat = bRound.beats.find((b) => b.actor === 'enemy');
+    expect(bBeat?.enemyAnim).toBe('attack');
+    expect(bBeat?.beamColor).toBeUndefined();
+  });
+
+  it('emits reverse beams only on ranged/ultimate Saga boss intents and forward beams on player techniques', () => {
+    const radok = getBossById('boss_radok');
+    const zeroth = getBossById('boss_zeroth');
+    if (!radok || !zeroth) throw new Error('Missing expected Saga bosses');
+
+    const radokInit = createInitialBattleState({
+      battleId: 'b_vfx_radok',
+      encounterType: 'saga',
+      bossId: radok.id,
+      isReplay: true,
+      enemyName: radok.name,
+      enemyPowerLevel: radok.recommendedLevel,
+      enemyAttributes: { str: 4, spd: 4, end: 80, ki: 4 },
+      minBpGate: radok.minBpGate,
+      bossIntents: radok.intents,
+      playerName: 'Aria',
+      playerPowerLevel: 20,
+      playerAttributes: { str: 8, spd: 20, end: 120, ki: 30 },
+      playerLineage: 'primal',
+      equippedTechIds: ['tech_savage_slam'],
+      unlockedForms: baseForms,
+      playerBp: 600,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    if (!radokInit.ok) throw new Error(radokInit.error);
+
+    let rState = engageBattle(radokInit.state, FIXED_NO_DODGE_NO_CRIT).state;
+    const radokBeats = [];
+    for (let i = 0; i < 5; i++) {
+      const action = i === 0 ? ({ type: 'technique', techId: 'tech_savage_slam' } as const) : ({ type: 'guard' } as const);
+      const round = executeCombatRound(rState, action, FIXED_NO_DODGE_NO_CRIT);
+      if (!round.ok) throw new Error(round.error);
+      if (i === 0) {
+        const pBeat = round.beats.find((b) => b.actor === 'player');
+        expect(pBeat?.beamColor).toBe(getTechniqueById('tech_savage_slam')?.beamColor);
+        expect(pBeat?.beamDirection).toBe('player_to_enemy');
+      }
+      const eBeat = round.beats.find((b) => b.actor === 'enemy');
+      if (!eBeat) throw new Error(`Missing Radok beat ${i}`);
+      radokBeats.push(eBeat);
+      rState = round.state;
+    }
+
+    // Pod Lunge (melee) -> no beam
+    expect(radokBeats[0].title).toContain('Pod Lunge');
+    expect(radokBeats[0].beamColor).toBeUndefined();
+    // Scouter Lock (fortify) -> guard, no beam
+    expect(radokBeats[2].title).toContain('Scouter Lock');
+    expect(radokBeats[2].enemyAnim).toBe('guard');
+    expect(radokBeats[2].beamColor).toBeUndefined();
+    // Double Sunday (ultimate) -> emerald reverse beam
+    expect(radokBeats[4].title).toContain('Double Sunday');
+    expect(radokBeats[4].enemyAnim).toBe('ultimate');
+    expect(radokBeats[4].beamColor).toBe('#10b981');
+    expect(radokBeats[4].beamDirection).toBe('enemy_to_player');
+
+    const zerothInit = createInitialBattleState({
+      battleId: 'b_vfx_zeroth',
+      encounterType: 'saga',
+      bossId: zeroth.id,
+      isReplay: true,
+      enemyName: zeroth.name,
+      enemyPowerLevel: zeroth.recommendedLevel,
+      enemyAttributes: { str: 5, spd: 5, end: 120, ki: 5 },
+      minBpGate: zeroth.minBpGate,
+      bossIntents: zeroth.intents,
+      playerName: 'Aria',
+      playerPowerLevel: 30,
+      playerAttributes: { str: 5, spd: 20, end: 180, ki: 20 },
+      playerLineage: 'primal',
+      equippedTechIds: ['tech_savage_slam'],
+      unlockedForms: baseForms,
+      playerBp: 1000,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    if (!zerothInit.ok) throw new Error(zerothInit.error);
+    let zState = engageBattle(zerothInit.state, FIXED_NO_DODGE_NO_CRIT).state;
+    const zerothBeats = [];
+    for (let i = 0; i < 5; i++) {
+      const round = executeCombatRound(zState, { type: 'guard' }, FIXED_NO_DODGE_NO_CRIT);
+      if (!round.ok) throw new Error(round.error);
+      const eBeat = round.beats.find((b) => b.actor === 'enemy');
+      if (!eBeat) throw new Error(`Missing Zeroth beat ${i}`);
+      zerothBeats.push(eBeat);
+      zState = round.state;
+    }
+
+    expect(zerothBeats[1].title).toContain('Piercing Beam');
+    expect(zerothBeats[1].beamColor).toBe('#f59e0b');
+    expect(zerothBeats[1].beamDirection).toBe('enemy_to_player');
+
+    expect(zerothBeats[4].title).toContain('Supernova Sphere');
+    expect(zerothBeats[4].enemyAnim).toBe('ultimate');
+    expect(zerothBeats[4].beamColor).toBe('#f59e0b');
+    expect(zerothBeats[4].beamDirection).toBe('enemy_to_player');
+  });
+});
+

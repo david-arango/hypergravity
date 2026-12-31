@@ -873,7 +873,53 @@ interface EnemyPhaseMeta {
   intentLabel: string;
   enemyAnim: CombatBeat['enemyAnim'];
   playerAnim: CombatBeat['playerAnim'];
+  beamColor?: string;
+  beamCoreColor?: string;
+  beamDirection?: CombatBeat['beamDirection'];
   popups: CombatPopupEvent[];
+}
+
+const RANGED_BOSS_INTENT_PATTERN =
+  /\b(beam|blast|volley|salvo|cannon|nova|ray|orb|sphere|sunday|breaker)\b/i;
+
+function resolveEnemyBeamVfx(
+  state: ActiveBattleState,
+  intentType: EnemyIntentType,
+  intentLabel: string
+): { beamColor: string; beamCoreColor: string; beamDirection: 'enemy_to_player' } | null {
+  if (intentType === 'fortify') return null;
+
+  if (state.enemy.isBoss) {
+    const isRanged =
+      intentType === 'ultimate' || RANGED_BOSS_INTENT_PATTERN.test(intentLabel);
+    if (!isRanged) return null;
+    switch (state.bossId) {
+      case 'boss_radok':
+        return { beamColor: '#10b981', beamCoreColor: '#d1fae5', beamDirection: 'enemy_to_player' };
+      case 'boss_nappor':
+        return { beamColor: '#f97316', beamCoreColor: '#fef08a', beamDirection: 'enemy_to_player' };
+      case 'boss_ginyar':
+        return { beamColor: '#ef4444', beamCoreColor: '#fecaca', beamDirection: 'enemy_to_player' };
+      case 'boss_vex':
+        return { beamColor: '#38bdf8', beamCoreColor: '#fef08a', beamDirection: 'enemy_to_player' };
+      case 'boss_zeroth':
+        return { beamColor: '#f59e0b', beamCoreColor: '#fffbeb', beamDirection: 'enemy_to_player' };
+      default:
+        return { beamColor: '#ef4444', beamCoreColor: '#fef08a', beamDirection: 'enemy_to_player' };
+    }
+  }
+
+  if (state.enemy.archetype === 'ki_caster' || intentType === 'ultimate') {
+    if (state.isBandit) {
+      return { beamColor: '#facc15', beamCoreColor: '#fef9c3', beamDirection: 'enemy_to_player' };
+    }
+    if (intentType === 'ultimate') {
+      return { beamColor: '#e879f9', beamCoreColor: '#ffffff', beamDirection: 'enemy_to_player' };
+    }
+    return { beamColor: '#a855f7', beamCoreColor: '#fae8ff', beamDirection: 'enemy_to_player' };
+  }
+
+  return null;
 }
 
 function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): EnemyPhaseMeta {
@@ -1108,11 +1154,13 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): EnemyPh
       state.defeatReason = 'hp';
       player.isGuarding = false;
       player.buffs.activeGuardBlockPct = 0;
+      const beamVfx = resolveEnemyBeamVfx(state, intentType, intentLabel);
       return {
         intentType,
         intentLabel,
         enemyAnim: intentType === 'ultimate' ? 'ultimate' : 'attack',
         playerAnim: 'hit',
+        ...(beamVfx ?? {}),
         popups,
       };
     }
@@ -1124,11 +1172,13 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): EnemyPh
   player.isGuarding = false;
   player.buffs.activeGuardBlockPct = 0;
 
+  const beamVfx = resolveEnemyBeamVfx(state, intentType, intentLabel);
   return {
     intentType,
     intentLabel,
     enemyAnim: intentType === 'ultimate' ? 'ultimate' : 'attack',
     playerAnim: anyBlocked && !anyHitLanded ? 'guard' : anyHitLanded ? 'hit' : 'idle',
+    ...(beamVfx ?? {}),
     popups,
   };
 }
@@ -1313,6 +1363,14 @@ export function engageBattle(
       subtitle: 'Enemy Initiative!',
       playerAnim: enemyMeta.playerAnim,
       enemyAnim: enemyMeta.enemyAnim,
+      ...(enemyMeta.beamColor
+        ? {
+            beamColor: enemyMeta.beamColor,
+            beamCoreColor: enemyMeta.beamCoreColor,
+            beamDirection: enemyMeta.beamDirection,
+            beamLabel: enemyMeta.intentLabel,
+          }
+        : {}),
       popups: enemyMeta.popups,
       stateAfter: cloneState(state),
     });
@@ -1376,6 +1434,14 @@ export function executeCombatRound(
         subtitle: 'Enemy Turn',
         playerAnim: enemyMeta.playerAnim,
         enemyAnim: enemyMeta.enemyAnim,
+        ...(enemyMeta.beamColor
+          ? {
+              beamColor: enemyMeta.beamColor,
+              beamCoreColor: enemyMeta.beamCoreColor,
+              beamDirection: enemyMeta.beamDirection,
+              beamLabel: enemyMeta.intentLabel,
+            }
+          : {}),
         popups: enemyMeta.popups,
         stateAfter: cloneState(state),
       });
@@ -1964,6 +2030,7 @@ export function executeCombatRound(
         ? {
             beamColor: tech.beamColor,
             beamCoreColor: tech.beamCoreColor,
+            beamDirection: 'player_to_enemy' as const,
             beamLabel: tech.shortName,
           }
         : {}),

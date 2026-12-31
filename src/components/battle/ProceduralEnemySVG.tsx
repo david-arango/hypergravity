@@ -7,7 +7,7 @@ export interface ProceduralEnemySVGProps {
   variant?: EnemyModelVariant;
   isBandit?: boolean;
   size?: number;
-  actionState?: 'idle' | 'attack' | 'hit' | 'guard';
+  actionState?: 'idle' | 'attack' | 'hit' | 'guard' | 'ultimate';
 }
 
 const INK = '#0b0e14';
@@ -89,6 +89,8 @@ export const ProceduralEnemySVG: React.FC<ProceduralEnemySVGProps> = ({
   const lungeTransform =
     actionState === 'attack'
       ? 'translate(-10px, 2px) scale(1.03)'
+      : actionState === 'ultimate'
+      ? 'scale(1.05)'
       : actionState === 'guard'
       ? 'translate(4px, 0px)'
       : 'none';
@@ -113,6 +115,8 @@ export const ProceduralEnemySVG: React.FC<ProceduralEnemySVGProps> = ({
         filter:
           actionState === 'hit'
             ? 'brightness(1.65) contrast(1.15)'
+            : actionState === 'ultimate'
+            ? `drop-shadow(0 0 18px ${pal.glow})`
             : tier >= 4
             ? `drop-shadow(0 0 12px ${pal.glow}55)`
             : 'none',
@@ -120,7 +124,7 @@ export const ProceduralEnemySVG: React.FC<ProceduralEnemySVGProps> = ({
     >
       <defs>
         <radialGradient id={`bg-${uid}`} cx="50%" cy="54%" r="52%">
-          <stop offset="0%" stopColor={pal.glow} stopOpacity={0.18 + tier * 0.07} />
+          <stop offset="0%" stopColor={pal.glow} stopOpacity={actionState === 'ultimate' ? 0.55 : 0.18 + tier * 0.07} />
           <stop offset="65%" stopColor={pal.glow} stopOpacity="0.06" />
           <stop offset="100%" stopColor={pal.glow} stopOpacity="0" />
         </radialGradient>
@@ -152,6 +156,19 @@ export const ProceduralEnemySVG: React.FC<ProceduralEnemySVGProps> = ({
             fillOpacity={tier >= 4 ? 0.18 : 0.1}
             stroke={pal.glow}
             strokeWidth={tier >= 4 ? 2 : 1.4}
+          />
+        </g>
+      )}
+
+      {/* Back Energy Ring on Ultimate */}
+      {actionState === 'ultimate' && (
+        <g data-vfx="enemy-ultimate-ring" opacity="0.92">
+          <polygon
+            points="140,18 162,76 226,48 188,108 258,126 196,158 242,216 176,204 186,274 140,224 94,274 104,204 38,216 84,158 22,126 92,108 54,48 118,76"
+            fill={pal.glow}
+            fillOpacity="0.24"
+            stroke={pal.glow}
+            strokeWidth="2.5"
           />
         </g>
       )}
@@ -569,10 +586,60 @@ export const ProceduralEnemySVG: React.FC<ProceduralEnemySVGProps> = ({
 
       {/* Attack Speed Lines */}
       {actionState === 'attack' && (
-        <g stroke="#f8fafc" strokeWidth="3.5" strokeLinecap="round" opacity="0.92">
+        <g data-vfx="enemy-attack-lines" stroke="#f8fafc" strokeWidth="3.5" strokeLinecap="round" opacity="0.92">
           <path d="M22 108 L76 122" />
           <path d="M12 156 L82 156" />
           <path d="M28 206 L74 190" />
+          <path d="M62 84 L38 66" stroke={pal.glow} strokeWidth="4" />
+        </g>
+      )}
+
+      {/* Guard Barrier Dome */}
+      {actionState === 'guard' && (
+        <g data-vfx="enemy-guard-dome">
+          <polygon
+            points="140,42 232,96 232,232 140,286 48,232 48,96"
+            fill="#38bdf8"
+            fillOpacity="0.16"
+            stroke="#67e8f9"
+            strokeWidth="4"
+          />
+          <polygon
+            points="140,58 216,104 216,222 140,268 64,222 64,104"
+            fill="none"
+            stroke="#f8fafc"
+            strokeWidth="2"
+            strokeDasharray="10 8"
+            opacity="0.7"
+          />
+          <path d="M74 114 L118 82" stroke="#f8fafc" strokeWidth="4" strokeLinecap="round" opacity="0.55" />
+        </g>
+      )}
+
+      {/* Hit Star Burst */}
+      {actionState === 'hit' && (
+        <g data-vfx="enemy-hit-burst">
+          <polygon
+            points="116,112 134,142 170,130 144,158 176,184 136,178 128,216 112,180 72,186 100,158 76,128 110,142"
+            fill="#fef08a"
+            stroke={INK}
+            strokeWidth="3.5"
+          />
+          <circle cx="122" cy="160" r="16" fill="#ffffff" />
+        </g>
+      )}
+
+      {/* Ultimate Charge Sphere */}
+      {actionState === 'ultimate' && (
+        <g data-vfx="enemy-ultimate-orb">
+          <circle cx="66" cy="156" r="34" fill={pal.glow} fillOpacity="0.35" />
+          <circle cx="66" cy="156" r="24" fill={`url(#orb-${uid})`} stroke="#fff7ed" strokeWidth="3" />
+          <path
+            d="M40 132 L26 118 M92 130 L104 116 M42 182 L28 196 M90 184 L104 198"
+            stroke="#fef08a"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+          />
         </g>
       )}
 
