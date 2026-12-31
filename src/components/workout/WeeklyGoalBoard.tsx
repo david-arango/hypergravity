@@ -10,6 +10,7 @@ import {
   Swords,
 } from 'lucide-react';
 import { EncounterSlot, FighterProfile } from '../../types/game';
+import { hasActionableEncounter } from '../../utils/encounterEngine';
 import { getNextMondayResetMs } from '../../utils/progressionMath';
 
 interface WeeklyGoalBoardProps {
@@ -81,7 +82,7 @@ export const WeeklyGoalBoard: React.FC<WeeklyGoalBoardProps> = ({
   }, [targetSlots, unlockedSlots, fighter.activeEncounters]);
 
   const activeEncounterCount = (fighter.activeEncounters || []).filter(
-    (e) => e.status === 'active'
+    hasActionableEncounter
   ).length;
 
   return (
@@ -143,15 +144,23 @@ export const WeeklyGoalBoard: React.FC<WeeklyGoalBoardProps> = ({
               style={{
                 padding: '9px 10px',
                 borderRadius: 8,
-                border: `2px solid ${unlocked ? 'var(--border-bright)' : 'var(--border-steel)'}`,
-                background: unlocked ? 'rgba(15, 23, 35, 0.95)' : 'var(--bg-input)',
+                border: `2px solid ${unlocked ? 'var(--accent-sky)' : 'var(--border-steel)'}`,
+                background: unlocked ? 'rgba(56, 189, 248, 0.08)' : 'var(--bg-input)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 6,
               }}
             >
               <div className="hg-between" style={{ gap: 6 }}>
-                <span className="font-mono hg-text-xs hg-muted">SLOT {idx + 1}</span>
+                <span
+                  className="font-mono hg-text-xs"
+                  style={{
+                    color: unlocked ? 'var(--accent-sky)' : 'var(--text-muted)',
+                    fontWeight: unlocked ? 700 : 400,
+                  }}
+                >
+                  SLOT {idx + 1}
+                </span>
                 {encounter?.isPrOverride && (
                   <span className="hg-badge hg-badge-amber" style={{ fontSize: '0.62rem' }}>
                     PR Override
@@ -167,16 +176,6 @@ export const WeeklyGoalBoard: React.FC<WeeklyGoalBoardProps> = ({
                       {pill.label}
                     </span>
                   </span>
-                  {encounter?.status === 'active' && onOpenRadar && (
-                    <button
-                      type="button"
-                      className="hg-btn hg-btn-sm hg-btn-cyan"
-                      style={{ width: '100%', minHeight: 30, fontSize: '0.72rem' }}
-                      onClick={onOpenRadar}
-                    >
-                      Open Radar
-                    </button>
-                  )}
                 </div>
               ) : unlocked ? (
                 <span className="hg-badge hg-badge-emerald" style={{ width: 'fit-content' }}>

@@ -96,10 +96,10 @@ import {
   loadCarryoverPreferences,
   saveCarryoverPreferences,
 } from './utils/characterReset';
-import { openLootCache } from './utils/encounterEngine';
+import { hasActionableEncounter, openLootCache } from './utils/encounterEngine';
 import { isLegacyFighterProfile, purchaseCapsuleShopOffer } from './utils/shopPurchase';
-import { getDiscountedPrice, getSalvageValue } from './data/equipmentCatalog';
-import { COSMETIC_ARMOR_POOL, getCosmeticById } from './data/cosmeticsCatalog';
+import { getDiscountedPrice, SALVAGE_RATE } from './data/equipmentCatalog';
+import { COSMETIC_ARMOR_POOL, getCosmeticById, parseScarShopId } from './data/cosmeticsCatalog';
 import { getBossById } from './data/sagaBosses';
 import { getTechniqueById as getSignatureMoveById } from './data/techniquesCatalog';
 import { FighterAvatarSVG } from './components/avatar/FighterAvatarSVG';
@@ -112,6 +112,7 @@ import { ActiveWorkoutSession } from './components/workout/ActiveWorkoutSession'
 import { WorkoutPowerUpModal } from './components/workout/WorkoutPowerUpModal';
 import { ScouterAnalytics } from './components/analytics/ScouterAnalytics';
 import { RadarHub } from './components/battle/RadarHub';
+import { WanderingMerchantPage } from './components/battle/WanderingMerchantPage';
 import { CombatCompletionPayload, CombatStage } from './components/battle/CombatStage';
 import { hydrateTemplateExercises } from './utils/workoutHydration';
 
@@ -178,6 +179,7 @@ export default function App() {
     useState<WorkoutRewardCalculation | null>(null);
 
   const [activeDuel, setActiveDuel] = useState<ActiveDuel | null>(null);
+  const [activeMerchantSlotId, setActiveMerchantSlotId] = useState<string | null>(null);
   const [battleTurnLocked, setBattleTurnLocked] = useState(false);
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
@@ -834,6 +836,8 @@ export default function App() {
       zeni: next.zeni,
       unlockedEquipment: next.unlockedEquipment,
       unlockedCosmetics: next.unlockedCosmetics,
+      unlockedScars: next.unlockedScars,
+      unlockedAuras: next.unlockedAuras,
       capsuleShop: next.capsuleShop,
     });
     showToast(res.message);
@@ -955,7 +959,7 @@ export default function App() {
       setActiveDraft(null);
       setShowActiveSession(false);
       setPowerUpReward(reward);
-      setActiveTab('deck');
+      setActiveTab('gym');
     } catch (err) {
       console.error(err);
       showToast('Could not save workout. Check connection and retry.');
@@ -1024,6 +1028,7 @@ export default function App() {
         : slot
     );
     await patchFighterProfile(fighter.uid, { activeEncounters: nextEncounters });
+    setActiveMerchantSlotId((curr) => (curr === slotId ? null : curr));
     showToast('Wandering Merchant dismissed.');
   };
 
@@ -1037,8 +1042,11 @@ export default function App() {
 
     let nextZeni = fighter.zeni - price;
     let nextBeans = fighter.recoveryBeans;
-    let nextEquipment = [...fighter.unlockedEquipment];
-    let nextCosmetics = [...fighter.unlockedCosmetics];
+    const nextEquipment = [...fighter.unlockedEquipment];
+    const nextCosmetics = [...fighter.unlockedCosmetics];
+    const nextScars = [...fighter.unlockedScars];
+    const nextAuras = [...fighter.unlockedAuras];
+    const dupSalvage = Math.round(offer.basePriceZeni * SALVAGE_RATE);
     let msg = `Purchased ${offer.name}`;
 
     if (offer.kind === 'bean') {
@@ -1046,29 +1054,49 @@ export default function App() {
       msg = 'Acquired rare Recovery Bean!';
     } else if (offer.kind === 'equipment') {
       if (nextEquipment.includes(offer.itemId)) {
-        const salvage = getSalvageValue(offer.rarity);
-        nextZeni += salvage;
-        msg = `Duplicate ${offer.name} salvaged for +${salvage} Zeni.`;
+        nextZeni += dupSalvage;
+        msg = `Duplicate ${offer.name} salvaged for +${dupSalvage} Zeni.`;
       } else {
         nextEquipment.push(offer.itemId);
       }
     } else {
-      if (nextCosmetics.includes(offer.itemId)) {
-        const salvage = getSalvageValue(offer.rarity);
-        nextZeni += salvage;
-        msg = `Duplicate ${offer.name} salvaged for +${salvage} Zeni.`;
+      const scarId = parseScarShopId(offer.itemId);
+      const cosItem = getCosmeticById(offer.itemId);
+      if (scarId) {
+        if (nextScars.includes(scarId)) {
+          nextZeni += dupSalvage;
+          msg = `Duplicate ${offer.name} salvaged for +${dupSalvage} Zeni.`;
+        } else {
+          nextScars.push(scarId);
+          msg = `Purchased ${offer.name}! Equip it in Restyle.`;
+        }
+      } else if (cosItem?.slot === 'aura') {
+        if (nextAuras.includes(offer.itemId)) {
+          nextZeni += dupSalvage;
+          msg = `Duplicate ${offer.name} salvaged for +${dupSalvage} Zeni.`;
+        } else {
+          nextAuras.push(offer.itemId);
+          msg = `Purchased ${offer.name}! Equip it in Restyle.`;
+        }
+      } else if (nextCosmetics.includes(offer.itemId)) {
+        nextZeni += dupSalvage;
+        msg = `Duplicate ${offer.name} salvaged for +${dupSalvage} Zeni.`;
       } else {
         nextCosmetics.push(offer.itemId);
       }
     }
 
+    let resolvedNow = false;
     const nextEncounters = fighter.activeEncounters.map((slot) => {
       if (slot.id !== slotId || !slot.merchant) return slot;
       const updatedOffers = slot.merchant.offers.map((o) =>
         o.slotId === offer.slotId ? { ...o, purchased: true } : o
       );
+      const allPurchased = updatedOffers.every((o) => o.purchased);
+      if (allPurchased) resolvedNow = true;
       return {
         ...slot,
+        status: allPurchased ? ('resolved' as const) : slot.status,
         merchant: {
           ...slot.merchant,
           offers: updatedOffers,
@@ -1081,9 +1109,16 @@ export default function App() {
       recoveryBeans: nextBeans,
       unlockedEquipment: nextEquipment,
       unlockedCosmetics: nextCosmetics,
+      unlockedScars: nextScars,
+      unlockedAuras: nextAuras,
       activeEncounters: nextEncounters,
     });
-    showToast(msg);
+    if (resolvedNow) {
+      setActiveMerchantSlotId((curr) => (curr === slotId ? null : curr));
+      showToast(`${msg} All wares sold — merchant departed.`);
+    } else {
+      showToast(msg);
+    }
   };
 
   const handleOpenLootCache = async (slotId: string) => {
@@ -1387,7 +1422,10 @@ export default function App() {
     }
     setSettingsOpen(false);
     if (target !== 'gym') setShowActiveSession(false);
-    if (target !== 'radar') setActiveDuel(null);
+    if (target !== 'radar') {
+      setActiveDuel(null);
+      setActiveMerchantSlotId(null);
+    }
     setActiveTab(target);
   };
   const nextMilestone = getNextTransformationMilestone(
@@ -1401,7 +1439,17 @@ export default function App() {
     100,
     Math.round((fighter.workoutsThisWeek / fighter.weeklyTarget) * 100)
   );
-  const bpReadyCount = fighter.battlePoints >= 200;
+  const pendingEncounterCount = (fighter.activeEncounters || []).filter(
+    hasActionableEncounter
+  ).length;
+  const activeMerchantSlot = activeMerchantSlotId
+    ? (fighter.activeEncounters || []).find(
+        (slot) =>
+          slot.id === activeMerchantSlotId &&
+          slot.kind === 'merchant' &&
+          hasActionableEncounter(slot)
+      ) ?? null
+    : null;
 
   const deckStatusBadge = (() => {
     if (evalState.status === 'frozen') {
@@ -1422,11 +1470,11 @@ export default function App() {
     };
   })();
 
-  const isDeckActive = activeTab === 'deck' && !showActiveSession && !activeDuel;
+  const isDeckActive = activeTab === 'deck' && !showActiveSession && !activeDuel && !activeMerchantSlot;
   const isGymActive = activeTab === 'gym' || showActiveSession;
-  const isRadarActive = activeTab === 'radar' || Boolean(activeDuel);
-  const isShopActive = activeTab === 'shop' && !showActiveSession && !activeDuel;
-  const isStatsActive = activeTab === 'stats' && !showActiveSession && !activeDuel;
+  const isRadarActive = activeTab === 'radar' || Boolean(activeDuel) || Boolean(activeMerchantSlot);
+  const isShopActive = activeTab === 'shop' && !showActiveSession && !activeDuel && !activeMerchantSlot;
+  const isStatsActive = activeTab === 'stats' && !showActiveSession && !activeDuel && !activeMerchantSlot;
 
   return (
     <div className="hg-shell">
@@ -1686,11 +1734,11 @@ export default function App() {
         >
           <Swords size={20} />
           <span>Radar</span>
-          {bpReadyCount && !activeDuel && (
+          {pendingEncounterCount > 0 && !activeDuel && (
             <span
               className="hg-nav-dot"
-              title="200+ BP ready for Radar & Boss Sagas"
-              aria-label="Battle Points ready"
+              title={`${pendingEncounterCount} pending encounter${pendingEncounterCount === 1 ? '' : 's'} on Radar`}
+              aria-label="Pending Radar encounters"
             />
           )}
         </button>
@@ -1744,6 +1792,14 @@ export default function App() {
               setActiveDuel(null);
               setActiveTab('radar');
             }}
+          />
+        ) : activeMerchantSlot ? (
+          <WanderingMerchantPage
+            fighter={fighter}
+            slot={activeMerchantSlot}
+            onBuyOffer={handleBuyMerchantOffer}
+            onDismiss={handleDismissMerchant}
+            onBack={() => setActiveMerchantSlotId(null)}
           />
         ) : showActiveSession && activeDraft ? (
           <ActiveWorkoutSession
@@ -2131,6 +2187,7 @@ export default function App() {
                   setActiveDuel({ encounterSlot: slot, isReplay: false })
                 }
                 onFleeProceduralEncounter={handleFleeProceduralEncounter}
+                onOpenMerchant={(slotId) => setActiveMerchantSlotId(slotId)}
                 onBuyMerchantOffer={handleBuyMerchantOffer}
                 onDismissMerchant={handleDismissMerchant}
                 onOpenLootCache={handleOpenLootCache}

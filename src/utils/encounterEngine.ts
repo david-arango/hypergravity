@@ -29,6 +29,19 @@ export interface CosmeticDropCandidate {
   rarity: ItemRarity;
   source?: 'starter' | 'shop' | 'boss' | 'general';
   bossSourceId?: string;
+  priceZeni?: number;
+}
+
+export function hasActionableEncounter(slot: EncounterSlot): boolean {
+  if (slot.status !== 'active') return false;
+  if (slot.kind === 'merchant') {
+    return Boolean(
+      slot.merchant &&
+        !slot.merchant.dismissed &&
+        slot.merchant.offers.some((o) => !o.purchased)
+    );
+  }
+  return true;
 }
 
 export const ENEMY_TIER_RANGES: Record<EnemyTier, { minPl: number; maxPl: number | null; label: string }> = {
@@ -482,7 +495,7 @@ export function generateWanderingMerchant(params: {
         itemId: chosen.id,
         name: chosen.name,
         rarity: chosen.rarity,
-        basePriceZeni: RARITY_BASE_PRICES[chosen.rarity],
+        basePriceZeni: chosen.priceZeni ?? RARITY_BASE_PRICES[chosen.rarity],
         purchased: false,
       });
     }
@@ -564,7 +577,7 @@ export function generateWeeklyCapsuleShop(params: {
     }
   }
 
-  // 3 Cosmetic slots (Common - Rare; ZERO Recovery Beans)
+  // 3 Cosmetic slots (Common - Rare Armor, Scars & Auras; ZERO Recovery Beans)
   const capCosFallback = params.cosmeticPool.filter(
     (c) =>
       c.source !== 'starter' &&
@@ -585,7 +598,7 @@ export function generateWeeklyCapsuleShop(params: {
         itemId: chosen.id,
         name: chosen.name,
         rarity: chosen.rarity,
-        basePriceZeni: RARITY_BASE_PRICES[chosen.rarity],
+        basePriceZeni: chosen.priceZeni ?? RARITY_BASE_PRICES[chosen.rarity],
         purchased: false,
       });
     }
@@ -605,6 +618,7 @@ export function generateEncounterSlot(params: {
   ownedEquipmentIds: string[];
   ownedCosmeticIds: string[];
   cosmeticPool: CosmeticDropCandidate[];
+  merchantCosmeticPool?: CosmeticDropCandidate[];
   nowMs?: number;
   rng?: () => number;
 }): EncounterSlot {
@@ -662,7 +676,7 @@ export function generateEncounterSlot(params: {
         defeatedBossIds: params.defeatedBossIds,
         ownedEquipmentIds: params.ownedEquipmentIds,
         ownedCosmeticIds: params.ownedCosmeticIds,
-        cosmeticPool: params.cosmeticPool,
+        cosmeticPool: params.merchantCosmeticPool ?? params.cosmeticPool,
         rng,
       }),
     };

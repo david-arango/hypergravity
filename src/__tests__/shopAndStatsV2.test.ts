@@ -2,9 +2,20 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ScouterAnalytics } from '../components/analytics/ScouterAnalytics';
-import { getDiscountedPrice, getSalvageValue } from '../data/equipmentCatalog';
-import { COSMETIC_ARMOR_POOL } from '../data/cosmeticsCatalog';
-import { generateWeeklyCapsuleShop } from '../utils/encounterEngine';
+import { CapsuleShop } from '../components/avatar/CapsuleShop';
+import { WanderingMerchantPage } from '../components/battle/WanderingMerchantPage';
+import { getDiscountedPrice, SALVAGE_RATE } from '../data/equipmentCatalog';
+import {
+  CAPSULE_SHOP_COSMETIC_POOL,
+  COSMETIC_ARMOR_POOL,
+  parseScarShopId,
+  toScarShopId,
+} from '../data/cosmeticsCatalog';
+import {
+  generateWanderingMerchant,
+  generateWeeklyCapsuleShop,
+  hasActionableEncounter,
+} from '../utils/encounterEngine';
 import {
   createInitialFighter,
   evaluateFighterDecay,
@@ -12,7 +23,7 @@ import {
   STARTER_APPEARANCE,
 } from '../utils/progressionMath';
 import { isLegacyFighterProfile, purchaseCapsuleShopOffer } from '../utils/shopPurchase';
-import { FighterProfile } from '../types/game';
+import { EncounterSlot, FighterProfile } from '../types/game';
 
 function makeV2Fighter(overrides?: Partial<FighterProfile>): FighterProfile {
   const base = createInitialFighter({
@@ -48,14 +59,31 @@ describe('purchaseCapsuleShopOffer', () => {
   });
 
   it('applies Frost -15% discount and 30% duplicate salvage on owned cosmetic armor', () => {
-    const fighter = makeV2Fighter({ lineage: 'frost', zeni: 5000 });
-    const cosOffer = fighter.capsuleShop!.offers.find((o) => o.kind === 'cosmetic')!;
+    const fighter = makeV2Fighter({
+      lineage: 'frost',
+      zeni: 5000,
+      capsuleShop: {
+        weekKey: '2026-W53',
+        offers: [
+          {
+            slotId: 'cap_armor_dup',
+            kind: 'cosmetic',
+            itemId: 'top_gravity_tank',
+            name: 'Chamber Training Tank',
+            rarity: 'common',
+            basePriceZeni: 150,
+            purchased: false,
+          },
+        ],
+      },
+    });
+    const cosOffer = fighter.capsuleShop!.offers[0];
     const fighterWithOwned: FighterProfile = {
       ...fighter,
       unlockedCosmetics: [...fighter.unlockedCosmetics, cosOffer.itemId],
     };
     const expectedPrice = getDiscountedPrice(cosOffer.basePriceZeni, true);
-    const expectedSalvage = getSalvageValue(cosOffer.rarity);
+    const expectedSalvage = Math.round(cosOffer.basePriceZeni * SALVAGE_RATE);
 
     const res = purchaseCapsuleShopOffer(fighterWithOwned, cosOffer.slotId);
     expect(res.ok).toBe(true);
@@ -64,6 +92,48 @@ describe('purchaseCapsuleShopOffer', () => {
     expect(res.isDuplicate).toBe(true);
     expect(res.salvageZeni).toBe(expectedSalvage);
     expect(res.updatedFighter.zeni).toBe(5000 - expectedPrice + expectedSalvage);
+  });
+
+  it('unlocks scars and auras into unlockedScars/unlockedAuras at fixed prices', () => {
+    const fighter = makeV2Fighter({
+      zeni: 2000,
+      capsuleShop: {
+        weekKey: '2026-W53',
+        offers: [
+          {
+            slotId: 'cap_scar_1',
+            kind: 'cosmetic',
+            itemId: toScarShopId('brow_slash'),
+            name: 'Brow Slash',
+            rarity: 'uncommon',
+            basePriceZeni: 250,
+            purchased: false,
+          },
+          {
+            slotId: 'cap_aura_1',
+            kind: 'cosmetic',
+            itemId: 'aura_crimson',
+            name: 'Kaio Crimson',
+            rarity: 'rare',
+            basePriceZeni: 400,
+            purchased: false,
+          },
+        ],
+      },
+    });
+
+    const scarRes = purchaseCapsuleShopOffer(fighter, 'cap_scar_1');
+    expect(scarRes.ok).toBe(true);
+    if (!scarRes.ok) return;
+    expect(parseScarShopId(toScarShopId('brow_slash'))).toBe('brow_slash');
+    expect(scarRes.updatedFighter.unlockedScars).toContain('brow_slash');
+    expect(scarRes.updatedFighter.zeni).toBe(1750);
+
+    const auraRes = purchaseCapsuleShopOffer(scarRes.updatedFighter, 'cap_aura_1');
+    expect(auraRes.ok).toBe(true);
+    if (!auraRes.ok) return;
+    expect(auraRes.updatedFighter.unlockedAuras).toContain('aura_crimson');
+    expect(auraRes.updatedFighter.zeni).toBe(1350);
   });
 
   it('rejects unaffordable offers and hard-blocks Recovery Beans in Capsule Shop', () => {
@@ -139,14 +209,14 @@ describe('Monday rollover & weekly Capsule Shop invariants', () => {
     expect(evalRes.updatedFighter.capsuleShop?.offers.length).toBe(6);
     expect(evalRes.updatedFighter.capsuleShop?.offers.some((o) => o.kind === 'bean')).toBe(false);
 
-    // Confirm standalone generator also guarantees zero Beans.
+    // Confirm standalone generator also guarantees zero Beans and supports scars/auras pool.
     const freshShop = generateWeeklyCapsuleShop({
       weekKey: getIsoWeekKey(monday2Ms),
       uid: 'check-no-beans',
       ownedEquipmentIds: [],
       ownedCosmeticIds: [],
       defeatedBossIds: [],
-      cosmeticPool: COSMETIC_ARMOR_POOL,
+      cosmeticPool: CAPSULE_SHOP_COSMETIC_POOL,
     });
     expect(freshShop.offers.filter((o) => o.kind === 'equipment').length).toBe(3);
     expect(freshShop.offers.filter((o) => o.kind === 'cosmetic').length).toBe(3);
@@ -170,5 +240,64 @@ describe('Monday rollover & weekly Capsule Shop invariants', () => {
     expect(html).toContain('Adjust target in Settings');
     expect(html).not.toContain('>2×<');
     expect(html).not.toContain('>6×<');
+  });
+
+  it('renders cleaned CapsuleShop and dedicated WanderingMerchantPage with SVGs and previews', () => {
+    const nowMs = Date.UTC(2026, 11, 28, 12, 0, 0);
+    const fighter = makeV2Fighter({ zeni: 3000 });
+    const shopHtml = renderToStaticMarkup(
+      React.createElement(CapsuleShop, {
+        fighter,
+        nowMs,
+        onBuyOffer: () => {},
+      })
+    );
+    expect(shopHtml).toContain('data-visual="capsule-shop-svg"');
+    expect(shopHtml).toContain('Rotates in ');
+    expect(shopHtml).toContain('shop-preview-card');
+    expect(shopHtml).not.toContain('Manage Loadout in Deck');
+    expect(shopHtml).not.toContain('Equip in Deck');
+    expect(shopHtml).not.toContain('Recovery Beans never appear here');
+    expect(shopHtml).toContain('aria-label="Preview ');
+
+    const merchSlot: EncounterSlot = {
+      id: 'slot_merch_1',
+      weekKey: fighter.currentWeekKey,
+      slotIndex: 0,
+      kind: 'merchant',
+      isPrOverride: false,
+      status: 'active',
+      unlockedAtMs: nowMs,
+      merchant: generateWanderingMerchant({
+        id: 'merch_1',
+        defeatedBossIds: [],
+        ownedEquipmentIds: [],
+        ownedCosmeticIds: [],
+        cosmeticPool: COSMETIC_ARMOR_POOL,
+        rng: () => 0.4,
+      }),
+    };
+    expect(hasActionableEncounter(merchSlot)).toBe(true);
+    const soldOut: EncounterSlot = {
+      ...merchSlot,
+      merchant: {
+        ...merchSlot.merchant!,
+        offers: merchSlot.merchant!.offers.map((o) => ({ ...o, purchased: true })),
+      },
+    };
+    expect(hasActionableEncounter(soldOut)).toBe(false);
+
+    const merchHtml = renderToStaticMarkup(
+      React.createElement(WanderingMerchantPage, {
+        fighter,
+        slot: merchSlot,
+        onBuyOffer: () => {},
+        onDismiss: () => {},
+        onBack: () => {},
+      })
+    );
+    expect(merchHtml).toContain('data-visual="wandering-merchant-svg"');
+    expect(merchHtml).toContain('shop-preview-card');
+    expect(merchHtml).toContain('aria-label="Preview ');
   });
 });

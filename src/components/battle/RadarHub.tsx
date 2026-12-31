@@ -24,13 +24,13 @@ import {
   ShopStockOffer,
 } from '../../types/game';
 import { SAGA_BOSSES } from '../../data/sagaBosses';
-import { getDiscountedPrice } from '../../data/equipmentCatalog';
 import { getAttributeLevels } from '../../utils/progressionMath';
 import {
   getBattleEntryBpCost,
   MODIFIER_DEFINITIONS,
   validateCombatLoadout,
 } from '../../utils/combatEngine';
+import { hasActionableEncounter } from '../../utils/encounterEngine';
 import { BossAvatarSVG } from './BossAvatarSVG';
 import { PROCEDURAL_MODEL_NAMES, ProceduralEnemySVG } from './ProceduralEnemySVG';
 
@@ -39,33 +39,25 @@ export interface RadarHubProps {
   battleLogs: BattleLog[];
   onStartProceduralEncounter: (slot: EncounterSlot) => void;
   onFleeProceduralEncounter: (slotId: string) => void;
-  onBuyMerchantOffer: (slotId: string, offer: ShopStockOffer) => void;
+  onBuyMerchantOffer?: (slotId: string, offer: ShopStockOffer) => void;
+  onOpenMerchant?: (slotId: string) => void;
   onDismissMerchant: (slotId: string) => void;
   onOpenLootCache: (slotId: string) => void;
   onSelectBoss: (boss: SagaBoss, isReplay: boolean) => void;
   onOpenDeck: () => void;
 }
 
-const RARITY_BADGE: Record<string, string> = {
-  common: 'hg-badge-muted',
-  uncommon: 'hg-badge-emerald',
-  rare: 'hg-badge-cyan',
-  epic: 'hg-badge-amber',
-  legendary: 'hg-badge-red',
-};
-
 export const RadarHub: React.FC<RadarHubProps> = ({
   fighter,
   battleLogs,
   onStartProceduralEncounter,
   onFleeProceduralEncounter,
-  onBuyMerchantOffer,
+  onOpenMerchant,
   onDismissMerchant,
   onOpenLootCache,
   onSelectBoss,
   onOpenDeck,
 }) => {
-  const [openMerchantId, setOpenMerchantId] = useState<string | null>(null);
   const [showDevGallery, setShowDevGallery] = useState(false);
   const [devBanditMode, setDevBanditMode] = useState(false);
   const [devGalleryTier, setDevGalleryTier] = useState<EnemyTier | 'all'>(2);
@@ -84,7 +76,7 @@ export const RadarHub: React.FC<RadarHubProps> = ({
   );
 
   const activeSlots = useMemo(
-    () => (fighter.activeEncounters || []).filter((e) => e.status === 'active'),
+    () => (fighter.activeEncounters || []).filter(hasActionableEncounter),
     [fighter.activeEncounters]
   );
 
@@ -305,7 +297,7 @@ export const RadarHub: React.FC<RadarHubProps> = ({
 
               if (slot.kind === 'merchant' && slot.merchant) {
                 const merchant = slot.merchant;
-                const expanded = openMerchantId === slot.id;
+                const offersLeft = merchant.offers.filter((o) => !o.purchased).length;
                 return (
                   <div
                     key={slot.id}
@@ -330,7 +322,7 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                             {merchant.name}
                           </div>
                           <div className="hg-text-xs hg-secondary">
-                            {merchant.offers.filter((o) => !o.purchased).length} offers left · stays open until Dismissed or Monday reset
+                            {offersLeft} offer{offersLeft === 1 ? '' : 's'} left · stays open until Dismissed or Monday reset
                           </div>
                         </div>
                       </div>
@@ -338,9 +330,9 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                         <button
                           type="button"
                           className="hg-btn hg-btn-sm hg-btn-primary"
-                          onClick={() => setOpenMerchantId(expanded ? null : slot.id)}
+                          onClick={() => onOpenMerchant?.(slot.id)}
                         >
-                          {expanded ? 'Hide Wares' : 'Browse Wares'}
+                          Browse Wares
                         </button>
                         <button
                           type="button"
@@ -351,66 +343,6 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                         </button>
                       </div>
                     </div>
-
-                    {expanded && (
-                      <div className="hg-grid-2" style={{ gap: 8 }}>
-                        {merchant.offers.map((offer) => {
-                          const price = getDiscountedPrice(offer.basePriceZeni, isFrost);
-                          const canAfford = fighter.zeni >= price;
-                          return (
-                            <div
-                              key={offer.slotId}
-                              style={{
-                                padding: 10,
-                                borderRadius: 8,
-                                background: 'var(--bg-input)',
-                                border: `1px solid ${offer.purchased ? 'var(--border-steel)' : 'var(--border-bright)'}`,
-                                opacity: offer.purchased ? 0.55 : 1,
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: 6,
-                                justifyContent: 'space-between',
-                              }}
-                            >
-                              <div>
-                                <div className="hg-between" style={{ gap: 6 }}>
-                                  <span className={`hg-badge ${RARITY_BADGE[offer.rarity] || 'hg-badge-muted'}`}>
-                                    {offer.kind === 'bean' ? 'RARE BEAN' : offer.rarity}
-                                  </span>
-                                  <span className="font-mono hg-text-xs" style={{ color: 'var(--accent-gold)' }}>
-                                    {price.toLocaleString()}z
-                                    {isFrost && offer.basePriceZeni !== price && (
-                                      <span className="hg-muted" style={{ textDecoration: 'line-through', marginLeft: 4 }}>
-                                        {offer.basePriceZeni}
-                                      </span>
-                                    )}
-                                  </span>
-                                </div>
-                                <div className="font-display" style={{ fontWeight: 700, marginTop: 4 }}>
-                                  {offer.name}
-                                </div>
-                                <div className="hg-text-xs hg-muted">
-                                  {offer.kind === 'bean'
-                                    ? 'Freezes decay for +24h (max 3 stacks)'
-                                    : offer.kind === 'equipment'
-                                    ? 'Active Equipment'
-                                    : 'Cosmetic Armor'}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                className={`hg-btn hg-btn-sm ${offer.purchased ? 'hg-btn-ghost' : 'hg-btn-primary'}`}
-                                disabled={offer.purchased || !canAfford}
-                                onClick={() => onBuyMerchantOffer(slot.id, offer)}
-                                style={{ width: '100%' }}
-                              >
-                                {offer.purchased ? 'Purchased' : canAfford ? `Buy · ${price.toLocaleString()}z` : `Need ${price - fighter.zeni}z`}
-                              </button>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
                   </div>
                 );
               }
@@ -444,23 +376,18 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                       size={104}
                     />
                     <div style={{ flex: '1 1 220px' }}>
-                      <div className="hg-row-wrap" style={{ gap: 5, marginBottom: 4 }}>
-                        <span className={`hg-badge ${enemy.isBandit ? 'hg-badge-red' : 'hg-badge-cyan'}`}>
-                          {enemy.isBandit ? <Skull size={11} /> : <Swords size={11} />}
-                          Tier {enemy.tier} · PL {enemy.powerLevel}
-                        </span>
-                        <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-red'}`}>
-                          Entry: {entryFee} BP · Refund on Win
-                        </span>
-                        {slot.isPrOverride && (
-                          <span className="hg-badge hg-badge-amber">PR Override</span>
-                        )}
-                        {enemy.modifiers.map((modId) => (
-                          <span key={modId} className="hg-badge hg-badge-muted" title={MODIFIER_DEFINITIONS[modId]?.description}>
-                            {MODIFIER_DEFINITIONS[modId]?.name || modId}
-                          </span>
-                        ))}
-                      </div>
+                      {(slot.isPrOverride || enemy.modifiers.length > 0) && (
+                        <div className="hg-row-wrap" style={{ gap: 5, marginBottom: 4 }}>
+                          {slot.isPrOverride && (
+                            <span className="hg-badge hg-badge-amber">PR Override</span>
+                          )}
+                          {enemy.modifiers.map((modId) => (
+                            <span key={modId} className="hg-badge hg-badge-muted" title={MODIFIER_DEFINITIONS[modId]?.description}>
+                              {MODIFIER_DEFINITIONS[modId]?.name || modId}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <div className="font-display" style={{ fontWeight: 700, fontSize: '1.1rem' }}>
                         {enemy.name}
                       </div>
@@ -547,20 +474,11 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                       <span className="hg-badge hg-badge-emerald">
                         <CheckCircle2 size={11} /> CLEARED
                       </span>
-                    ) : isUnlocked ? (
-                      <span className="hg-badge hg-badge-amber">READY</span>
-                    ) : (
+                    ) : !isUnlocked ? (
                       <span className="hg-badge hg-badge-muted">
                         <Lock size={11} /> LOCKED
                       </span>
-                    )}
-                    {isDefeated ? (
-                      <span className="hg-badge hg-badge-cyan">Free Replay · 0 BP</span>
-                    ) : (
-                      <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-red'}`}>
-                        Entry: {entryFee} BP · No Retreat
-                      </span>
-                    )}
+                    ) : null}
                     <span className="hg-badge hg-badge-muted">Rec Lv {boss.recommendedLevel}</span>
                   </div>
                   <div className="font-display" style={{ fontWeight: 700, fontSize: '1.14rem' }}>
@@ -575,17 +493,9 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                         Free Replay · 0 BP · 0 Rewards
                       </span>
                     ) : (
-                      <>
-                        <span className="hg-badge hg-badge-cyan">
-                          <Sparkles size={10} /> {boss.droppedMoveName}
-                        </span>
-                        <span className="hg-badge hg-badge-amber">
-                          Roll 1: {boss.roll1ZeniReward}z (85%) / Bean (15%)
-                        </span>
-                        <span className="hg-badge hg-badge-emerald">
-                          Roll 2: 50% {boss.droppedCosmeticName} / 50% Sig Gear
-                        </span>
-                      </>
+                      <span className="hg-badge hg-badge-cyan">
+                        <Sparkles size={10} /> {boss.droppedMoveName}
+                      </span>
                     )}
                   </div>
                 </div>

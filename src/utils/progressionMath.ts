@@ -18,10 +18,13 @@ import {
   WorkoutSession,
 } from '../types/game';
 import {
+  CAPSULE_SHOP_COSMETIC_POOL,
   COSMETIC_ARMOR_POOL,
   COSMETIC_CATALOG,
   getHairStylesForLineage,
   LINEAGE_SWITCH_FEE_ZENI,
+  MERCHANT_COSMETIC_POOL,
+  toScarShopId,
 } from '../data/cosmeticsCatalog';
 import {
   getLineageStarterTechnique,
@@ -607,9 +610,12 @@ export function createInitialFighter(params: {
     weekKey,
     uid: params.uid,
     ownedEquipmentIds: [],
-    ownedCosmeticIds: starterCosmetics,
+    ownedCosmeticIds: [
+      ...starterCosmetics,
+      LINEAGES[params.lineage].defaultAuraPresetId,
+    ],
     defeatedBossIds: [],
-    cosmeticPool: COSMETIC_ARMOR_POOL,
+    cosmeticPool: CAPSULE_SHOP_COSMETIC_POOL,
   });
 
   return {
@@ -859,9 +865,13 @@ export function evaluateFighterDecay(
         weekKey: currentWeekKey,
         uid: updated.uid,
         ownedEquipmentIds: updated.unlockedEquipment,
-        ownedCosmeticIds: updated.unlockedCosmetics,
+        ownedCosmeticIds: [
+          ...updated.unlockedCosmetics,
+          ...updated.unlockedScars.map(toScarShopId),
+          ...updated.unlockedAuras,
+        ],
         defeatedBossIds: updated.defeatedBossIds,
-        cosmeticPool: COSMETIC_ARMOR_POOL,
+        cosmeticPool: CAPSULE_SHOP_COSMETIC_POOL,
       });
     }
   }
@@ -1327,8 +1337,13 @@ export function calculateWorkoutRewards(params: {
       lineage: f.lineage,
       defeatedBossIds: f.defeatedBossIds,
       ownedEquipmentIds: f.unlockedEquipment,
-      ownedCosmeticIds: f.unlockedCosmetics,
+      ownedCosmeticIds: [
+        ...f.unlockedCosmetics,
+        ...f.unlockedScars.map(toScarShopId),
+        ...f.unlockedAuras,
+      ],
       cosmeticPool: COSMETIC_ARMOR_POOL,
+      merchantCosmeticPool: MERCHANT_COSMETIC_POOL,
       nowMs,
       rng,
     });

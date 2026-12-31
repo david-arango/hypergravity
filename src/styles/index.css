@@ -840,6 +840,14 @@ a {
     margin-top: 0;
     padding: 6px 9px;
   }
+
+  .creator-split > .shop-preview-card {
+    padding: 6px 10px 8px;
+  }
+
+  .shop-preview-card .hg-avatar-stage-svg svg {
+    width: 126px;
+  }
 }
 
 @media (min-width: 900px) {
@@ -852,6 +860,12 @@ a {
   }
   .hg-modal .fighter-stage-sticky {
     top: 0;
+  }
+  .shop-preview-card {
+    padding: 12px 14px;
+  }
+  .shop-preview-card .hg-avatar-stage-svg svg {
+    width: 176px;
   }
 }
 
