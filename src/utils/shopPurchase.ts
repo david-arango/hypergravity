@@ -1,4 +1,5 @@
-import { getDiscountedPrice, getSalvageValue } from '../data/equipmentCatalog';
+import { getDiscountedPrice, SALVAGE_RATE } from '../data/equipmentCatalog';
+import { getCosmeticById, parseScarShopId } from '../data/cosmeticsCatalog';
 import { FighterProfile } from '../types/game';
 import { LINEAGES } from './progressionMath';
 
@@ -55,22 +56,48 @@ export function purchaseCapsuleShopOffer(
   let isDuplicate = false;
   const nextEquipment = [...fighter.unlockedEquipment];
   const nextCosmetics = [...fighter.unlockedCosmetics];
+  const nextScars = [...fighter.unlockedScars];
+  const nextAuras = [...fighter.unlockedAuras];
+  const dupSalvage = Math.round(offer.basePriceZeni * SALVAGE_RATE);
+  let equipHint = 'Equip it in Deck.';
 
   if (offer.kind === 'equipment') {
     if (nextEquipment.includes(offer.itemId)) {
       isDuplicate = true;
-      salvageZeni = getSalvageValue(offer.rarity);
+      salvageZeni = dupSalvage;
       nextZeni += salvageZeni;
     } else {
       nextEquipment.push(offer.itemId);
     }
   } else {
-    if (nextCosmetics.includes(offer.itemId)) {
-      isDuplicate = true;
-      salvageZeni = getSalvageValue(offer.rarity);
-      nextZeni += salvageZeni;
+    const scarId = parseScarShopId(offer.itemId);
+    const cosItem = getCosmeticById(offer.itemId);
+    if (scarId) {
+      equipHint = 'Equip it in Restyle.';
+      if (nextScars.includes(scarId)) {
+        isDuplicate = true;
+        salvageZeni = dupSalvage;
+        nextZeni += salvageZeni;
+      } else {
+        nextScars.push(scarId);
+      }
+    } else if (cosItem?.slot === 'aura') {
+      equipHint = 'Equip it in Restyle.';
+      if (nextAuras.includes(offer.itemId)) {
+        isDuplicate = true;
+        salvageZeni = dupSalvage;
+        nextZeni += salvageZeni;
+      } else {
+        nextAuras.push(offer.itemId);
+      }
     } else {
-      nextCosmetics.push(offer.itemId);
+      if (nextCosmetics.includes(offer.itemId)) {
+        isDuplicate = true;
+        salvageZeni = dupSalvage;
+        nextZeni += salvageZeni;
+      } else {
+        nextCosmetics.push(offer.itemId);
+      }
     }
   }
 
@@ -80,7 +107,7 @@ export function purchaseCapsuleShopOffer(
 
   const message = isDuplicate
     ? `Duplicate ${offer.name} auto-salvaged for +${salvageZeni.toLocaleString()} Zeni.`
-    : `Purchased ${offer.name}! Equip it in Deck.`;
+    : `Purchased ${offer.name}! ${equipHint}`;
 
   return {
     ok: true,
@@ -93,6 +120,8 @@ export function purchaseCapsuleShopOffer(
       zeni: nextZeni,
       unlockedEquipment: nextEquipment,
       unlockedCosmetics: nextCosmetics,
+      unlockedScars: nextScars,
+      unlockedAuras: nextAuras,
       capsuleShop: {
         ...shop,
         offers: nextOffers,

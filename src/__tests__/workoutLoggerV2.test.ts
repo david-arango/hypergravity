@@ -1,4 +1,10 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { WorkoutPowerUpModal } from '../components/workout/WorkoutPowerUpModal';
+import { WeeklyGoalBoard } from '../components/workout/WeeklyGoalBoard';
+import { RadarHub } from '../components/battle/RadarHub';
+import { hasActionableEncounter } from '../utils/encounterEngine';
 import {
   evaluateLiveSessionGate,
   hydrateTemplateExercises,
@@ -222,5 +228,83 @@ describe('v2 Workout Logger Hydration & Gates', () => {
     expect(r3.unlockedEncounter).toBeNull();
     expect(r3.updatedFighter.weeklyBoard.unlockedSlots).toBe(2);
     expect(r3.updatedFighter.activeEncounters).toHaveLength(2);
+  });
+
+  it('cleans up Gym WorkoutPowerUpModal, WeeklyGoalBoard, and RadarHub badges', () => {
+    const fighter = {
+      ...createInitialFighter({
+        uid: 'u_gym_radar',
+        name: 'Nova',
+        lineage: 'cyber',
+        appearance: STARTER_APPEARANCE.cyber,
+        weeklyTarget: 3,
+        nowMs: BASE_MS,
+      }),
+      battlePoints: 500,
+    };
+    const ex: LoggedExercise[] = [
+      {
+        exerciseId: 'squat',
+        name: 'Back Squat',
+        category: 'Legs',
+        format: 'weighted',
+        modality: 'weighted',
+        isLegExercise: true,
+        sets: [
+          { id: 's1', tag: 'working', completed: true, weightLbs: 225, reps: 5, durationSec: 0, distanceMiles: 0, rpe: 8 },
+        ],
+      },
+    ];
+    const reward = calculateWorkoutRewards({
+      fighter,
+      exercises: ex,
+      pastWorkouts: [],
+      durationSec: 1200,
+      nowMs: BASE_MS,
+      rng: () => 0.1,
+    });
+
+    // No pending encounter on a fresh 500 BP fighter (blue dot bug regression guard)
+    expect((fighter.activeEncounters || []).filter(hasActionableEncounter)).toHaveLength(0);
+
+    const modalHtml = renderToStaticMarkup(
+      React.createElement(WorkoutPowerUpModal, {
+        fighter: reward.updatedFighter,
+        reward,
+        onClose: () => {},
+        onOpenRadar: () => {},
+      })
+    );
+    expect(modalHtml).not.toContain('Open Radar');
+
+    const boardHtml = renderToStaticMarkup(
+      React.createElement(WeeklyGoalBoard, {
+        fighter: reward.updatedFighter,
+        onOpenRadar: () => {},
+        nowMs: BASE_MS,
+      })
+    );
+    expect(boardHtml).toContain('var(--accent-sky)');
+    expect(boardHtml).not.toContain('>Open Radar<');
+    expect(boardHtml).toContain('Go to Radar');
+
+    const radarHtml = renderToStaticMarkup(
+      React.createElement(RadarHub, {
+        fighter: reward.updatedFighter,
+        battleLogs: [],
+        onStartProceduralEncounter: () => {},
+        onFleeProceduralEncounter: () => {},
+        onOpenMerchant: () => {},
+        onDismissMerchant: () => {},
+        onOpenLootCache: () => {},
+        onSelectBoss: () => {},
+        onOpenDeck: () => {},
+      })
+    );
+    expect(radarHtml).not.toContain('Entry:');
+    expect(radarHtml).not.toContain('>READY<');
+    expect(radarHtml).not.toContain('Roll 1:');
+    expect(radarHtml).not.toContain('Roll 2:');
+    expect(radarHtml).not.toMatch(/Tier \d+ · PL \d+/);
   });
 });

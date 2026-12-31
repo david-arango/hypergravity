@@ -28,7 +28,6 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
   fighter,
   reward,
   onClose,
-  onOpenRadar,
 }) => {
   const [displayedPower, setDisplayedPower] = useState(reward.powerLevelBefore);
   const fanfarePlayedRef = useRef(false);
@@ -371,18 +370,6 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
                     : 'New encounter awaiting on Radar'}
                 </div>
               </div>
-              {onOpenRadar && (
-                <button
-                  type="button"
-                  className="hg-btn hg-btn-sm hg-btn-emerald"
-                  onClick={() => {
-                    onClose();
-                    onOpenRadar();
-                  }}
-                >
-                  Open Radar
-                </button>
-              )}
             </div>
           )}
 

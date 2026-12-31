@@ -187,6 +187,78 @@ export const COSMETIC_ARMOR_POOL: CosmeticItem[] = COSMETIC_CATALOG.filter(
   (item) => item.slot === 'top' || item.slot === 'bottom' || item.slot === 'boots' || item.slot === 'accessory'
 );
 
+export const SCAR_SHOP_PREFIX = 'scar_';
+
+export function toScarShopId(scarId: string): string {
+  return scarId.startsWith(SCAR_SHOP_PREFIX) ? scarId : `${SCAR_SHOP_PREFIX}${scarId}`;
+}
+
+export function parseScarShopId(itemId: string): string | null {
+  if (!itemId.startsWith(SCAR_SHOP_PREFIX)) return null;
+  const raw = itemId.slice(SCAR_SHOP_PREFIX.length);
+  return SCAR_STYLES.some((s) => s.id === raw && s.id !== 'none') ? raw : null;
+}
+
+export function getScarStyleById(scarId: string): StyleOption | undefined {
+  return SCAR_STYLES.find((s) => s.id === scarId);
+}
+
+export interface ShopCosmeticCandidate {
+  id: string;
+  name: string;
+  rarity: ItemRarity;
+  source?: 'starter' | 'shop' | 'boss' | 'general';
+  bossSourceId?: string;
+  priceZeni?: number;
+}
+
+export const SCAR_SHOP_POOL: ShopCosmeticCandidate[] = SCAR_STYLES.filter(
+  (s) => s.id !== 'none'
+).map((s) => ({
+  id: toScarShopId(s.id),
+  name: s.label,
+  rarity: 'uncommon' as const,
+  source: 'shop' as const,
+  priceZeni: SCAR_UNLOCK_PRICE_ZENI,
+}));
+
+export const CAPSULE_SHOP_COSMETIC_POOL: ShopCosmeticCandidate[] = [
+  ...COSMETIC_ARMOR_POOL,
+  ...SCAR_SHOP_POOL,
+  ...COSMETICS_BY_SLOT.aura
+    .filter((a) => a.source === 'starter')
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      rarity: 'common' as const,
+      source: 'shop' as const,
+      priceZeni: BASE_AURA_UNLOCK_PRICE_ZENI,
+    })),
+  ...COSMETICS_BY_SLOT.aura
+    .filter((a) => a.id === 'aura_crimson')
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      rarity: 'rare' as const,
+      source: 'shop' as const,
+      priceZeni: AURA_UNLOCK_PRICE_ZENI,
+    })),
+];
+
+export const MERCHANT_COSMETIC_POOL: ShopCosmeticCandidate[] = [
+  ...COSMETIC_ARMOR_POOL,
+  ...SCAR_SHOP_POOL,
+  ...COSMETICS_BY_SLOT.aura
+    .filter((a) => a.source === 'shop')
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      rarity: a.rarity,
+      source: 'shop' as const,
+      priceZeni: AURA_UNLOCK_PRICE_ZENI,
+    })),
+];
+
 export const RARITY_ORDER: ItemRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 
 export function getCosmeticById(id: string): CosmeticItem | undefined {

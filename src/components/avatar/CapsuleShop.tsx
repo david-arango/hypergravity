@@ -6,35 +6,40 @@ import {
   Eye,
   Lock,
   RotateCcw,
-  Shield,
   ShoppingBag,
   Sparkles,
 } from 'lucide-react';
 import {
   ActiveEquipmentItem,
-  CosmeticItem,
   FighterAppearance,
   FighterProfile,
   ItemRarity,
   ShopStockOffer,
 } from '../../types/game';
-import { COSMETIC_ARMOR_POOL, getCosmeticById } from '../../data/cosmeticsCatalog';
+import {
+  CAPSULE_SHOP_COSMETIC_POOL,
+  getCosmeticById,
+  getScarStyleById,
+  parseScarShopId,
+  toScarShopId,
+} from '../../data/cosmeticsCatalog';
 import {
   getDiscountedPrice,
   getEquipmentById,
   getEquipmentGateLabel,
-  getSalvageValue,
   isEquipmentGateMet,
+  SALVAGE_RATE,
 } from '../../data/equipmentCatalog';
 import { generateWeeklyCapsuleShop } from '../../utils/encounterEngine';
 import { getAttributeLevels, getNextMondayResetMs } from '../../utils/progressionMath';
 import { FighterAvatarSVG } from './FighterAvatarSVG';
+import { EquipmentThumbnailSVG, RewardThumbnailSVG } from './ActiveEquipmentSVG';
 
 export interface CapsuleShopProps {
   fighter: FighterProfile;
   nowMs: number;
   onBuyOffer: (slotId: string) => void;
-  onOpenDeck: () => void;
+  onOpenDeck?: () => void;
 }
 
 const RARITY_BADGE_MAP: Record<ItemRarity, { label: string; cls: string }> = {
@@ -71,35 +76,69 @@ function formatEquipmentBonuses(eq: ActiveEquipmentItem): string[] {
   return parts;
 }
 
-function applyPreviewToAppearance(
+function applyOfferPreview(
   base: FighterAppearance,
-  item: CosmeticItem
-): FighterAppearance {
+  offer: ShopStockOffer
+): { appearance: FighterAppearance; isAura: boolean } {
+  const scarId = parseScarShopId(offer.itemId);
+  if (scarId) {
+    return { appearance: { ...base, scarStyle: scarId }, isAura: false };
+  }
+  const item = getCosmeticById(offer.itemId);
+  if (!item) return { appearance: base, isAura: false };
   switch (item.slot) {
     case 'hair':
-      return { ...base, hairStyle: item.id };
+      return { appearance: { ...base, hairStyle: item.id }, isAura: false };
     case 'top':
-      return { ...base, topId: item.id };
+      return { appearance: { ...base, topId: item.id }, isAura: false };
     case 'bottom':
-      return { ...base, bottomId: item.id };
+      return { appearance: { ...base, bottomId: item.id }, isAura: false };
     case 'boots':
-      return { ...base, bootsId: item.id };
+      return { appearance: { ...base, bootsId: item.id }, isAura: false };
     case 'accessory':
-      return { ...base, accessoryId: item.id };
+      return { appearance: { ...base, accessoryId: item.id }, isAura: false };
     case 'aura':
-      return { ...base, auraColor: item.accentColor };
+      return {
+        appearance: { ...base, auraPresetId: item.id, auraColor: item.accentColor },
+        isAura: true,
+      };
     default:
-      return base;
+      return { appearance: base, isAura: false };
   }
+}
+
+function CapsuleShopIcon() {
+  return (
+    <svg
+      width={52}
+      height={44}
+      viewBox="0 0 64 54"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label="Capsule Shop storefront"
+      data-visual="capsule-shop-svg"
+      style={{ display: 'block', flexShrink: 0 }}
+    >
+      <rect x="6" y="24" width="52" height="26" rx="4" fill="#1e293b" stroke="#0b0e14" strokeWidth="3" />
+      <path d="M12 24 C12 8, 52 8, 52 24 Z" fill="#38bdf8" stroke="#0b0e14" strokeWidth="3" />
+      <path d="M22 24 C22 12, 42 12, 42 24" fill="#e0f2fe" fillOpacity="0.45" />
+      <rect x="2" y="21" width="60" height="7" rx="3" fill="#f59e0b" stroke="#0b0e14" strokeWidth="2.5" />
+      <rect x="25" y="33" width="14" height="17" rx="2" fill="#0f172a" stroke="#67e8f9" strokeWidth="2" />
+      <rect x="11" y="33" width="10" height="9" rx="2" fill="#fbbf24" fillOpacity="0.7" stroke="#0b0e14" strokeWidth="1.8" />
+      <rect x="43" y="33" width="10" height="9" rx="2" fill="#fbbf24" fillOpacity="0.7" stroke="#0b0e14" strokeWidth="1.8" />
+      <circle cx="32" cy="14" r="3.5" fill="#fef08a" stroke="#0b0e14" strokeWidth="1.6" />
+    </svg>
+  );
 }
 
 export const CapsuleShop: React.FC<CapsuleShopProps> = ({
   fighter,
   nowMs,
   onBuyOffer,
-  onOpenDeck,
 }) => {
-  const [previewItem, setPreviewItem] = useState<CosmeticItem | null>(null);
+  const [previewOffer, setPreviewOffer] = useState<ShopStockOffer | null>(null);
+  const [previewEquipmentId, setPreviewEquipmentId] = useState<string | null>(null);
   const isFrost = fighter.lineage === 'frost';
   const attrLevels = useMemo(() => getAttributeLevels(fighter.attributes), [fighter.attributes]);
 
@@ -109,9 +148,13 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
       weekKey: fighter.currentWeekKey,
       uid: fighter.uid,
       ownedEquipmentIds: fighter.unlockedEquipment,
-      ownedCosmeticIds: fighter.unlockedCosmetics,
+      ownedCosmeticIds: [
+        ...fighter.unlockedCosmetics,
+        ...fighter.unlockedScars.map(toScarShopId),
+        ...fighter.unlockedAuras,
+      ],
       defeatedBossIds: fighter.defeatedBossIds,
-      cosmeticPool: COSMETIC_ARMOR_POOL,
+      cosmeticPool: CAPSULE_SHOP_COSMETIC_POOL,
     });
   }, [fighter]);
 
@@ -124,10 +167,14 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
     [shopSnapshot.offers]
   );
 
-  const previewAppearance = useMemo(() => {
-    if (!previewItem) return fighter.appearance;
-    return applyPreviewToAppearance(fighter.appearance, previewItem);
-  }, [fighter.appearance, previewItem]);
+  const previewMeta = useMemo(() => {
+    if (!previewOffer) return { appearance: fighter.appearance, isAura: false };
+    return applyOfferPreview(fighter.appearance, previewOffer);
+  }, [fighter.appearance, previewOffer]);
+
+  const previewLabel = previewEquipmentId
+    ? getEquipmentById(previewEquipmentId)?.name ?? null
+    : previewOffer?.name ?? null;
 
   const nextResetMs = getNextMondayResetMs(nowMs);
   const countdownText = formatResetCountdown(nextResetMs - nowMs);
@@ -158,94 +205,72 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
       {/* Weekly Shop Header */}
       <section className="hg-panel">
         <div className="hg-between" style={{ flexWrap: 'wrap', gap: 10 }}>
-          <div>
-            <div className="hg-section-kicker">Weekly Rotating Stock · Common–Rare</div>
-            <h1 className="hg-panel-title" style={{ fontSize: '1.35rem', marginTop: 2 }}>
-              <ShoppingBag size={20} color="#fbbf24" />
-              Capsule Shop
-            </h1>
+          <div className="hg-row" style={{ gap: 12 }}>
+            <div>
+              <div className="hg-section-kicker">Weekly Rotating Stock</div>
+              <h1 className="hg-panel-title" style={{ fontSize: '1.35rem', marginTop: 2 }}>
+                <ShoppingBag size={20} color="#fbbf24" />
+                Capsule Shop
+              </h1>
+            </div>
+            <CapsuleShopIcon />
           </div>
 
           <div className="hg-row-wrap" style={{ gap: 8 }}>
             <span className="hg-stat-chip" style={{ color: '#e2e8f0' }}>
               <Clock size={14} color="#38bdf8" />
-              Resets {countdownText}
+              Rotates in {countdownText}
             </span>
             {isFrost && (
               <span className="hg-badge hg-badge-cyan">
                 <Sparkles size={11} /> Frost -15% Discount Active
               </span>
             )}
-            <button
-              type="button"
-              className="hg-btn hg-btn-cyan hg-btn-sm"
-              onClick={onOpenDeck}
-            >
-              <Shield size={14} /> Manage Loadout in Deck
-            </button>
           </div>
         </div>
-
-        <p className="hg-text-xs hg-muted" style={{ margin: '10px 0 0', lineHeight: 1.45 }}>
-          Active Equipment &amp; Cosmetic Armor rotate every Monday 00:00 (30% salvage on duplicates).
-          Techniques unlock via Attribute Milestones &amp; Saga Bosses. Recovery Beans never appear here.
-        </p>
       </section>
 
-      {/* Main Split: Try-On Preview + 6 Weekly Slots */}
-      <div className="deck-grid">
-        {/* Left: Live Fighter Preview */}
-        <div className="fighter-stage fighter-stage-sticky">
+      {/* Main Split: Compact Pinned Try-On Preview + 6 Weekly Slots */}
+      <div className="creator-split">
+        {/* Left / Mobile-Pinned: Compact Loadout Preview */}
+        <div className="fighter-stage creator-preview-card shop-preview-card">
           <div className="hg-between" style={{ width: '100%', marginBottom: 4 }}>
             <span className="hg-section-kicker">
-              {previewItem ? `Try-On · ${previewItem.name}` : 'Loadout Preview'}
+              {previewLabel ? `Try-On · ${previewLabel}` : 'Loadout Preview'}
             </span>
-            {previewItem && (
+            {previewLabel && (
               <button
                 type="button"
-                onClick={() => setPreviewItem(null)}
+                onClick={() => {
+                  setPreviewOffer(null);
+                  setPreviewEquipmentId(null);
+                }}
                 className="hg-btn hg-btn-ghost hg-btn-sm"
-                style={{ minHeight: 30, padding: '3px 8px', fontSize: '0.66rem' }}
+                style={{ minHeight: 28, padding: '2px 8px', fontSize: '0.66rem' }}
               >
                 <RotateCcw size={12} /> Reset
               </button>
             )}
           </div>
 
-          <div className="hg-avatar-stage-svg">
-            <FighterAvatarSVG
-              lineage={fighter.lineage}
-              appearance={previewAppearance}
-              level={fighter.level}
-              activeFormIndex={0}
-              activeEquipmentId={fighter.activeEquipmentId}
-              charging={Boolean(previewItem)}
-              size={272}
-            />
-          </div>
-          <div className="fighter-stage-ground" />
-
-          <div className="hg-between" style={{ width: '100%', marginTop: 10 }}>
-            <div>
-              <div className="font-display" style={{ fontWeight: 700, fontSize: '0.96rem' }}>
-                {fighter.name}
-              </div>
-              <div className="font-mono hg-text-xs hg-muted">
-                LV {fighter.level} · {fighter.zeni.toLocaleString()} Zeni
-              </div>
+          <div className="creator-preview-avatar">
+            <div className="hg-avatar-stage-svg">
+              <FighterAvatarSVG
+                lineage={fighter.lineage}
+                appearance={previewMeta.appearance}
+                level={fighter.level}
+                activeFormIndex={0}
+                activeEquipmentId={previewEquipmentId ?? fighter.activeEquipmentId}
+                charging={Boolean(previewLabel) || previewMeta.isAura}
+                size={180}
+              />
             </div>
-            <button
-              type="button"
-              onClick={onOpenDeck}
-              className="hg-btn hg-btn-ghost hg-btn-sm"
-            >
-              Equip in Deck
-            </button>
+            <div className="fighter-stage-ground" />
           </div>
         </div>
 
-        {/* Right: 3 Active Equipment + 3 Cosmetic Armor */}
-        <div className="hg-col" style={{ gap: 14 }}>
+        {/* Right: 3 Active Equipment + 3 Cosmetics (Armor / Scars / Auras) */}
+        <div className="hg-col creator-options-panel" style={{ gap: 14 }}>
           {/* Section 1: Active Equipment */}
           <section className="hg-panel hg-col" style={{ gap: 10 }}>
             <div className="hg-between" style={{ flexWrap: 'wrap', gap: 6 }}>
@@ -269,16 +294,19 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                   const price = getDiscountedPrice(offer.basePriceZeni, isFrost);
                   const canAfford = fighter.zeni >= price;
                   const owned = fighter.unlockedEquipment.includes(offer.itemId);
-                  const salvage = getSalvageValue(offer.rarity);
+                  const salvage = Math.round(offer.basePriceZeni * SALVAGE_RATE);
                   const gateMet = eq ? isEquipmentGateMet(eq, attrLevels) : true;
                   const bonuses = eq ? formatEquipmentBonuses(eq) : [];
+                  const isPreviewing = previewEquipmentId === offer.itemId;
 
                   return (
                     <div
                       key={offer.slotId}
                       style={{
                         background: offer.purchased ? 'rgba(16, 185, 129, 0.06)' : '#0e141d',
-                        border: `2px solid ${offer.purchased ? '#10b981' : '#243044'}`,
+                        border: `2px solid ${
+                          offer.purchased ? '#10b981' : isPreviewing ? '#38bdf8' : '#243044'
+                        }`,
                         borderRadius: 10,
                         padding: 12,
                         boxShadow: '0 3px 0 #040609',
@@ -309,17 +337,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         </div>
 
                         <div className="hg-row" style={{ gap: 9 }}>
-                          <div
-                            style={{
-                              width: 30,
-                              height: 30,
-                              borderRadius: 8,
-                              border: '2px solid #040609',
-                              background: eq?.accentColor || '#64748b',
-                              boxShadow: '0 2px 0 #040609',
-                              flexShrink: 0,
-                            }}
-                          />
+                          <EquipmentThumbnailSVG equipmentId={offer.itemId} size={40} />
                           <div style={{ minWidth: 0 }}>
                             <div
                               className="font-display"
@@ -363,27 +381,45 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={offer.purchased || !canAfford}
-                        onClick={() => onBuyOffer(offer.slotId)}
-                        className={`hg-btn hg-btn-sm ${
-                          offer.purchased ? 'hg-btn-emerald' : 'hg-btn-primary'
-                        }`}
-                        style={{ width: '100%' }}
-                      >
-                        {offer.purchased ? (
-                          <>
-                            <Check size={14} /> Purchased
-                          </>
-                        ) : canAfford ? (
-                          <>
-                            <Coins size={13} /> Buy · {price.toLocaleString()}z
-                          </>
-                        ) : (
-                          `Need ${(price - fighter.zeni).toLocaleString()} More`
-                        )}
-                      </button>
+                      <div className="hg-row" style={{ gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewOffer(null);
+                            setPreviewEquipmentId(isPreviewing ? null : offer.itemId);
+                          }}
+                          className={`hg-btn hg-btn-sm ${isPreviewing ? 'hg-btn-cyan' : 'hg-btn-ghost'}`}
+                          title={`Preview ${offer.name}`}
+                          aria-label={`Preview ${offer.name}`}
+                          style={{ minWidth: 40, padding: '6px 9px' }}
+                        >
+                          <Eye size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={offer.purchased || !canAfford}
+                          onClick={() => {
+                            onBuyOffer(offer.slotId);
+                            if (isPreviewing) setPreviewEquipmentId(null);
+                          }}
+                          className={`hg-btn hg-btn-sm ${
+                            offer.purchased ? 'hg-btn-emerald' : 'hg-btn-primary'
+                          }`}
+                          style={{ flex: 1 }}
+                        >
+                          {offer.purchased ? (
+                            <>
+                              <Check size={14} /> Purchased
+                            </>
+                          ) : canAfford ? (
+                            <>
+                              <Coins size={13} /> Buy · {price.toLocaleString()}z
+                            </>
+                          ) : (
+                            `Need ${(price - fighter.zeni).toLocaleString()} More`
+                          )}
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -391,11 +427,11 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
             )}
           </section>
 
-          {/* Section 2: Cosmetic Armor */}
+          {/* Section 2: Cosmetics (Armor, Scars & Auras) */}
           <section className="hg-panel hg-col" style={{ gap: 10 }}>
             <div className="hg-between" style={{ flexWrap: 'wrap', gap: 6 }}>
               <h2 className="hg-panel-title" style={{ fontSize: '1.05rem' }}>
-                Cosmetic Armor
+                Cosmetics &amp; Styles
               </h2>
               <span className="font-mono hg-text-xs hg-muted">
                 {cosmeticOffers.length} Weekly Slot{cosmeticOffers.length === 1 ? '' : 's'}
@@ -404,18 +440,32 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
 
             {cosmeticOffers.length === 0 ? (
               <div className="hg-text-sm hg-muted" style={{ padding: '12px 0' }}>
-                No Cosmetic Armor stocked this week.
+                No Cosmetics stocked this week.
               </div>
             ) : (
               <div className="hg-grid-2" style={{ gap: 10 }}>
                 {cosmeticOffers.map((offer) => {
-                  const item = getCosmeticById(offer.itemId);
+                  const scarId = parseScarShopId(offer.itemId);
+                  const scarStyle = scarId ? getScarStyleById(scarId) : undefined;
+                  const item = !scarId ? getCosmeticById(offer.itemId) : undefined;
                   const rarity = RARITY_BADGE_MAP[offer.rarity];
                   const price = getDiscountedPrice(offer.basePriceZeni, isFrost);
                   const canAfford = fighter.zeni >= price;
-                  const owned = fighter.unlockedCosmetics.includes(offer.itemId);
-                  const salvage = getSalvageValue(offer.rarity);
-                  const isPreviewing = Boolean(item && previewItem?.id === item.id);
+                  const owned = scarId
+                    ? fighter.unlockedScars.includes(scarId)
+                    : item?.slot === 'aura'
+                    ? fighter.unlockedAuras.includes(offer.itemId)
+                    : fighter.unlockedCosmetics.includes(offer.itemId);
+                  const salvage = Math.round(offer.basePriceZeni * SALVAGE_RATE);
+                  const isPreviewing = previewOffer?.slotId === offer.slotId;
+                  const typeLabel = scarId
+                    ? 'Face Scar'
+                    : item?.slot === 'aura'
+                    ? 'Aura Preset'
+                    : 'Cosmetic Armor';
+                  const slotTag = scarId ? 'SCAR' : item ? item.slot.toUpperCase() : 'STYLE';
+                  const thumbKind = scarId ? 'scar' : item?.slot === 'aura' ? 'aura' : 'cosmetic';
+                  const description = scarStyle?.description ?? item?.description;
 
                   return (
                     <div
@@ -443,11 +493,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         <div className="hg-between" style={{ flexWrap: 'wrap', gap: 6 }}>
                           <div className="hg-row-wrap" style={{ gap: 5 }}>
                             <span className={rarity.cls}>{rarity.label}</span>
-                            {item && (
-                              <span className="hg-badge hg-badge-muted">
-                                {item.slot.toUpperCase()}
-                              </span>
-                            )}
+                            <span className="hg-badge hg-badge-muted">{slotTag}</span>
                           </div>
                           {offer.purchased ? (
                             <span className="hg-badge hg-badge-emerald">
@@ -459,20 +505,11 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                         </div>
 
                         <div className="hg-row" style={{ gap: 9 }}>
-                          <div
-                            style={{
-                              width: 30,
-                              height: 30,
-                              borderRadius: 8,
-                              border: '2px solid #040609',
-                              background: item
-                                ? item.secondaryColor
-                                  ? `linear-gradient(135deg, ${item.accentColor} 52%, ${item.secondaryColor} 52%)`
-                                  : item.accentColor
-                                : '#64748b',
-                              boxShadow: '0 2px 0 #040609',
-                              flexShrink: 0,
-                            }}
+                          <RewardThumbnailSVG
+                            kind={thumbKind}
+                            accentColor={item?.accentColor ?? '#ef4444'}
+                            rarity={offer.rarity}
+                            size={40}
                           />
                           <div style={{ minWidth: 0 }}>
                             <div
@@ -481,15 +518,13 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                             >
                               {offer.name}
                             </div>
-                            <div className="hg-text-xs hg-muted">
-                              Cosmetic Armor
-                            </div>
+                            <div className="hg-text-xs hg-muted">{typeLabel}</div>
                           </div>
                         </div>
 
-                        {item?.description && (
+                        {description && (
                           <p className="hg-text-xs hg-secondary" style={{ margin: 0, lineHeight: 1.38 }}>
-                            {item.description}
+                            {description}
                           </p>
                         )}
 
@@ -501,26 +536,27 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                       </div>
 
                       <div className="hg-row" style={{ gap: 6 }}>
-                        {item && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewItem(isPreviewing ? null : item)}
-                            className={`hg-btn hg-btn-sm ${
-                              isPreviewing ? 'hg-btn-cyan' : 'hg-btn-ghost'
-                            }`}
-                            title={`Try on ${offer.name}`}
-                            aria-label={`Try on ${offer.name}`}
-                            style={{ minWidth: 40, padding: '6px 9px' }}
-                          >
-                            <Eye size={14} />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewEquipmentId(null);
+                            setPreviewOffer(isPreviewing ? null : offer);
+                          }}
+                          className={`hg-btn hg-btn-sm ${
+                            isPreviewing ? 'hg-btn-cyan' : 'hg-btn-ghost'
+                          }`}
+                          title={`Try on ${offer.name}`}
+                          aria-label={`Try on ${offer.name}`}
+                          style={{ minWidth: 40, padding: '6px 9px' }}
+                        >
+                          <Eye size={14} />
+                        </button>
                         <button
                           type="button"
                           disabled={offer.purchased || !canAfford}
                           onClick={() => {
                             onBuyOffer(offer.slotId);
-                            if (isPreviewing) setPreviewItem(null);
+                            if (isPreviewing) setPreviewOffer(null);
                           }}
                           className={`hg-btn hg-btn-sm ${
                             offer.purchased ? 'hg-btn-emerald' : 'hg-btn-primary'
