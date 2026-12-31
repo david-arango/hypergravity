@@ -39,10 +39,9 @@ interface ScouterAnalyticsProps {
   decayEval: DecayStateEvaluation;
   nowMs: number;
   onConsumeBean: () => void;
-  onUpdateWeeklyTarget: (target: number) => void;
+  onUpdateWeeklyTarget?: (target: number) => void;
 }
 
-const WEEKLY_TARGETS = [2, 3, 4, 5, 6];
 const PR_MODALITIES: ('all' | ExerciseModality)[] = [
   'all',
   'weighted',
@@ -106,7 +105,6 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
   decayEval,
   nowMs,
   onConsumeBean,
-  onUpdateWeeklyTarget,
 }) => {
   const [barMetric, setBarMetric] = useState<'sets' | 'tonnage'>('sets');
   const [selectedPowerIdx, setSelectedPowerIdx] = useState<number | null>(null);
@@ -380,9 +378,6 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
             </h1>
           </div>
           <div className="hg-row-wrap" style={{ gap: 6 }}>
-            <span className="font-mono hg-text-xs hg-muted">
-              72H BUFFER · -1 LV / {decayEval.decayCadenceHours}H{fighter.lineage === 'veridian' ? ' (VERIDIAN)' : ''}
-            </span>
             <span className={`hg-badge ${statusMeta.badge}`}>{statusMeta.label}</span>
           </div>
         </div>
@@ -488,7 +483,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
             </div>
           </div>
 
-          {/* Weekly Target (with Queued pendingWeeklyTarget), Streak & Zenkai */}
+          {/* Weekly Target (view-only; edit in Settings), Streak & Zenkai */}
           <div
             style={{
               background: 'var(--bg-input)',
@@ -519,40 +514,9 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
                 </div>
               )}
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(5, 1fr)',
-                  gap: 6,
-                  marginTop: 10,
-                }}
-              >
-                {WEEKLY_TARGETS.map((t) => {
-                  const isActive = fighter.weeklyTarget === t;
-                  const isQueued =
-                    fighter.pendingWeeklyTarget !== null &&
-                    fighter.pendingWeeklyTarget !== fighter.weeklyTarget &&
-                    fighter.pendingWeeklyTarget === t;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => onUpdateWeeklyTarget(t)}
-                      className={`hg-btn hg-btn-sm ${
-                        isActive ? 'hg-btn-primary' : isQueued ? 'hg-btn-cyan' : 'hg-btn-ghost'
-                      }`}
-                      style={{ flexDirection: 'column', gap: 1, padding: '5px 4px', minHeight: 40 }}
-                    >
-                      <span>{t}×</span>
-                      {isQueued && (
-                        <span className="font-mono" style={{ fontSize: '0.56rem', lineHeight: 1 }}>
-                          NEXT
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <p className="hg-muted hg-text-xs" style={{ margin: '8px 0 0' }}>
+                Adjust target in Settings
+              </p>
             </div>
 
             <div className="hg-grid-2" style={{ gap: 8 }}>

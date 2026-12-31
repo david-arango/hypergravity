@@ -1,4 +1,7 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ScouterAnalytics } from '../components/analytics/ScouterAnalytics';
 import { getDiscountedPrice, getSalvageValue } from '../data/equipmentCatalog';
 import { COSMETIC_ARMOR_POOL } from '../data/cosmeticsCatalog';
 import { generateWeeklyCapsuleShop } from '../utils/encounterEngine';
@@ -148,5 +151,24 @@ describe('Monday rollover & weekly Capsule Shop invariants', () => {
     expect(freshShop.offers.filter((o) => o.kind === 'equipment').length).toBe(3);
     expect(freshShop.offers.filter((o) => o.kind === 'cosmetic').length).toBe(3);
     expect(freshShop.offers.some((o) => o.kind === 'bean')).toBe(false);
+  });
+
+  it('renders ScouterAnalytics without 72H BUFFER header text or Weekly Target edit buttons', () => {
+    const nowMs = Date.UTC(2026, 11, 28, 12, 0, 0);
+    const fighter = makeV2Fighter({ lastWorkoutAtMs: nowMs - 2 * 3600000 });
+    const decayEval = evaluateFighterDecay(fighter, nowMs);
+    const html = renderToStaticMarkup(
+      React.createElement(ScouterAnalytics, {
+        fighter,
+        workouts: [],
+        decayEval,
+        nowMs,
+        onConsumeBean: () => {},
+      })
+    );
+    expect(html).not.toContain('72H BUFFER');
+    expect(html).toContain('Adjust target in Settings');
+    expect(html).not.toContain('>2×<');
+    expect(html).not.toContain('>6×<');
   });
 });
