@@ -1,8 +1,21 @@
 rules_version = '2';
 
 // Assumed Data Model (HyperGravity v2 Clean-Slate Schema):
+// Single-player, client-computed fitness RPG: authenticated owners compute progression,
+// workouts, shop rolls, and turn-based combat client-side without backend Cloud Functions.
+// Security rules enforce strict per-user tenant isolation, immutable identity/history fields,
+// exact keyset/schema/type/size/DoS bounds, monotonic progression invariants, Recovery Bean
+// backed decay freezes (max 3 stacks / +72h), 3,000 Zeni lineage switch fees, and pinned
+// active-battle setup/economy state.
+//
 // - fighters/{userId}: Authenticated owner's v2 fighter profile (48 keys; owner-only get/create/update/delete; list denied).
 //   Immutable on update: uid, createdAt. (`lineage` is mutable to support 3,000 Zeni Lineage Switching.)
+//   Create validates all 48 keys in a single pass (strict starter values, ISO week/day keys, schema/size bounds).
+//   Update routes battle-only saves (['activeBattle', 'updatedAt']) to strict new-vs-ongoing battle validation
+//   (ongoing battles pin all 19 setup/economy/intent keys via map diff), and all other updates through
+//   isValidFighterUpdate covering all 48 fields, exact keyset preservation, monotonic peakLevel/totalXpEarned/
+//   lastWorkoutAtMs, bean-backed decayFreezeUntilMs, workout-gated decayTicksApplied reset, per-array unlock caps,
+//   and 3,000 Zeni lineage switching.
 // - workouts/{workoutId}: Completed structured workout sessions owned by ownerId (22 keys; immutable on update, owner-deletable).
 // - routines/{routineId}: Custom routine templates owned by ownerId (8 keys; full CRUD by owner).
 // - battles/{battleId}: Completed Saga/Procedural battle logs owned by ownerId (14 required, up to 21 keys; immutable on update, owner-deletable).
@@ -23,329 +36,438 @@ service cloud.firestore {
     function strOk(val, minL, maxL) {
       return val is string && val.size() >= minL && val.size() <= maxL;
     }
-    function numOk(val, minV, maxV) {
-      return val is number && val >= minV && val <= maxV;
-    }
     function intOk(val, minV, maxV) {
       return val is int && val >= minV && val <= maxV;
     }
-    function optStrOrNull(val, minL, maxL) {
-      return val == null || strOk(val, minL, maxL);
-    }
     function timeStrOk(val) {
       return val is timestamp
-        || (val is string && val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"));
+        || (val is string && val.size() >= 20 && val.size() <= 35
+          && val.matches("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"));
+    }
+    function isoWeekOk(val) {
+      return val.matches("^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$");
+    }
+    function dayKeyOk(val) {
+      return val == "" || val.matches("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$");
     }
     function pastOrNowMsOk(val) {
-      return intOk(val, 0, request.time.toMillis() + 300000);
+      return val is int && val >= 0 && val <= request.time.toMillis() + 300000;
     }
-    function freezeMsOk(val) {
-      // Max 3 stacked Recovery Beans = +72h; allow generous 31-day horizon to block far-future tampering.
-      return intOk(val, 0, request.time.toMillis() + 2678400000);
+    function strListOk(lst, maxLen, maxBytes) {
+      return lst is list && lst.size() <= maxLen
+        && (lst.size() == 0 || lst.join(",").size() <= maxBytes);
     }
-    function isHexColor(val) {
-      return val is string && val.matches("^#[0-9a-fA-F]{6}$");
+    function isValidMovesList(moves) {
+      let n = moves.size();
+      return moves is list && n >= 1 && n <= 3
+        && moves.toSet().size() == n
+        && moves[0] is string && moves[0].size() >= 1 && moves[0].size() <= 80
+        && (n < 2 || (moves[1] is string && moves[1].size() >= 1 && moves[1].size() <= 80))
+        && (n < 3 || (moves[2] is string && moves[2].size() >= 1 && moves[2].size() <= 80));
     }
-    function isValidLineage(val) {
-      return val in ['primal', 'cyber', 'veridian', 'frost'];
-    }
-    function isValidAppearance(app) {
-      return app is map && app.keys().size() == 15
-        && app.bodyFrame in ['masc', 'fem']
-        && isHexColor(app.skinColor)
-        && strOk(app.hairStyle, 1, 50)
-        && isHexColor(app.hairColor)
-        && strOk(app.eyeStyle, 1, 30)
-        && isHexColor(app.eyeColor)
-        && strOk(app.scarStyle, 1, 30)
-        && app.tailEnabled is bool
-        && strOk(app.topId, 1, 50)
-        && strOk(app.bottomId, 1, 50)
-        && strOk(app.bootsId, 1, 50)
-        && strOk(app.accessoryId, 1, 50)
-        && isHexColor(app.auraColor)
-        && strOk(app.auraPresetId, 1, 50)
-        && isHexColor(app.scouterColor);
-    }
-    function isValidAttrProgress(p) {
-      return p is map && p.keys().size() == 3
-        && intOk(p.level, 1, 100000)
-        && numOk(p.currentXp, 0, 10000000)
-        && intOk(p.peakLevel, 1, 100000)
-        && p.peakLevel >= p.level;
-    }
-    function isValidAttributes(attrs) {
-      return attrs is map && attrs.keys().size() == 4
-        && isValidAttrProgress(attrs.str)
-        && isValidAttrProgress(attrs.spd)
-        && isValidAttrProgress(attrs.end)
-        && isValidAttrProgress(attrs.ki);
-    }
-    function isValidAttrXpGains(g) {
-      return g is map && g.keys().size() == 4
-        && numOk(g.str, 0, 100000)
-        && numOk(g.spd, 0, 100000)
-        && numOk(g.end, 0, 100000)
-        && numOk(g.ki, 0, 100000);
-    }
-    function isValidWeeklyBoard(wb) {
-      return wb is map && wb.keys().size() == 3
-        && strOk(wb.weekKey, 0, 20)
-        && intOk(wb.targetSlots, 2, 6)
-        && intOk(wb.unlockedSlots, 0, 6)
-        && wb.unlockedSlots <= wb.targetSlots;
+    function isValidShopOffer(o) {
+      return o is map && o.size() == 7
+        && o.slotId.matches("^.{1,80}$")
+        && o.kind in ["equipment", "cosmetic", "bean"]
+        && o.itemId.matches("^.{1,80}$")
+        && o.name.matches("^.{1,100}$")
+        && o.rarity in ["common", "uncommon", "rare", "epic", "legendary"]
+        && o.basePriceZeni is int && o.basePriceZeni >= 0 && o.basePriceZeni <= 100000
+        && o.purchased is bool;
     }
     function isValidCapsuleShop(shop) {
-      return shop == null || (
-        shop is map && shop.keys().size() == 2
-        && strOk(shop.weekKey, 0, 20)
-        && shop.offers is list && shop.offers.size() <= 10
-        && (shop.offers.size() == 0 || shop.offers[0] is map)
-      );
+      return shop == null
+        || (shop is map && shop.size() == 2
+          && isoWeekOk(shop.weekKey)
+          && shop.offers is list && shop.offers.size() <= 10
+          && (shop.offers.size() == 0
+            || (isValidShopOffer(shop.offers[0])
+              && (shop.offers.size() == 1 || isValidShopOffer(shop.offers[shop.offers.size() - 1])))));
     }
-    function isValidCombatant(c) {
-      return c is map
-        && c.keys().hasAll([
-          'name', 'isBoss', 'powerLevel', 'baseAttributes',
-          'formIndex', 'formMult', 'prSurgeStacks',
-          'currentHp', 'maxHp', 'currentKi', 'maxKi',
-          'isGuarding', 'modifiers', 'buffs'
-        ])
-        && c.keys().hasOnly([
-          'name', 'isBoss', 'archetype', 'tier', 'powerLevel',
-          'baseAttributes', 'lineageId', 'activeEquipmentId',
-          'formIndex', 'formMult', 'prSurgeStacks',
-          'currentHp', 'maxHp', 'currentKi', 'maxKi',
-          'isGuarding', 'modifiers', 'buffs'
-        ])
-        && strOk(c.name, 1, 80)
-        && c.isBoss is bool
-        && (!('tier' in c) || (c.tier is int && c.tier in [1, 2, 3, 4]))
-        && (!('lineageId' in c) || isValidLineage(c.lineageId))
-        && (!('activeEquipmentId' in c) || optStrOrNull(c.activeEquipmentId, 1, 80))
-        && (!('archetype' in c) || strOk(c.archetype, 1, 30))
-        && numOk(c.powerLevel, 0, 1000000000)
-        && c.baseAttributes is map && c.baseAttributes.keys().size() == 4
-        && intOk(c.formIndex, 0, 500)
-        && numOk(c.formMult, 0.1, 20)
-        && intOk(c.prSurgeStacks, 0, 10000)
-        && numOk(c.currentHp, 0, 10000000)
-        && numOk(c.maxHp, 1, 10000000)
-        && numOk(c.currentKi, 0, 1000000)
-        && numOk(c.maxKi, 1, 1000000)
-        && c.isGuarding is bool
-        && c.modifiers is list && c.modifiers.size() <= 10
-        && c.buffs is map && c.buffs.keys().size() <= 20;
+    function isValidWeeklyBoard(wb, expectedWeekKey, expectedTarget) {
+      return wb is map && wb.size() == 3
+        && wb.weekKey == expectedWeekKey
+        && wb.targetSlots is int && wb.targetSlots == expectedTarget
+        && wb.unlockedSlots is int && wb.unlockedSlots >= 0 && wb.unlockedSlots <= wb.targetSlots;
     }
-    function isValidActiveBattle(b) {
-      return b == null || (
-        b is map
-        && b.keys().hasAll([
-          'battleId', 'encounterType', 'isReplay', 'isBandit',
-          'banditPurseZeni', 'startedAtMs', 'turn', 'turnStarted',
-          'turnOwner', 'enemyActedThisTurn', 'attacksUsedThisTurn',
-          'tookActionThisTurn', 'playerCurrentBp', 'bpSpent',
-          'startingBp', 'startingZeni', 'equippedTechIds',
-          'unlockedForms', 'cooldowns', 'usesRemaining',
-          'bossIntentIndex', 'bossIntentNames', 'bossIntentMultipliers',
-          'bossIntentTypes', 'bossIntentTelegraphs', 'bossGuardBonus',
-          'bossFortified', 'player', 'enemy', 'log', 'outcome'
-        ])
-        && b.keys().hasOnly([
-          'battleId', 'encounterType', 'encounterSlotId', 'bossId',
-          'isReplay', 'isBandit', 'banditPurseZeni', 'enemyTier',
-          'startedAtMs', 'turn', 'turnStarted', 'turnOwner',
-          'enemyActedThisTurn', 'attacksUsedThisTurn', 'tookActionThisTurn',
-          'playerCurrentBp', 'bpSpent', 'startingBp', 'startingZeni',
-          'equippedTechIds', 'unlockedForms', 'cooldowns', 'usesRemaining',
-          'bossIntentIndex', 'bossIntentNames', 'bossIntentMultipliers',
-          'bossIntentTypes', 'bossIntentTelegraphs', 'bossGuardBonus',
-          'bossFortified', 'player', 'enemy', 'log', 'outcome', 'defeatReason'
-        ])
-        && strOk(b.battleId, 1, 120)
-        && b.encounterType in ['procedural', 'saga']
-        && (!('encounterSlotId' in b) || strOk(b.encounterSlotId, 0, 120))
-        && (!('bossId' in b) || strOk(b.bossId, 0, 100))
-        && (!('enemyTier' in b) || (b.enemyTier is int && b.enemyTier in [1, 2, 3, 4]))
-        && (!('defeatReason' in b) || b.defeatReason in ['hp', 'bp', 'recoil'])
-        && b.isReplay is bool
-        && b.isBandit is bool
-        && intOk(b.banditPurseZeni, 0, 100000)
-        && pastOrNowMsOk(b.startedAtMs)
-        && intOk(b.turn, 1, 500)
-        && b.turnStarted is bool
-        && b.turnOwner in ['player', 'enemy']
-        && b.enemyActedThisTurn is bool
-        && intOk(b.attacksUsedThisTurn, 0, 10)
-        && b.tookActionThisTurn is bool
-        && intOk(b.playerCurrentBp, 0, 10000000)
-        && intOk(b.bpSpent, 0, 10000000)
-        && intOk(b.startingBp, 0, 10000000)
-        && intOk(b.startingZeni, 0, 100000000)
-        && b.equippedTechIds is list && b.equippedTechIds.size() <= 3
-        && b.unlockedForms is list && b.unlockedForms.size() <= 50
-        && b.cooldowns is map && b.cooldowns.keys().size() <= 20
-        && b.usesRemaining is map && b.usesRemaining.keys().size() <= 20
-        && intOk(b.bossIntentIndex, 0, 500)
-        && b.bossIntentNames is list && b.bossIntentNames.size() <= 20
-        && b.bossIntentMultipliers is list && b.bossIntentMultipliers.size() <= 20
-        && b.bossIntentTypes is list && b.bossIntentTypes.size() <= 20
-        && b.bossIntentTelegraphs is list && b.bossIntentTelegraphs.size() <= 20
-        && numOk(b.bossGuardBonus, 0, 1)
-        && b.bossFortified is bool
-        && isValidCombatant(b.player)
-        && isValidCombatant(b.enemy)
-        && b.log is list && b.log.size() <= 200
-        && b.outcome in ['ongoing', 'victory', 'defeat']
-      );
+    function isValidEncounterSlot(s) {
+      return (s.id + "," + s.weekKey).matches("^[^,]{1,80},[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$")
+        && (s.slotIndex + s.unlockedAtMs) is int
+        && s.slotIndex >= 0 && s.slotIndex <= 11
+        && s.kind in ["combat", "merchant", "cache"]
+        && s.isPrOverride is bool
+        && s.status in ["active", "resolved", "fled", "expired"]
+        && s.unlockedAtMs >= 0;
     }
-    function isValidEquippedMoves(moves) {
-      return moves is list
-        && moves.size() >= 1 && moves.size() <= 3
-        && moves.toSet().size() == moves.size()
-        && strOk(moves[0], 1, 80)
-        && (moves.size() < 2 || strOk(moves[1], 1, 80))
-        && (moves.size() < 3 || strOk(moves[2], 1, 80));
+    function isValidAppearance(a) {
+      return a is map && a.size() == 15
+        && a.bodyFrame in ["masc", "fem"]
+        && a.tailEnabled is bool
+        && (a.skinColor + "," + a.hairColor + "," + a.eyeColor + "," + a.auraColor + "," + a.scouterColor).matches("^#[0-9a-fA-F]{6}(,#[0-9a-fA-F]{6}){4}$")
+        && (a.hairStyle + "," + a.eyeStyle + "," + a.scarStyle + "," + a.topId + "," + a.bottomId + "," + a.bootsId + "," + a.accessoryId + "," + a.auraPresetId).matches("^[a-zA-Z0-9_-]{1,50}(,[a-zA-Z0-9_-]{1,50}){7}$");
     }
-    function isValidFighter(d) {
-      return d.keys().size() == 48
-        && d.schemaVersion is int && d.schemaVersion == 2
-        && strOk(d.uid, 1, 128)
-        && strOk(d.name, 1, 40)
-        && isValidLineage(d.lineage)
+    function isValidAttributesUpdate(attrs, prevAttrs) {
+      let s = attrs.str; let sp = attrs.spd; let e = attrs.end; let k = attrs.ki;
+      return attrs.size() == 4
+        && s.size() + sp.size() + e.size() + k.size() == 12
+        && (s.level + sp.level + e.level + k.level + s.peakLevel + sp.peakLevel + e.peakLevel + k.peakLevel) is int
+        && s.level >= 1 && sp.level >= 1 && e.level >= 1 && k.level >= 1
+        && s.peakLevel >= s.level && sp.peakLevel >= sp.level && e.peakLevel >= e.level && k.peakLevel >= k.level
+        && s.peakLevel >= prevAttrs.str.peakLevel && sp.peakLevel >= prevAttrs.spd.peakLevel
+        && e.peakLevel >= prevAttrs.end.peakLevel && k.peakLevel >= prevAttrs.ki.peakLevel
+        && s.peakLevel + sp.peakLevel + e.peakLevel + k.peakLevel <= 400000
+        && s.currentXp >= 0 && sp.currentXp >= 0 && e.currentXp >= 0 && k.currentXp >= 0
+        && s.currentXp + sp.currentXp + e.currentXp + k.currentXp <= 40000000;
+    }
+    function isValidCombatantSchemas(p, e) {
+      return p.keys().concat(e.keys()).toSet().hasOnly([
+          "name", "isBoss", "archetype", "modelVariant", "tier", "powerLevel",
+          "baseAttributes", "lineageId", "activeEquipmentId",
+          "formIndex", "formMult", "prSurgeStacks",
+          "currentHp", "maxHp", "currentKi", "maxKi",
+          "isGuarding", "modifiers", "buffs"
+        ])
+        && !p.keys().hasAny(["archetype", "modelVariant", "tier"])
+        && !e.keys().hasAny(["lineageId", "activeEquipmentId"])
+        && p.buffs.keys().concat(e.buffs.keys()).toSet().hasOnly([
+          "dodgeBonus", "dodgeBonusTurns", "drBonus", "drBonusTurns",
+          "meleeDmgBonusPct", "meleeDmgBonusTurns", "counterDamageOnHit", "counterTurns",
+          "afterimageEvadeActive", "reflectBlockedPct", "reflectTurns", "fortifiedGuardActive",
+          "guaranteedCritNext", "speedDebuffPct", "speedDebuffTurns",
+          "deepMeditationTurnsLeft", "activeGuardBlockPct", "focusBonusPct"
+        ]);
+    }
+    function isValidCombatant(c, isPlayer) {
+      let ba = c.baseAttributes;
+      let hp = c.maxHp;
+      let ki = c.maxKi;
+      let eq = c.get("activeEquipmentId", null);
+      return c.name.matches("^.{1,80}$")
+        && ba.size() == 4
+        && ba.str >= 0 && ba.spd >= 0 && ba.end >= 0 && ba.ki >= 0
+        && ba.str + ba.spd + ba.end + ba.ki <= 400000
+        && c.powerLevel >= 0 && c.powerLevel <= 1000000000
+        && c.formMult >= 0.1 && c.formMult <= 20
+        && (c.formIndex + c.prSurgeStacks) is int
+        && c.formIndex >= 0 && c.prSurgeStacks >= 0 && c.formIndex + c.prSurgeStacks <= 1050
+        && hp >= 1 && ki >= 1 && hp + ki <= 11000000
+        && c.currentHp >= 0 && c.currentHp <= hp
+        && c.currentKi >= 0 && c.currentKi <= ki
+        && (isPlayer
+          ? (!c.isBoss && c.modifiers == []
+            && c.get("lineageId", "primal") in ["primal", "cyber", "veridian", "frost"]
+            && (eq == null || eq.matches("^.{1,80}$")))
+          : (c.modifiers.size() <= 8
+            && c.modifiers.toSet().hasOnly([
+              "high_gravity", "iron_shell", "phantom_reflex", "berserker_tempo",
+              "ki_siphon", "thorns_plating", "overclocked_reflexes", "ruthless_precision"
+            ])
+            && c.get("archetype", "bruiser") in ["bruiser", "speedster", "tank", "ki_caster"]
+            && c.get("modelVariant", 0) in [0, 1, 2, 3]
+            && c.get("tier", 1) in [1, 2, 3, 4]));
+    }
+    function isValidBattleLogEntry(entry) {
+      return entry.size() == 3
+        && entry.turn is int && entry.turn >= 1 && entry.turn <= 500
+        && entry.actor in ["player", "enemy", "system"]
+        && entry.text.matches("(?s)^.{1,500}$");
+    }
+    function isValidNewBattle(b, fighterData) {
+      let intents = b.bossIntentNames.concat(b.bossIntentTypes).concat(b.bossIntentTelegraphs);
+      let lg = b.log;
+      let lgn = lg.size();
+      return b.keys().hasOnly([
+          "battleId", "encounterType", "encounterSlotId", "bossId",
+          "isReplay", "isBandit", "banditPurseZeni", "enemyTier",
+          "startedAtMs", "turn", "turnStarted", "turnOwner",
+          "enemyActedThisTurn", "attacksUsedThisTurn", "tookActionThisTurn",
+          "playerCurrentBp", "bpSpent", "startingBp", "startingZeni",
+          "equippedTechIds", "unlockedForms", "cooldowns", "usesRemaining",
+          "bossIntentIndex", "bossIntentNames", "bossIntentMultipliers",
+          "bossIntentTypes", "bossIntentTelegraphs", "bossGuardBonus",
+          "bossFortified", "player", "enemy", "log", "outcome", "defeatReason"
+        ])
+        && (b.battleId + "," + b.get("encounterSlotId", "x") + "," + b.get("bossId", "x")).matches("^[^,]{1,120},[^,]{1,100},[^,]{1,100}$")
+        && b.encounterType in ["procedural", "saga"]
+        && b.get("enemyTier", 1) in [1, 2, 3, 4]
+        && b.get("defeatReason", "hp") in ["hp", "bp", "recoil"]
+        && [b.isReplay, b.isBandit, b.turnStarted, b.enemyActedThisTurn, b.tookActionThisTurn, b.bossFortified, b.player.isGuarding, b.enemy.isGuarding, b.enemy.isBoss].toSet().hasOnly([true, false])
+        && (b.startedAtMs + b.turn + b.attacksUsedThisTurn + b.bossIntentIndex + b.banditPurseZeni + b.startingBp + b.bpSpent + b.startingZeni) is int
+        && b.startedAtMs >= 0 && b.startedAtMs <= request.time.toMillis() + 300000
+        && b.turn >= 1 && b.attacksUsedThisTurn >= 0 && b.bossIntentIndex >= 0
+        && b.turn + b.attacksUsedThisTurn + b.bossIntentIndex <= 1010
+        && b.turnOwner in ["player", "enemy"]
+        && b.bossGuardBonus >= 0 && b.bossGuardBonus <= 1
+        && b.banditPurseZeni >= 0 && b.banditPurseZeni <= 100000
+        && b.bpSpent >= 0 && b.bpSpent <= b.startingBp && (!b.isReplay || b.bpSpent == 0)
+        && b.playerCurrentBp == b.startingBp - b.bpSpent
+        && b.startingZeni >= 0 && b.startingBp + b.startingZeni <= 110000000
+        && b.equippedTechIds is list && b.equippedTechIds.size() in [1, 2, 3]
+        && fighterData.unlockedMoves.hasAll(b.equippedTechIds)
+        && b.unlockedForms.concat(b.bossIntentMultipliers).size() <= 70
+        && b.cooldowns.keys().size() <= 20 && b.usesRemaining.keys().size() <= 20
+        && intents.size() <= 60 && intents.join(",").size() <= 4800
+        && lg is list && lgn <= 200 && (lgn == 0 || isValidBattleLogEntry(lg[lgn - 1]))
+        && b.outcome in ["ongoing", "victory", "defeat"]
+        && isValidCombatantSchemas(b.player, b.enemy)
+        && isValidCombatant(b.player, true) && isValidCombatant(b.enemy, false);
+    }
+    // Ongoing battle turns pin all 19 immutable setup/economy/intent keys via map diff.
+    function isValidOngoingBattle(b, pb) {
+      let lg = b.log;
+      let lgn = lg.size();
+      return pb.outcome == "ongoing"
+        && b.diff(pb).affectedKeys().hasOnly([
+          "turn", "turnStarted", "turnOwner", "enemyActedThisTurn",
+          "attacksUsedThisTurn", "tookActionThisTurn", "cooldowns", "usesRemaining",
+          "bossIntentIndex", "bossGuardBonus", "bossFortified",
+          "player", "enemy", "log", "outcome", "defeatReason"
+        ])
+        && (b.turn + b.attacksUsedThisTurn + b.bossIntentIndex) is int
+        && b.turn >= pb.turn && b.attacksUsedThisTurn >= 0 && b.bossIntentIndex >= 0
+        && b.turn + b.attacksUsedThisTurn + b.bossIntentIndex <= 1010
+        && [b.turnStarted, b.enemyActedThisTurn, b.tookActionThisTurn, b.bossFortified, b.player.isGuarding, b.enemy.isGuarding, b.enemy.isBoss].toSet().hasOnly([true, false])
+        && (!pb.turnStarted || b.turnStarted)
+        && b.turnOwner in ["player", "enemy"]
+        && b.bossGuardBonus >= 0 && b.bossGuardBonus <= 1
+        && b.cooldowns.keys().size() <= 20 && b.usesRemaining.keys().size() <= 20
+        && lg is list && lgn >= pb.log.size() && lgn <= 200
+        && (lgn == 0 || isValidBattleLogEntry(lg[lgn - 1]))
+        && b.outcome in ["ongoing", "victory", "defeat"]
+        && b.get("defeatReason", "hp") in ["hp", "bp", "recoil"]
+        && isValidCombatantSchemas(b.player, b.enemy)
+        && isValidCombatant(b.player, true) && isValidCombatant(b.enemy, false);
+    }
+    // Single-pass strict validation of all 48 keys on fighter create (no double validation).
+    function isValidFighterCreate(d, userId) {
+      let nowCap = request.time.toMillis() + 300000;
+      return d.size() == 48
+        && d.uid == userId
+        && d.name.matches("^.{1,40}$")
+        && d.lineage in ["primal", "cyber", "veridian", "frost"]
         && isValidAppearance(d.appearance)
-        && intOk(d.level, 1, 100000)
-        && numOk(d.currentXp, 0, 100000000)
-        && numOk(d.totalXpEarned, 0, 10000000000)
-        && intOk(d.peakLevel, 1, 100000)
-        && d.peakLevel >= d.level
-        && numOk(d.powerLevel, 0, 1000000000)
-        && isValidAttributes(d.attributes)
-        && optStrOrNull(d.activeEquipmentId, 1, 80)
-        && d.unlockedEquipment is list && d.unlockedEquipment.size() <= 120 && (d.unlockedEquipment.size() == 0 || strOk(d.unlockedEquipment[0], 1, 80))
-        && d.unlockedScars is list && d.unlockedScars.size() <= 40 && (d.unlockedScars.size() == 0 || strOk(d.unlockedScars[0], 1, 80))
-        && d.unlockedAuras is list && d.unlockedAuras.size() <= 40 && (d.unlockedAuras.size() == 0 || strOk(d.unlockedAuras[0], 1, 80))
-        && intOk(d.battlePoints, 0, 10000000)
-        && intOk(d.zeni, 0, 100000000)
-        && intOk(d.recoveryBeans, 0, 999)
-        && intOk(d.weeklyTarget, 2, 6)
-        && (d.pendingWeeklyTarget == null || intOk(d.pendingWeeklyTarget, 2, 6))
-        && d.streakActive is bool
-        && intOk(d.streakWeeks, 0, 10000)
-        && intOk(d.workoutsThisWeek, 0, 100)
-        && strOk(d.currentWeekKey, 0, 20)
-        && numOk(d.cardioXpToday, 0, 1000)
-        && numOk(d.mobilityXpToday, 0, 1000)
-        && intOk(d.workingSetsToday, 0, 500)
-        && strOk(d.lastWorkoutDayKey, 0, 20)
-        && d.zenkaiActive is bool
-        && intOk(d.activeFormIndex, 0, 500)
-        && intOk(d.prSurgeStacks, 0, 10000)
-        && isValidWeeklyBoard(d.weeklyBoard)
-        && d.activeEncounters is list && d.activeEncounters.size() <= 12 && (d.activeEncounters.size() == 0 || d.activeEncounters[0] is map)
+        && strListOk(d.unlockedScars, 40, 2000)
+        && strListOk(d.unlockedAuras, 40, 2000)
+        && strListOk(d.unlockedMoves, 50, 2500)
+        && strListOk(d.unlockedCosmetics, 250, 12500)
+        && isValidMovesList(d.equippedMoves) && d.unlockedMoves.hasAll(d.equippedMoves)
+        && d.weeklyTarget is int && d.weeklyTarget >= 2 && d.weeklyTarget <= 6
+        && isoWeekOk(d.currentWeekKey) && d.lastWorkoutDayKey == ""
         && isValidCapsuleShop(d.capsuleShop)
-        && isValidActiveBattle(d.activeBattle)
-        && isValidEquippedMoves(d.equippedMoves)
-        && d.unlockedCosmetics is list && d.unlockedCosmetics.size() <= 250 && (d.unlockedCosmetics.size() == 0 || strOk(d.unlockedCosmetics[0], 1, 80))
-        && d.unlockedMoves is list && d.unlockedMoves.size() <= 50 && (d.unlockedMoves.size() == 0 || strOk(d.unlockedMoves[0], 1, 80))
-        && d.defeatedBossIds is list && d.defeatedBossIds.size() <= 50 && (d.defeatedBossIds.size() == 0 || strOk(d.defeatedBossIds[0], 1, 80))
-        && d.unitWeight in ['lbs', 'kg']
-        && d.unitDistance in ['mi', 'km']
+        && d.unitWeight in ["lbs", "kg"] && d.unitDistance in ["mi", "km"]
         && d.soundMuted is bool
-        && pastOrNowMsOk(d.lastWorkoutAtMs)
-        && pastOrNowMsOk(d.decayAppliedAtMs)
-        && intOk(d.decayTicksApplied, 0, 100000)
-        && freezeMsOk(d.decayFreezeUntilMs)
-        && timeStrOk(d.createdAt)
-        && timeStrOk(d.updatedAt);
+        && (d.lastWorkoutAtMs + d.decayAppliedAtMs) is int
+        && d.lastWorkoutAtMs >= 0 && d.lastWorkoutAtMs <= nowCap
+        && d.decayAppliedAtMs >= 0 && d.decayAppliedAtMs <= nowCap
+        && timeStrOk(d.createdAt) && timeStrOk(d.updatedAt)
+        && d.powerLevel >= 0 && d.powerLevel <= 1000
+        && d.attributes == {
+          "str": {"level": 1, "currentXp": 0, "peakLevel": 1},
+          "spd": {"level": 1, "currentXp": 0, "peakLevel": 1},
+          "end": {"level": 1, "currentXp": 0, "peakLevel": 1},
+          "ki": {"level": 1, "currentXp": 0, "peakLevel": 1}
+        }
+        && isValidWeeklyBoard(d.weeklyBoard, d.currentWeekKey, d.weeklyTarget) && d.weeklyBoard.unlockedSlots == 0
+        && [
+          d.schemaVersion, d.level, d.peakLevel, d.currentXp, d.totalXpEarned,
+          d.battlePoints, d.zeni, d.recoveryBeans, d.streakActive, d.streakWeeks,
+          d.workoutsThisWeek, d.cardioXpToday, d.mobilityXpToday, d.workingSetsToday,
+          d.zenkaiActive, d.activeFormIndex, d.prSurgeStacks, d.decayTicksApplied,
+          d.decayFreezeUntilMs, d.activeEquipmentId, d.pendingWeeklyTarget, d.activeBattle,
+          d.unlockedEquipment, d.activeEncounters, d.defeatedBossIds
+        ] == [
+          2, 1, 1, 0, 0,
+          0, 0, 0, false, 0,
+          0, 0, 0, 0,
+          false, 0, 0, 0,
+          0, null, null, null,
+          [], [], []
+        ];
     }
-    function isFreshFighter(d) {
-      return d.level == 1
-        && d.peakLevel == 1
-        && d.currentXp == 0
-        && d.totalXpEarned == 0
-        && d.attributes.str.level == 1 && d.attributes.str.currentXp == 0 && d.attributes.str.peakLevel == 1
-        && d.attributes.spd.level == 1 && d.attributes.spd.currentXp == 0 && d.attributes.spd.peakLevel == 1
-        && d.attributes.end.level == 1 && d.attributes.end.currentXp == 0 && d.attributes.end.peakLevel == 1
-        && d.attributes.ki.level == 1 && d.attributes.ki.currentXp == 0 && d.attributes.ki.peakLevel == 1
-        && d.battlePoints == 0
-        && d.zeni == 0
-        && d.recoveryBeans == 0
-        && d.streakActive == false
-        && d.streakWeeks == 0
-        && d.workoutsThisWeek == 0
-        && d.cardioXpToday == 0
-        && d.mobilityXpToday == 0
-        && d.workingSetsToday == 0
-        && d.zenkaiActive == false
-        && d.activeFormIndex == 0
-        && d.prSurgeStacks == 0
-        && d.weeklyBoard.unlockedSlots == 0
-        && d.decayTicksApplied == 0
-        && d.decayFreezeUntilMs == 0
-        && d.defeatedBossIds.size() == 0
-        && d.activeBattle == null;
+    function isValidProgression(d, prev, nowCap) {
+      let pl = d.peakLevel;
+      let lw = d.lastWorkoutAtMs;
+      let dt = d.decayTicksApplied;
+      let tx = d.totalXpEarned;
+      return (d.level + pl + lw + d.decayAppliedAtMs + dt) is int
+        && d.level >= 1 && pl >= d.level && pl >= prev.peakLevel && pl <= 100000
+        && d.currentXp >= 0 && d.powerLevel >= 0 && d.currentXp + d.powerLevel <= 1100000000
+        && tx >= prev.totalXpEarned && tx <= 10000000000
+        && lw >= prev.lastWorkoutAtMs && lw <= nowCap
+        && d.decayAppliedAtMs >= 0 && d.decayAppliedAtMs <= nowCap
+        && dt >= 0 && dt <= 100000
+        && (dt >= prev.decayTicksApplied || (dt == 0 && lw >= prev.lastWorkoutAtMs + 60000 && tx > prev.totalXpEarned));
+    }
+    // Full validation for all 48 fighter fields on non-battle-only updates (changed-group guarded for headroom).
+    function isValidFighterUpdate(d, prev, changed) {
+      let nowMs = request.time.toMillis();
+      let nowCap = nowMs + 300000;
+      let ae = d.activeEncounters;
+      let aen = ae.size();
+      return !("uid" in changed) && !("createdAt" in changed)
+        && d.schemaVersion is int && d.schemaVersion == 2
+        && timeStrOk(d.updatedAt)
+        && (!changed.hasAny(["name", "activeFormIndex", "unitWeight", "unitDistance", "soundMuted"])
+          || (d.name.matches("^.{1,40}$")
+            && d.activeFormIndex is int && d.activeFormIndex >= 0 && d.activeFormIndex <= 50
+            && d.unitWeight in ["lbs", "kg"] && d.unitDistance in ["mi", "km"] && d.soundMuted is bool))
+        && (!("lastWorkoutDayKey" in changed) || dayKeyOk(d.lastWorkoutDayKey))
+        && (!changed.hasAny(["level", "peakLevel", "currentXp", "powerLevel", "totalXpEarned", "lastWorkoutAtMs", "decayAppliedAtMs", "decayTicksApplied"])
+          || isValidProgression(d, prev, nowCap))
+        && (!changed.hasAny(["battlePoints", "zeni", "recoveryBeans"])
+          || ((d.battlePoints + d.zeni + d.recoveryBeans) is int
+            && d.battlePoints >= 0 && d.zeni >= 0 && d.battlePoints + d.zeni <= 110000000
+            && d.recoveryBeans >= 0 && d.recoveryBeans <= 999))
+        && (!("decayFreezeUntilMs" in changed)
+          || (d.decayFreezeUntilMs is int && d.decayFreezeUntilMs >= 0
+            && (d.decayFreezeUntilMs <= prev.decayFreezeUntilMs
+              || (d.recoveryBeans <= prev.recoveryBeans - 1
+                && d.decayFreezeUntilMs <= nowMs + 259500000
+                && d.decayFreezeUntilMs <= (prev.decayFreezeUntilMs > nowMs ? prev.decayFreezeUntilMs : nowMs) + 86700000))))
+        && (!("lineage" in changed) || (d.lineage in ["primal", "cyber", "veridian", "frost"] && prev.zeni >= 3000 && d.zeni <= prev.zeni - 3000))
+        && (!changed.hasAny(["streakActive", "zenkaiActive", "streakWeeks", "workoutsThisWeek", "cardioXpToday", "mobilityXpToday", "workingSetsToday", "prSurgeStacks"])
+          || ([d.streakActive, d.zenkaiActive].toSet().hasOnly([true, false])
+            && (d.streakWeeks + d.workoutsThisWeek + d.workingSetsToday + d.prSurgeStacks) is int
+            && d.streakWeeks >= 0 && d.workoutsThisWeek >= 0 && d.workingSetsToday >= 0 && d.prSurgeStacks >= 0
+            && d.streakWeeks + d.workoutsThisWeek + d.workingSetsToday + d.prSurgeStacks <= 12100
+            && d.cardioXpToday >= 0 && d.cardioXpToday <= 120
+            && d.mobilityXpToday >= 0 && d.mobilityXpToday <= 100))
+
+        && (!changed.hasAny(["weeklyBoard", "weeklyTarget", "pendingWeeklyTarget", "currentWeekKey"])
+          || (isoWeekOk(d.currentWeekKey)
+            && d.weeklyTarget in [2, 3, 4, 5, 6]
+            && d.pendingWeeklyTarget in [null, 2, 3, 4, 5, 6]
+            && isValidWeeklyBoard(d.weeklyBoard, d.currentWeekKey, d.weeklyTarget)))
+        && (!changed.hasAny(["activeEquipmentId", "unlockedEquipment"])
+          || (d.activeEquipmentId == null || (d.activeEquipmentId.matches("^.{1,80}$") && d.activeEquipmentId in d.unlockedEquipment)))
+        && (!changed.hasAny(["unlockedEquipment", "unlockedScars", "unlockedAuras", "unlockedMoves", "unlockedCosmetics", "defeatedBossIds"])
+          || ((!("unlockedEquipment" in changed) || strListOk(d.unlockedEquipment, 120, 6000))
+            && (!("unlockedScars" in changed) || strListOk(d.unlockedScars, 40, 2000))
+            && (!("unlockedAuras" in changed) || strListOk(d.unlockedAuras, 40, 2000))
+            && (!("unlockedMoves" in changed) || strListOk(d.unlockedMoves, 50, 2500))
+            && (!("unlockedCosmetics" in changed) || strListOk(d.unlockedCosmetics, 250, 12500))
+            && (!("defeatedBossIds" in changed) || strListOk(d.defeatedBossIds, 50, 2500))))
+        && (!("activeEncounters" in changed) || (ae is list && aen <= 12
+          && (aen == 0 || (ae[0].keys().concat(ae[aen - 1].keys()).toSet().hasOnly(["id", "weekKey", "slotIndex", "kind", "isPrOverride", "status", "unlockedAtMs", "enemy", "merchant", "cacheReward"])
+            && isValidEncounterSlot(ae[0]) && (aen == 1 || isValidEncounterSlot(ae[aen - 1]))))))
+        && (!("attributes" in changed) || isValidAttributesUpdate(d.attributes, prev.attributes))
+        && (!changed.hasAny(["equippedMoves", "unlockedMoves"]) || (isValidMovesList(d.equippedMoves) && d.unlockedMoves.hasAll(d.equippedMoves)))
+        && (!changed.hasAny(["appearance", "capsuleShop", "activeBattle"])
+          || ((!("appearance" in changed) || isValidAppearance(d.appearance))
+            && (!("capsuleShop" in changed) || isValidCapsuleShop(d.capsuleShop))
+            && (!("activeBattle" in changed) || d.activeBattle == null
+              || ((prev.activeBattle == null || prev.activeBattle.outcome != "ongoing")
+                ? isValidNewBattle(d.activeBattle, d)
+                : isValidOngoingBattle(d.activeBattle, prev.activeBattle)))));
+    }
+    function routeFighterUpdate(d, prev) {
+      let diff = d.diff(prev);
+      let ch = diff.affectedKeys();
+      return d.size() == 48
+        && (ch.hasOnly(["activeBattle", "updatedAt"])
+          ? (timeStrOk(d.updatedAt) && (d.activeBattle == null
+            || ((prev.activeBattle == null || prev.activeBattle.outcome != "ongoing")
+              ? isValidNewBattle(d.activeBattle, d)
+              : isValidOngoingBattle(d.activeBattle, prev.activeBattle))))
+          : (diff.addedKeys().size() == 0 && isValidFighterUpdate(d, prev, ch)));
+    }
+    function isValidWorkoutExercise(ex) {
+      return ex.keys().hasOnly(["exerciseId", "name", "category", "format", "modality", "isLegExercise", "restSeconds", "sets", "notes"])
+        && ex.exerciseId.matches("^.{1,80}$")
+        && ex.name.matches("^.{1,100}$")
+        && ex.category is string && ex.category.size() <= 40
+        && ex.format in ["weighted", "bodyweight", "timed", "cardio"]
+        && ex.modality in ["weighted", "bodyweight", "static_hold", "weighted_hold", "cardio_distance", "cardio_timed", "mobility_yoga"]
+        && ex.isLegExercise is bool
+        && ex.sets is list && ex.sets.size() <= 30
+        && (!("notes" in ex) || (ex.notes is string && ex.notes.size() <= 300))
+        && (!("restSeconds" in ex) || (ex.restSeconds >= 0 && ex.restSeconds <= 3600));
+    }
+    function isValidPrHighlight(pr) {
+      return pr.keys().hasOnly(["exerciseId", "exerciseName", "metric", "previousValue", "newValue", "label", "xpBonus"])
+        && pr.exerciseId.matches("^.{1,80}$")
+        && pr.exerciseName.matches("^.{1,100}$")
+        && pr.metric in ["1RM", "REPS", "TIME", "DISTANCE"]
+        && pr.previousValue >= 0
+        && pr.newValue >= 0
+        && pr.label is string && pr.label.size() <= 120
+        && (!("xpBonus" in pr) || (pr.xpBonus >= 0 && pr.xpBonus <= 10000));
     }
     function isValidWorkout(d) {
+      let g = d.attributeXpGains;
+      let exN = d.exercises.size();
+      let prN = d.prHighlights.size();
       return d.keys().size() == 22
-        && strOk(d.ownerId, 1, 128)
-        && strOk(d.routineName, 1, 80)
-        && numOk(d.durationSec, 0, 86400)
-        && intOk(d.workingSetsCount, 0, 500)
-        && numOk(d.cardioMinutes, 0, 1440)
-        && numOk(d.mobilityMinutes, 0, 1440)
-        && numOk(d.totalVolumeLbs, 0, 10000000)
-        && intOk(d.prCount, 0, 100)
-        && d.isValidSession is bool
-        && d.prPromoted is bool
-        && numOk(d.xpEarned, 0, 100000)
-        && isValidAttrXpGains(d.attributeXpGains)
-        && (d.attributeXpGains.str + d.attributeXpGains.spd + d.attributeXpGains.end + d.attributeXpGains.ki) <= 100000
-        && intOk(d.bpEarned, 0, 1000)
+        && d.ownerId.matches("^.{1,128}$")
+        && d.routineName.matches("^.{1,80}$")
+        && d.durationSec >= 0 && d.durationSec <= 86400
+        && d.workingSetsCount is int && d.workingSetsCount >= 0 && d.workingSetsCount <= 500
+        && d.cardioMinutes >= 0 && d.cardioMinutes <= 1440
+        && d.mobilityMinutes >= 0 && d.mobilityMinutes <= 1440
+        && d.totalVolumeLbs >= 0 && d.totalVolumeLbs <= 10000000
+        && d.isValidSession is bool && d.prPromoted is bool && d.zenkaiApplied is bool
+        && g is map && g.size() == 4
+        && g.str >= 0 && g.str <= 100000 && g.spd >= 0 && g.spd <= 100000
+        && g.end >= 0 && g.end <= 100000 && g.ki >= 0 && g.ki <= 100000
+        && d.xpEarned >= 0 && d.xpEarned <= 100000
+        && d.xpEarned == g.str + g.spd + g.end + g.ki
+        && d.bpEarned is int && d.bpEarned >= 0 && d.bpEarned <= 1000
         && (d.isValidSession || (d.xpEarned == 0 && d.bpEarned == 0))
-        && numOk(d.streakMultiplier, 1, 5)
-        && d.zenkaiApplied is bool
-        && intOk(d.levelBefore, 1, 100000)
-        && intOk(d.levelAfter, 1, 100000)
-        && d.levelAfter >= d.levelBefore
-        && numOk(d.powerLevelAfter, 0, 1000000000)
-        && d.exercises is list && d.exercises.size() <= 40 && (d.exercises.size() == 0 || d.exercises[0] is map)
-        && d.prHighlights is list && d.prHighlights.size() <= 40 && (d.prHighlights.size() == 0 || d.prHighlights[0] is map)
+        && d.streakMultiplier >= 1 && d.streakMultiplier <= 5
+        && d.levelBefore is int && d.levelBefore >= 1 && d.levelBefore <= 100000
+        && d.levelAfter is int && d.levelAfter >= d.levelBefore && d.levelAfter <= 100000
+        && d.powerLevelAfter >= 0 && d.powerLevelAfter <= 1000000000
+        && d.exercises is list && exN <= 40
+        && (exN == 0 || (isValidWorkoutExercise(d.exercises[0]) && (exN == 1 || isValidWorkoutExercise(d.exercises[exN - 1]))))
+        && d.prHighlights is list && prN <= 40
+        && d.prCount is int && d.prCount == prN
+        && (!d.prPromoted || (d.isValidSession && d.prCount >= 1))
+        && (prN == 0 || (isValidPrHighlight(d.prHighlights[0]) && (prN == 1 || isValidPrHighlight(d.prHighlights[prN - 1]))))
         && pastOrNowMsOk(d.completedAtMs)
         && timeStrOk(d.createdAt);
     }
+    function isValidRoutineExercise(ex) {
+      return ex is map && ex.size() == 11
+        && ex.exerciseId.matches("^.{1,80}$")
+        && ex.name.matches("^.{1,100}$")
+        && ex.category is string && ex.category.size() <= 40
+        && ex.format in ["weighted", "bodyweight", "timed", "cardio"]
+        && ex.modality in ["weighted", "bodyweight", "static_hold", "weighted_hold", "cardio_distance", "cardio_timed", "mobility_yoga"]
+        && ex.isLegExercise is bool
+        && ex.targetSets is int && ex.targetSets >= 0 && ex.targetSets <= 30
+        && ex.targetReps is int && ex.targetReps >= 0 && ex.targetReps <= 1000
+        && ex.targetDurationSec >= 0 && ex.targetDurationSec <= 86400
+        && ex.targetDistanceMiles >= 0 && ex.targetDistanceMiles <= 500
+        && ex.restSeconds >= 0 && ex.restSeconds <= 3600;
+    }
     function isValidRoutine(d) {
+      let exN = d.exercises.size();
       return d.keys().size() == 8
         && strOk(d.ownerId, 1, 128)
         && strOk(d.name, 1, 60)
-        && d.category in ['push', 'pull', 'legs', 'upper', 'lower', 'full_body', 'conditioning', 'custom']
+        && d.category in ["push", "pull", "legs", "upper", "lower", "full_body", "conditioning", "custom"]
         && strOk(d.notes, 0, 300)
-        && d.exercises is list && d.exercises.size() <= 30 && (d.exercises.size() == 0 || d.exercises[0] is map)
+        && d.exercises is list && exN <= 30
+        && (exN == 0 || (isValidRoutineExercise(d.exercises[0]) && (exN == 1 || isValidRoutineExercise(d.exercises[exN - 1]))))
         && pastOrNowMsOk(d.updatedAtMs)
         && timeStrOk(d.createdAt)
         && timeStrOk(d.updatedAt);
     }
     function isValidBattle(d) {
-      return d.keys().hasAll([
-          'ownerId', 'encounterType', 'bossId', 'bossName', 'isReplay',
-          'outcome', 'bpSpent', 'turnsTaken', 'zeniEarned',
-          'droppedCosmeticId', 'droppedMoveId', 'fighterLevel',
-          'completedAtMs', 'createdAt'
-        ])
-        && d.keys().hasOnly([
-          'ownerId', 'encounterType', 'bossId', 'bossName', 'enemyTier',
-          'isBandit', 'isReplay', 'outcome', 'emboldenedRefund', 'bpSpent',
-          'turnsTaken', 'zeniEarned', 'zeniLost', 'salvageZeni',
-          'droppedCosmeticId', 'droppedEquipmentId', 'droppedMoveId',
-          'recoveryBeanAwarded', 'fighterLevel', 'completedAtMs', 'createdAt'
+      return d.keys().hasOnly([
+          "ownerId", "encounterType", "bossId", "bossName", "enemyTier",
+          "isBandit", "isReplay", "outcome", "emboldenedRefund", "bpSpent",
+          "turnsTaken", "zeniEarned", "zeniLost", "salvageZeni",
+          "droppedCosmeticId", "droppedEquipmentId", "droppedMoveId",
+          "recoveryBeanAwarded", "fighterLevel", "completedAtMs", "createdAt"
         ])
         && strOk(d.ownerId, 1, 128)
-        && d.encounterType in ['saga', 'procedural']
+        && d.encounterType in ["saga", "procedural"]
         && strOk(d.bossId, 1, 100)
         && strOk(d.bossName, 1, 80)
         && d.isReplay is bool
-        && d.outcome in ['victory', 'defeat', 'fled']
-        && intOk(d.bpSpent, 0, 100000)
+        && d.outcome in ["victory", "defeat", "fled"]
+        && intOk(d.bpSpent, 0, 100000) && (!d.isReplay || d.bpSpent == 0)
         && intOk(d.turnsTaken, 0, 500)
         && intOk(d.zeniEarned, 0, 100000)
         && strOk(d.droppedCosmeticId, 0, 80)
@@ -353,39 +475,27 @@ service cloud.firestore {
         && intOk(d.fighterLevel, 1, 100000)
         && pastOrNowMsOk(d.completedAtMs)
         && timeStrOk(d.createdAt)
-        && (!('enemyTier' in d) || (d.enemyTier is int && d.enemyTier in [1, 2, 3, 4]))
-        && (!('isBandit' in d) || d.isBandit is bool)
-        && (!('emboldenedRefund' in d) || d.emboldenedRefund is bool)
-        && (!('zeniLost' in d) || intOk(d.zeniLost, 0, 100000000))
-        && (!('salvageZeni' in d) || intOk(d.salvageZeni, 0, 100000))
-        && (!('droppedEquipmentId' in d) || strOk(d.droppedEquipmentId, 0, 80))
-        && (!('recoveryBeanAwarded' in d) || d.recoveryBeanAwarded is bool)
-        && (d.outcome != 'victory' || (d.turnsTaken >= 1 && (!('zeniLost' in d) || d.zeniLost == 0)));
+        && (!("enemyTier" in d) || (d.enemyTier is int && d.enemyTier in [1, 2, 3, 4]))
+        && (!("isBandit" in d) || d.isBandit is bool)
+        && (!("emboldenedRefund" in d) || (d.emboldenedRefund is bool && (!d.emboldenedRefund || (d.outcome == "victory" && d.encounterType == "procedural"))))
+        && (!("zeniLost" in d) || intOk(d.zeniLost, 0, 100000000))
+        && (!("salvageZeni" in d) || intOk(d.salvageZeni, 0, 100000))
+        && (!("droppedEquipmentId" in d) || strOk(d.droppedEquipmentId, 0, 80))
+        && (!("recoveryBeanAwarded" in d) || d.recoveryBeanAwarded is bool)
+        && (d.outcome == "victory"
+          ? (d.turnsTaken >= 1 && (!("zeniLost" in d) || d.zeniLost == 0))
+          : (d.zeniEarned == 0
+            && (!("salvageZeni" in d) || d.salvageZeni == 0)
+            && d.droppedCosmeticId == ""
+            && d.droppedMoveId == ""
+            && (!("droppedEquipmentId" in d) || d.droppedEquipmentId == "")
+            && (!("recoveryBeanAwarded" in d) || !d.recoveryBeanAwarded)));
     }
     match /fighters/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId)
-        && request.resource.data.uid == userId
-        && isFreshFighter(request.resource.data)
-        && isValidFighter(request.resource.data);
-      allow update: if isOwner(userId)
-        && areImmutableFieldsUnchanged(['uid', 'createdAt'])
-        && request.resource.data.peakLevel >= resource.data.peakLevel
-        && request.resource.data.attributes.str.peakLevel >= resource.data.attributes.str.peakLevel
-        && request.resource.data.attributes.spd.peakLevel >= resource.data.attributes.spd.peakLevel
-        && request.resource.data.attributes.end.peakLevel >= resource.data.attributes.end.peakLevel
-        && request.resource.data.attributes.ki.peakLevel >= resource.data.attributes.ki.peakLevel
-        && request.resource.data.totalXpEarned >= resource.data.totalXpEarned
-        && (
-          request.resource.data.decayTicksApplied >= resource.data.decayTicksApplied
-          || request.resource.data.lastWorkoutAtMs > resource.data.lastWorkoutAtMs
-        )
-        && (
-          request.resource.data.lineage == resource.data.lineage
-          || (resource.data.zeni >= 3000 && request.resource.data.zeni <= resource.data.zeni - 3000)
-        )
-        && isValidFighter(request.resource.data);
+      allow create: if isOwner(userId) && isValidFighterCreate(request.resource.data, userId);
+      allow update: if isOwner(userId) && routeFighterUpdate(request.resource.data, resource.data);
       allow delete: if isOwner(userId);
     }
     match /workouts/{workoutId} {
@@ -397,7 +507,7 @@ service cloud.firestore {
     match /routines/{routineId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated() && request.resource.data.ownerId == request.auth.uid && isValidRoutine(request.resource.data);
-      allow update: if isAuthenticated() && resource.data.ownerId == request.auth.uid && areImmutableFieldsUnchanged(['ownerId', 'createdAt']) && isValidRoutine(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.ownerId == request.auth.uid && areImmutableFieldsUnchanged(["ownerId", "createdAt"]) && isValidRoutine(request.resource.data);
       allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
     match /battles/{battleId} {
