@@ -1215,6 +1215,7 @@ a {
 .anim-set-pulse { animation: hgSetPulse 0.42s var(--ease-out); }
 .anim-lightning { animation: hgLightning 1.9s infinite; }
 .anim-beam { animation: hgBeamBlast 0.75s var(--ease-surface-enter) forwards; transform-origin: left center; }
+.anim-beam-reverse { animation: hgBeamBlast 0.75s var(--ease-surface-enter) forwards; transform-origin: right center; }
 .anim-slam-in { animation: hgSlamIn 240ms var(--ease-surface-enter); }
 
 .hg-combat-popup {
@@ -1275,6 +1276,8 @@ a {
   }
   .anim-slam-in,
   .anim-shake,
+  .anim-beam,
+  .anim-beam-reverse,
   .hg-combat-popup {
     animation: hgFadeIn 150ms ease-out;
   }

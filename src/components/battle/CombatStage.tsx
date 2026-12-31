@@ -803,25 +803,31 @@ export const CombatStage: React.FC<CombatStageProps> = ({
             minHeight: 162,
           }}
         >
-          {activeBeat?.beamColor && (
-            <div
-              key={activeBeat.id}
-              className="hg-beam-overlay anim-beam"
-              style={{
-                background: activeBeat.beamColor,
-                boxShadow: `0 0 18px ${activeBeat.beamColor}`,
-              }}
-            >
+          {activeBeat?.beamColor && (() => {
+            const isReverseBeam =
+              activeBeat.beamDirection === 'enemy_to_player' ||
+              (activeBeat.beamDirection == null && activeBeat.actor === 'enemy');
+            return (
               <div
+                key={activeBeat.id}
+                className={`hg-beam-overlay ${isReverseBeam ? 'anim-beam-reverse' : 'anim-beam'}`}
+                data-beam-direction={isReverseBeam ? 'enemy_to_player' : 'player_to_enemy'}
                 style={{
-                  width: '92%',
-                  height: 6,
-                  borderRadius: 999,
-                  background: activeBeat.beamCoreColor || '#ffffff',
+                  background: activeBeat.beamColor,
+                  boxShadow: `0 0 18px ${activeBeat.beamColor}`,
                 }}
-              />
-            </div>
-          )}
+              >
+                <div
+                  style={{
+                    width: '92%',
+                    height: 6,
+                    borderRadius: 999,
+                    background: activeBeat.beamCoreColor || '#ffffff',
+                  }}
+                />
+              </div>
+            );
+          })()}
 
           <div
             className={`hg-turn-spotlight ${isPlayerPhase ? 'hg-turn-spotlight-player' : ''}`}
@@ -875,11 +881,7 @@ export const CombatStage: React.FC<CombatStageProps> = ({
                 archetype={displayBattle.enemy.archetype || 'bruiser'}
                 variant={encounterSlot?.enemy?.modelVariant ?? displayBattle.enemy.modelVariant}
                 isBandit={displayBattle.isBandit}
-                actionState={
-                  activeBeat?.enemyAnim === 'ultimate'
-                    ? 'attack'
-                    : activeBeat?.enemyAnim ?? 'idle'
-                }
+                actionState={activeBeat?.enemyAnim ?? 'idle'}
                 size={146}
               />
             )}
