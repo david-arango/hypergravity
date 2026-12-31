@@ -1,10 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   Check,
-  ChevronDown,
-  ChevronUp,
-  Flame,
   Lock,
   Shield,
   Sparkles,
@@ -12,7 +8,6 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  BodyFrame,
   CosmeticItem,
   FighterAppearance,
   FighterProfile,
@@ -31,13 +26,11 @@ import {
   AURA_UNLOCK_PRICE_ZENI,
   BOSS_SOURCE_LABELS,
   COSMETICS_BY_SLOT,
-  EYE_STYLES,
-  HAIR_COLOR_SWATCHES,
+  HAIR_COLOR_SWATCHES_BY_LINEAGE,
   LINEAGE_SWITCH_FEE_ZENI,
   RESTYLE_SESSION_FEE_ZENI,
   SCAR_STYLES,
   SCAR_UNLOCK_PRICE_ZENI,
-  SCOUTER_COLORS,
   getHairStylesForLineage,
 } from '../../data/cosmeticsCatalog';
 import { calculateRestyleCost } from '../../utils/restylePricing';
@@ -62,7 +55,7 @@ export interface CharacterCreatorProps {
   onCancel?: () => void;
 }
 
-type CreatorTab = 'identity' | 'body' | 'hair' | 'gear';
+type CreatorTab = 'identity' | 'body' | 'hair';
 
 const EVOLUTION_LEVELS = [1, 10, 25, 40, 50, 75, 100, 175] as const;
 
@@ -93,7 +86,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   );
 
   const [activeTab, setActiveTab] = useState<CreatorTab>('identity');
-  const [showSimTools, setShowSimTools] = useState<boolean>(mode === 'create');
   const [pendingSwitchLineage, setPendingSwitchLineage] = useState<LineageId | null>(null);
   const [evoIndex, setEvoIndex] = useState<number>(() => {
     if (mode === 'edit' && fighter) {
@@ -105,8 +97,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   const [previewFormIndex, setPreviewFormIndex] = useState<number>(
     mode === 'edit' && fighter ? fighter.activeFormIndex : 0
   );
-  const [previewRust, setPreviewRust] = useState<boolean>(false);
-  const [previewCharging, setPreviewCharging] = useState<boolean>(false);
   const [nameError, setNameError] = useState<string>('');
 
   const restyleCost = useMemo(() => {
@@ -128,23 +118,18 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
     });
   }, [mode, fighter, appearance, name]);
 
-  const previewLevel =
-    mode === 'edit' && !showSimTools && fighter
-      ? fighter.level
-      : EVOLUTION_LEVELS[evoIndex];
+  const previewLevel = EVOLUTION_LEVELS[evoIndex];
   const physiqueTier = getPhysiqueTier(previewLevel);
   const unlockedForms = useMemo(
     () => getUnlockedTransformations(lineage, previewLevel),
     [lineage, previewLevel]
   );
 
-  const safeFormIndex = previewRust
-    ? 0
-    : Math.min(previewFormIndex, Math.max(0, unlockedForms.length - 1));
+  const safeFormIndex = Math.min(previewFormIndex, Math.max(0, unlockedForms.length - 1));
   const activeForm = unlockedForms[safeFormIndex] || unlockedForms[0];
 
   const estimatedPowerLevel = useMemo(() => {
-    if (mode === 'edit' && !showSimTools && fighter && !previewRust) {
+    if (mode === 'edit' && fighter && previewLevel === fighter.level) {
       return computePowerLevel(fighter.level, getAttributeLevels(fighter.attributes), activeForm.powerMult);
     }
     const simulatedAttrs = {
@@ -153,21 +138,25 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
       end: Math.round(1 + (previewLevel - 1) * 0.9),
       ki: Math.round(1 + (previewLevel - 1) * 0.9),
     };
-    const mult = previewRust ? 0.85 : activeForm.powerMult;
-    return computePowerLevel(previewLevel, simulatedAttrs, mult);
-  }, [mode, showSimTools, fighter, previewLevel, activeForm.powerMult, previewRust]);
+    return computePowerLevel(previewLevel, simulatedAttrs, activeForm.powerMult);
+  }, [mode, fighter, previewLevel, activeForm.powerMult]);
 
   const isCosmeticUnlocked = (item: CosmeticItem): boolean => {
+    if (item.slot === 'aura') {
+      return (
+        item.id === LINEAGES[lineage].defaultAuraPresetId ||
+        (mode === 'edit' && Boolean(fighter?.unlockedAuras.includes(item.id)))
+      );
+    }
     if (item.source === 'starter' && (!item.lineageId || item.lineageId === lineage)) return true;
     if (mode === 'edit' && fighter) {
-      if (item.slot === 'aura') return fighter.unlockedAuras.includes(item.id);
       return fighter.unlockedCosmetics.includes(item.id);
     }
     return false;
   };
 
   const getLockLabel = (item: CosmeticItem): string => {
-    if (item.slot === 'aura') return `Unlock: ${AURA_UNLOCK_PRICE_ZENI} Zeni`;
+    if (item.slot === 'aura') return `Unlock: ${item.priceZeni || AURA_UNLOCK_PRICE_ZENI} Zeni`;
     if (item.source === 'boss') {
       const bossName = item.bossSourceId
         ? BOSS_SOURCE_LABELS[item.bossSourceId] || 'Saga Boss'
@@ -181,12 +170,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
     if (mode === 'edit') return;
     setLineage(next);
     const preset = STARTER_APPEARANCE[next];
-    setAppearance((prev) => ({
+    setAppearance({
       ...preset,
-      bodyFrame: prev.bodyFrame,
-      eyeStyle: prev.eyeStyle,
       scarStyle: 'none',
-    }));
+    });
     setPreviewFormIndex(0);
   };
 
@@ -309,21 +296,15 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
   return (
     <form onSubmit={handleFormSubmit} className="hg-col" style={{ gap: 14 }}>
-      <div className="deck-grid">
+      <div className="deck-grid creator-split">
         {/* =========================
-            LIVE PREVIEW STAGE (Desktop-only sticky via .fighter-stage-sticky)
+            LIVE PREVIEW STAGE (Pinned at top on mobile & desktop)
            ========================= */}
-        <div
-          className={`fighter-stage fighter-stage-sticky ${
-            previewRust ? 'rusty' : ''
-          }`}
-        >
-          <div className={`power-readout-box ${previewRust ? 'rusty' : ''}`}>
+        <div className="fighter-stage fighter-stage-sticky creator-preview-card">
+          <div className="power-readout-box">
             <div>
               <div className="hg-section-kicker">
-                {previewRust
-                  ? 'RUST PREVIEW'
-                  : mode === 'edit' && !showSimTools
+                {mode === 'edit' && fighter && previewLevel === fighter.level
                   ? 'POWER LEVEL'
                   : 'EST. POWER LEVEL'}
               </div>
@@ -336,90 +317,37 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
             </div>
           </div>
 
-          <div className="hg-row-wrap" style={{ justifyContent: 'center', marginBottom: 2 }}>
-            <span className="hg-badge hg-badge-cyan">
-              LV {previewLevel === 175 && showSimTools ? '175+' : previewLevel}
-            </span>
-            <span className="hg-badge hg-badge-amber">
-              T{physiqueTier.tier} · {physiqueTier.label}
-            </span>
-            <span
-              className={`hg-badge ${
-                previewRust
-                  ? 'hg-badge-red'
-                  : activeForm.index > 0
-                  ? 'hg-badge-emerald'
-                  : 'hg-badge-muted'
-              }`}
-            >
-              {previewRust ? 'RUST' : activeForm.shortTag}
-            </span>
+          <div className="creator-preview-avatar">
+            <div className="hg-avatar-stage-svg">
+              <FighterAvatarSVG
+                lineage={lineage}
+                appearance={appearance}
+                level={previewLevel}
+                activeFormIndex={safeFormIndex}
+                size={272}
+              />
+            </div>
+            <div className="fighter-stage-ground" />
           </div>
 
-          <div className="hg-avatar-stage-svg">
-            <FighterAvatarSVG
-              lineage={lineage}
-              appearance={appearance}
-              level={previewLevel}
-              activeFormIndex={safeFormIndex}
-              isRusty={previewRust}
-              charging={previewCharging && !previewRust}
-              size={272}
-            />
-          </div>
-          <div className="fighter-stage-ground" />
+          <div className="creator-evo-box">
+            <div className="hg-between" style={{ marginBottom: 4 }}>
+              <span
+                className="hg-section-kicker"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+              >
+                <Zap size={12} /> Evolution
+              </span>
+              <span
+                className="font-mono hg-text-xs"
+                style={{ color: '#fbbf24', fontWeight: 700 }}
+              >
+                Lv {previewLevel === 175 ? '175+' : previewLevel} · {activeForm.shortTag}
+              </span>
+            </div>
 
-          {/* Evolution Preview Controls (Collapsible in edit mode so wardrobe stays compact) */}
-          {mode === 'edit' && (
-            <button
-              type="button"
-              className="hg-btn hg-btn-ghost hg-btn-sm"
-              style={{ width: '100%', marginTop: 10 }}
-              onClick={() => {
-                setShowSimTools((v) => {
-                  const next = !v;
-                  if (!next && fighter) {
-                    setPreviewRust(false);
-                    setPreviewCharging(false);
-                    setPreviewFormIndex(fighter.activeFormIndex);
-                  }
-                  return next;
-                });
-              }}
-            >
-              <Zap size={13} />
-              {showSimTools ? 'Hide Evolution Simulator' : 'Evolution & Aura Simulator'}
-              {showSimTools ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-          )}
-
-          {showSimTools && (
-            <div
-              style={{
-                width: '100%',
-                marginTop: 10,
-                padding: '11px',
-                background: 'rgba(10, 14, 20, 0.78)',
-                border: '2px solid #040609',
-                borderRadius: 8,
-              }}
-            >
-              <div className="hg-between" style={{ marginBottom: 6 }}>
-                <span
-                  className="hg-section-kicker"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                >
-                  <Zap size={13} /> Evolution Preview
-                </span>
-                <span
-                  className="font-mono hg-text-xs"
-                  style={{ color: '#fbbf24', fontWeight: 700 }}
-                >
-                  Lv {previewLevel === 175 ? '175+' : previewLevel} ·{' '}
-                  {previewRust ? 'Rust' : activeForm.shortTag}
-                </span>
-              </div>
-
+            <div className="creator-evo-slider-row">
+              <span className="font-mono hg-text-xs hg-muted">Lv 1</span>
               <input
                 type="range"
                 min={0}
@@ -428,69 +356,17 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 value={evoIndex}
                 onChange={(e) => handleEvoChange(Number(e.target.value))}
                 aria-label="Evolution preview level"
-                style={{ width: '100%', accentColor: '#f59e0b', cursor: 'pointer' }}
+                style={{ flex: 1, accentColor: '#f59e0b', cursor: 'pointer' }}
               />
-
-              <div
-                className="hg-between font-mono hg-text-xs hg-muted"
-                style={{ marginTop: 2 }}
-              >
-                <span>Lv 1</span>
-                <span>Lv 50 (Ascension)</span>
-                <span>Lv 175+</span>
-              </div>
-
-              {unlockedForms.length > 1 && !previewRust && (
-                <div className="hg-pill-strip" style={{ marginTop: 8 }}>
-                  {unlockedForms.map((f) => (
-                    <button
-                      key={f.index}
-                      type="button"
-                      onClick={() => setPreviewFormIndex(f.index)}
-                      className={`hg-btn hg-btn-sm ${
-                        safeFormIndex === f.index ? 'hg-btn-primary' : 'hg-btn-ghost'
-                      }`}
-                      style={{ fontSize: '0.68rem', minHeight: 32, padding: '4px 9px' }}
-                    >
-                      {f.shortTag}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="hg-grid-2" style={{ marginTop: 8, gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => setPreviewRust((v) => !v)}
-                  className={`hg-btn hg-btn-sm ${
-                    previewRust ? 'hg-btn-danger' : 'hg-btn-ghost'
-                  }`}
-                  style={{ width: '100%' }}
-                >
-                  <AlertTriangle size={14} />
-                  {previewRust ? 'Rust On' : 'Preview Rust'}
-                </button>
-                <button
-                  type="button"
-                  disabled={previewRust}
-                  onClick={() => setPreviewCharging((v) => !v)}
-                  className={`hg-btn hg-btn-sm ${
-                    previewCharging && !previewRust ? 'hg-btn-cyan' : 'hg-btn-ghost'
-                  }`}
-                  style={{ width: '100%' }}
-                >
-                  <Flame size={14} />
-                  {previewCharging ? 'Aura On' : 'Flare Aura'}
-                </button>
-              </div>
+              <span className="font-mono hg-text-xs hg-muted">175+</span>
             </div>
-          )}
+          </div>
         </div>
 
         {/* =========================
-            CUSTOMIZER PANEL
+            CUSTOMIZER PANEL (Scrolls underneath pinned preview on mobile)
            ========================= */}
-        <div className="hg-panel hg-col" style={{ gap: 14 }}>
+        <div className="hg-panel hg-col creator-options-panel" style={{ gap: 14 }}>
           <div className="hg-panel-header" style={{ marginBottom: 0 }}>
             <div>
               <div className="hg-section-kicker">
@@ -509,8 +385,21 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
               [
                 { id: 'identity', label: mode === 'edit' ? 'Profile' : 'Lineage' },
                 { id: 'body', label: 'Body & Face' },
-                { id: 'hair', label: 'Hair & Aura' },
-                { id: 'gear', label: 'Gear' },
+                {
+                  id: 'hair',
+                  label:
+                    lineage === 'veridian'
+                      ? mode === 'edit'
+                        ? 'Antennae & Aura'
+                        : 'Antennae'
+                      : lineage === 'frost'
+                      ? mode === 'edit'
+                        ? 'Horns & Aura'
+                        : 'Horns'
+                      : mode === 'edit'
+                      ? 'Hair & Aura'
+                      : 'Hair',
+                },
               ] as const
             ).map((t) => (
               <button
@@ -777,9 +666,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                                 +15% / -10% Stats
                               </span>
                             </div>
-                            {selected && (
-                              <span className="hg-badge hg-badge-amber">Active</span>
-                            )}
                           </div>
                           <div className="hg-text-xs hg-muted">{def.silhouetteNote}</div>
                           <div
@@ -795,24 +681,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                               {def.perkDescription}
                             </span>
                           </div>
-                          <div className="hg-row-wrap" style={{ gap: 4, marginTop: 2 }}>
-                            {def.namedForms.map((nf) => (
-                              <span
-                                key={nf.level}
-                                style={{
-                                  fontSize: '0.62rem',
-                                  fontFamily: 'var(--font-mono)',
-                                  padding: '2px 5px',
-                                  borderRadius: 4,
-                                  background: '#141b26',
-                                  border: `1px solid ${nf.auraColor}66`,
-                                  color: '#e2e8f0',
-                                }}
-                              >
-                                Lv{nf.level} {nf.shortTag}
-                              </span>
-                            ))}
-                          </div>
                         </button>
                       );
                     })}
@@ -827,45 +695,9 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
             <div className="hg-col" style={{ gap: 15 }}>
               {mode === 'edit' && (
                 <div className="hg-text-xs font-mono" style={{ padding: '7px 10px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#bae6fd' }}>
-                  Restyle Fee: changing Body Frame, Skin, Eyes, Hair Color, Tail, or Scouter costs a flat {RESTYLE_SESSION_FEE_ZENI} Zeni per checkout.
+                  Restyle Fee: changing Skin, Eye Color, Hair Color, or Tail costs a flat {RESTYLE_SESSION_FEE_ZENI} Zeni per checkout.
                 </div>
               )}
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Body Frame
-                </span>
-                <div className="hg-grid-2" style={{ gap: 8 }}>
-                  {(
-                    [
-                      { id: 'masc', label: 'Masculine Frame', desc: 'Broad heavy taper' },
-                      { id: 'fem', label: 'Feminine Frame', desc: 'Athletic hourglass taper' },
-                    ] as { id: BodyFrame; label: string; desc: string }[]
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => updateAppearance('bodyFrame', opt.id)}
-                      className={`hg-btn ${
-                        appearance.bodyFrame === opt.id ? 'hg-btn-primary' : 'hg-btn-ghost'
-                      }`}
-                      style={{ flexDirection: 'column', gap: 2, padding: '10px' }}
-                    >
-                      <span>{opt.label}</span>
-                      <span
-                        style={{
-                          fontSize: '0.68rem',
-                          fontFamily: 'var(--font-body)',
-                          fontWeight: 500,
-                          textTransform: 'none',
-                          opacity: 0.82,
-                        }}
-                      >
-                        {opt.desc}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
 
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
@@ -889,31 +721,6 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                           boxShadow: active ? '0 0 0 2px #040609' : '0 2px 0 #040609',
                         }}
                       />
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Eye Style
-                </span>
-                <div className="hg-grid-2" style={{ gap: 6 }}>
-                  {EYE_STYLES.map((opt) => {
-                    const active = appearance.eyeStyle === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => updateAppearance('eyeStyle', opt.id)}
-                        className={`hg-btn hg-btn-sm ${
-                          active ? 'hg-btn-cyan' : 'hg-btn-ghost'
-                        }`}
-                        style={{ justifyContent: 'space-between' }}
-                      >
-                        <span>{opt.label}</span>
-                        {active && <Check size={13} />}
-                      </button>
                     );
                   })}
                 </div>
@@ -946,84 +753,85 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 </div>
               </div>
 
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Scars & Markings ({mode === 'edit' ? `${SCAR_UNLOCK_PRICE_ZENI} Zeni to unlock` : 'Unlocked in Restyle'})
-                </span>
-                <div className="hg-grid-2" style={{ gap: 6 }}>
-                  {SCAR_STYLES.map((opt) => {
-                    const active = appearance.scarStyle === opt.id;
-                    const owned =
-                      opt.id === 'none' ||
-                      (mode === 'edit' && Boolean(fighter?.unlockedScars.includes(opt.id)));
-                    const disabled = mode === 'create' && opt.id !== 'none';
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => updateAppearance('scarStyle', opt.id)}
-                        className={`hg-btn hg-btn-sm ${
-                          active ? 'hg-btn-cyan' : 'hg-btn-ghost'
-                        }`}
-                        style={{ justifyContent: 'space-between', opacity: disabled ? 0.5 : 1 }}
-                      >
-                        <span>{opt.label}</span>
-                        {active ? (
-                          <Check size={13} />
-                        ) : owned ? null : (
-                          <span className="font-mono" style={{ fontSize: '0.62rem', color: 'var(--accent-gold)' }}>
-                            {SCAR_UNLOCK_PRICE_ZENI}z
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  padding: '11px 12px',
-                  borderRadius: 8,
-                  background: '#0e141d',
-                  border: '2px solid #2c3a4f',
-                }}
-              >
-                <div className="hg-between">
-                  <div>
-                    <div className="font-display" style={{ fontWeight: 700, fontSize: '0.88rem' }}>
-                      {lineage === 'frost' ? 'Armored Bio-Tail' : 'Primal Monkey Tail'}
-                    </div>
-                    <div className="hg-text-xs hg-muted">
-                      {lineage === 'primal' || lineage === 'frost'
-                        ? 'Toggle lineage tail silhouette.'
-                        : 'Available for Primal Warrior and Frost Sovereign lineages.'}
-                    </div>
+              {mode === 'edit' && (
+                <div>
+                  <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
+                    Scars & Markings ({SCAR_UNLOCK_PRICE_ZENI} Zeni to unlock)
+                  </span>
+                  <div className="hg-grid-2" style={{ gap: 6 }}>
+                    {SCAR_STYLES.map((opt) => {
+                      const active = appearance.scarStyle === opt.id;
+                      const owned =
+                        opt.id === 'none' ||
+                        Boolean(fighter?.unlockedScars.includes(opt.id));
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateAppearance('scarStyle', opt.id)}
+                          className={`hg-btn hg-btn-sm ${
+                            active ? 'hg-btn-cyan' : 'hg-btn-ghost'
+                          }`}
+                          style={{ justifyContent: 'space-between' }}
+                        >
+                          <span>{opt.label}</span>
+                          {active ? (
+                            <Check size={13} />
+                          ) : owned ? null : (
+                            <span className="font-mono" style={{ fontSize: '0.62rem', color: 'var(--accent-gold)' }}>
+                              {SCAR_UNLOCK_PRICE_ZENI}z
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <button
-                    type="button"
-                    disabled={lineage !== 'primal' && lineage !== 'frost'}
-                    onClick={() => updateAppearance('tailEnabled', !appearance.tailEnabled)}
-                    className={`hg-btn hg-btn-sm ${
-                      appearance.tailEnabled && (lineage === 'primal' || lineage === 'frost')
-                        ? 'hg-btn-primary'
-                        : 'hg-btn-ghost'
-                    }`}
-                  >
-                    {appearance.tailEnabled ? 'Visible' : 'Hidden'}
-                  </button>
                 </div>
-              </div>
+              )}
+
+              {lineage === 'primal' && (
+                <div
+                  style={{
+                    padding: '11px 12px',
+                    borderRadius: 8,
+                    background: '#0e141d',
+                    border: '2px solid #2c3a4f',
+                  }}
+                >
+                  <div className="hg-between">
+                    <div>
+                      <div className="font-display" style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                        Primal Monkey Tail
+                      </div>
+                      <div className="hg-text-xs hg-muted">
+                        Toggle lineage tail silhouette.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => updateAppearance('tailEnabled', !appearance.tailEnabled)}
+                      className={`hg-btn hg-btn-sm ${
+                        appearance.tailEnabled ? 'hg-btn-primary' : 'hg-btn-ghost'
+                      }`}
+                    >
+                      {appearance.tailEnabled ? 'Visible' : 'Hidden'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* TAB 3: HAIR & AURA */}
+          {/* TAB 3: HAIR / ANTENNAE / HORNS & AURA */}
           {activeTab === 'hair' && (
             <div className="hg-col" style={{ gap: 15 }}>
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  {lineageDef.shortName} Hairstyles (4 Free)
+                  {lineage === 'veridian'
+                    ? 'Veridian Antennae'
+                    : lineage === 'frost'
+                    ? 'Frost Horns'
+                    : `${lineageDef.shortName} Hairstyles`}
                 </span>
                 <div className="hg-grid-2" style={{ gap: 7 }}>
                   {getHairStylesForLineage(lineage).map((item) =>
@@ -1036,195 +844,102 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 </div>
               </div>
 
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Base Hair Color {mode === 'edit' ? `(${RESTYLE_SESSION_FEE_ZENI} Zeni Restyle Fee)` : ''}
-                </span>
-                <div className="hg-row-wrap" style={{ gap: 8 }}>
-                  {HAIR_COLOR_SWATCHES.map((sw) => {
-                    const active = appearance.hairColor.toLowerCase() === sw.hex.toLowerCase();
-                    return (
-                      <button
-                        key={sw.id}
-                        type="button"
-                        onClick={() => updateAppearance('hairColor', sw.hex)}
-                        title={sw.name}
-                        aria-label={`Hair color ${sw.name}`}
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 8,
-                          background: sw.hex,
-                          border: active ? '3px solid #fbbf24' : '2px solid #425573',
-                          boxShadow: '0 2px 0 #040609',
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Base Aura Presets ({mode === 'edit' ? `${AURA_UNLOCK_PRICE_ZENI} Zeni to unlock` : '4 Starters Free'})
-                </span>
-                <div className="hg-grid-2" style={{ gap: 7 }}>
-                  {COSMETICS_BY_SLOT.aura.map((item) => {
-                    const owned =
-                      item.source === 'starter' ||
-                      (mode === 'edit' && Boolean(fighter?.unlockedAuras.includes(item.id)));
-                    const canSelect = owned || mode === 'edit';
-                    const selected =
-                      appearance.auraPresetId === item.id ||
-                      (!appearance.auraPresetId &&
-                        appearance.auraColor.toLowerCase() === item.accentColor.toLowerCase());
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        disabled={!canSelect}
-                        onClick={() => {
-                          setAppearance((prev) => ({
-                            ...prev,
-                            auraPresetId: item.id,
-                            auraColor: item.accentColor,
-                          }));
-                        }}
-                        style={{
-                          minHeight: 44,
-                          textAlign: 'left',
-                          padding: '9px 11px',
-                          borderRadius: 8,
-                          border: `2px solid ${selected ? '#fbbf24' : canSelect ? '#2c3a4f' : '#1b2432'}`,
-                          background: selected ? 'rgba(245, 158, 11, 0.14)' : '#0e141d',
-                          opacity: canSelect ? 1 : 0.56,
-                          cursor: canSelect ? 'pointer' : 'not-allowed',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 4,
-                        }}
-                      >
-                        <div className="hg-between" style={{ width: '100%' }}>
-                          <div className="hg-row" style={{ gap: 6 }}>
-                            <span
-                              style={{
-                                width: 12,
-                                height: 12,
-                                borderRadius: '50%',
-                                background: item.accentColor,
-                                border: '1.5px solid #040609',
-                              }}
-                            />
-                            <span className="font-display" style={{ fontWeight: 700, fontSize: '0.82rem', color: selected ? '#fef08a' : '#f3f6fb' }}>
-                              {item.name}
-                            </span>
-                          </div>
-                          {selected ? (
-                            <Check size={13} color="#fbbf24" />
-                          ) : !owned ? (
-                            <span className="font-mono" style={{ fontSize: '0.62rem', color: 'var(--accent-gold)' }}>
-                              {AURA_UNLOCK_PRICE_ZENI}z
-                            </span>
-                          ) : null}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Scouter Lens Tint
-                </span>
-                <div className="hg-row-wrap" style={{ gap: 8 }}>
-                  {SCOUTER_COLORS.map((sw) => {
-                    const active = appearance.scouterColor.toLowerCase() === sw.hex.toLowerCase();
-                    return (
-                      <button
-                        key={sw.id}
-                        type="button"
-                        onClick={() => updateAppearance('scouterColor', sw.hex)}
-                        className={`hg-btn hg-btn-sm ${
-                          active ? 'hg-btn-primary' : 'hg-btn-ghost'
-                        }`}
-                        style={{ gap: 6 }}
-                      >
-                        <span
+              {(lineage === 'primal' || lineage === 'cyber') && (
+                <div>
+                  <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
+                    Base Hair Color {mode === 'edit' ? `(${RESTYLE_SESSION_FEE_ZENI} Zeni Restyle Fee)` : ''}
+                  </span>
+                  <div className="hg-row-wrap" style={{ gap: 8 }}>
+                    {HAIR_COLOR_SWATCHES_BY_LINEAGE[lineage].map((sw) => {
+                      const active = appearance.hairColor.toLowerCase() === sw.hex.toLowerCase();
+                      return (
+                        <button
+                          key={sw.id}
+                          type="button"
+                          onClick={() => updateAppearance('hairColor', sw.hex)}
+                          title={sw.name}
+                          aria-label={`Hair color ${sw.name}`}
                           style={{
-                            width: 10,
-                            height: 10,
-                            borderRadius: '50%',
+                            width: 36,
+                            height: 36,
+                            borderRadius: 8,
                             background: sw.hex,
-                            border: '1px solid #040609',
+                            border: active ? '3px solid #fbbf24' : '2px solid #425573',
+                            boxShadow: '0 2px 0 #040609',
                           }}
                         />
-                        {sw.name}
-                      </button>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              )}
 
-          {/* TAB 4: GEAR & ARMOR */}
-          {activeTab === 'gear' && (
-            <div className="hg-col" style={{ gap: 15 }}>
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Tops & Armor
-                </span>
-                <div className="hg-grid-2" style={{ gap: 7 }}>
-                  {COSMETICS_BY_SLOT.top.map((item) =>
-                    renderCosmeticCard(item, appearance.topId === item.id, () =>
-                      updateAppearance('topId', item.id)
-                    )
-                  )}
+              {mode === 'edit' && (
+                <div>
+                  <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
+                    Base Aura Presets (200z Lineage / 400z Premium)
+                  </span>
+                  <div className="hg-grid-2" style={{ gap: 7 }}>
+                    {COSMETICS_BY_SLOT.aura.map((item) => {
+                      const owned = Boolean(fighter?.unlockedAuras.includes(item.id));
+                      const selected =
+                        appearance.auraPresetId === item.id ||
+                        (!appearance.auraPresetId &&
+                          appearance.auraColor.toLowerCase() === item.accentColor.toLowerCase());
+                      const unlockPrice = item.priceZeni || AURA_UNLOCK_PRICE_ZENI;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setAppearance((prev) => ({
+                              ...prev,
+                              auraPresetId: item.id,
+                              auraColor: item.accentColor,
+                            }));
+                          }}
+                          style={{
+                            minHeight: 44,
+                            textAlign: 'left',
+                            padding: '9px 11px',
+                            borderRadius: 8,
+                            border: `2px solid ${selected ? '#fbbf24' : '#2c3a4f'}`,
+                            background: selected ? 'rgba(245, 158, 11, 0.14)' : '#0e141d',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          <div className="hg-between" style={{ width: '100%' }}>
+                            <div className="hg-row" style={{ gap: 6 }}>
+                              <span
+                                style={{
+                                  width: 12,
+                                  height: 12,
+                                  borderRadius: '50%',
+                                  background: item.accentColor,
+                                  border: '1.5px solid #040609',
+                                }}
+                              />
+                              <span className="font-display" style={{ fontWeight: 700, fontSize: '0.82rem', color: selected ? '#fef08a' : '#f3f6fb' }}>
+                                {item.name}
+                              </span>
+                            </div>
+                            {selected ? (
+                              <Check size={13} color="#fbbf24" />
+                            ) : !owned ? (
+                              <span className="font-mono" style={{ fontSize: '0.62rem', color: 'var(--accent-gold)' }}>
+                                {unlockPrice}z
+                              </span>
+                            ) : null}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Bottoms
-                </span>
-                <div className="hg-grid-2" style={{ gap: 7 }}>
-                  {COSMETICS_BY_SLOT.bottom.map((item) =>
-                    renderCosmeticCard(item, appearance.bottomId === item.id, () =>
-                      updateAppearance('bottomId', item.id)
-                    )
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Boots & Wraps
-                </span>
-                <div className="hg-grid-2" style={{ gap: 7 }}>
-                  {COSMETICS_BY_SLOT.boots.map((item) =>
-                    renderCosmeticCard(item, appearance.bootsId === item.id, () =>
-                      updateAppearance('bootsId', item.id)
-                    )
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Accessories & Scouters
-                </span>
-                <div className="hg-grid-2" style={{ gap: 7 }}>
-                  {COSMETICS_BY_SLOT.accessory.map((item) =>
-                    renderCosmeticCard(item, appearance.accessoryId === item.id, () =>
-                      updateAppearance('accessoryId', item.id)
-                    )
-                  )}
-                </div>
-              </div>
-              <p className="hg-text-xs hg-muted" style={{ margin: 0 }}>
-                Equip owned gear freely for 0 Zeni. Unlock more in the weekly Capsule Shop, Merchants, Caches, and Boss Sagas.
-              </p>
+              )}
             </div>
           )}
 

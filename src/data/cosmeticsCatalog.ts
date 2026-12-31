@@ -15,6 +15,7 @@ export interface ColorSwatch {
 }
 
 export const SCAR_UNLOCK_PRICE_ZENI = 250;
+export const BASE_AURA_UNLOCK_PRICE_ZENI = 200;
 export const AURA_UNLOCK_PRICE_ZENI = 400;
 export const RESTYLE_SESSION_FEE_ZENI = 300;
 export const LINEAGE_SWITCH_FEE_ZENI = 3000;
@@ -45,17 +46,28 @@ export const SCAR_STYLES: StyleOption[] = [
   { id: 'battle_band', label: 'Warp Tape', description: 'Adhesive fighter bandage over the nose bridge.', priceZeni: SCAR_UNLOCK_PRICE_ZENI },
 ];
 
+export const HAIR_COLOR_SWATCHES_BY_LINEAGE: Record<'primal' | 'cyber', ColorSwatch[]> = {
+  primal: [
+    { id: 'jet_black', name: 'Jet Black', hex: '#111827' },
+    { id: 'dark_chestnut', name: 'Dark Chestnut', hex: '#4a2c1d' },
+    { id: 'charcoal_ash', name: 'Charcoal Ash', hex: '#374151' },
+    { id: 'crimson_flame', name: 'Crimson Flame', hex: '#b91c1c' },
+    { id: 'burnt_auburn', name: 'Burnt Auburn', hex: '#9a3412' },
+    { id: 'golden_ochre', name: 'Golden Ochre', hex: '#d97706' },
+  ],
+  cyber: [
+    { id: 'electric_cyan', name: 'Electric Cyan', hex: '#00f0ff' },
+    { id: 'neon_green', name: 'Neon Green', hex: '#39ff14' },
+    { id: 'neon_red', name: 'Neon Red', hex: '#ff2442' },
+    { id: 'neon_magenta', name: 'Neon Magenta', hex: '#ff2bd6' },
+    { id: 'neon_violet', name: 'Neon Violet', hex: '#a855ff' },
+    { id: 'neon_yellow', name: 'Neon Volt', hex: '#ffe600' },
+  ],
+};
+
 export const HAIR_COLOR_SWATCHES: ColorSwatch[] = [
-  { id: 'jet_black', name: 'Jet Black', hex: '#111827' },
-  { id: 'charcoal', name: 'Slate Charcoal', hex: '#1f2937' },
-  { id: 'espresso', name: 'Dark Chestnut', hex: '#4a2c1d' },
-  { id: 'crimson', name: 'Crimson', hex: '#b91c1c' },
-  { id: 'solar_gold', name: 'Solar Gold', hex: '#facc15' },
-  { id: 'platinum', name: 'Platinum', hex: '#e2e8f0' },
-  { id: 'blaze_orange', name: 'Blaze Orange', hex: '#f97316' },
-  { id: 'cobalt', name: 'Cobalt Blue', hex: '#1d4ed8' },
-  { id: 'steel_teal', name: 'Steel Teal', hex: '#0d9488' },
-  { id: 'sage_green', name: 'Sage Emerald', hex: '#2d6a4f' },
+  ...HAIR_COLOR_SWATCHES_BY_LINEAGE.primal,
+  ...HAIR_COLOR_SWATCHES_BY_LINEAGE.cyber,
 ];
 
 export const SCOUTER_COLORS: ColorSwatch[] = [
@@ -68,31 +80,31 @@ export const SCOUTER_COLORS: ColorSwatch[] = [
 
 export const COSMETIC_CATALOG: CosmeticItem[] = [
   // =====================================
-  // LINEAGE CURATED HAIRSTYLES (16 = 4 per lineage, freely swappable)
+  // LINEAGE CURATED HAIR / ANTENNAE / HORNS (16 = 4 per lineage, freely swappable)
   // =====================================
-  // Primal (4)
+  // Primal (4 Hairstyles)
+  { id: 'hair_primal_bald', slot: 'hair', lineageId: 'primal', name: 'Bald', description: 'Clean battle-hardened crown with zero drag.', priceZeni: 0, source: 'starter', accentColor: '#e0a97f', secondaryColor: '#b88454', rarity: 'common' },
   { id: 'hair_primal_spikes', slot: 'hair', lineageId: 'primal', name: 'Feral Spikes', description: 'Radial battle spikes bristling with raw Primal force.', priceZeni: 0, source: 'starter', accentColor: '#111827', secondaryColor: '#374151', rarity: 'common' },
-  { id: 'hair_primal_crest', slot: 'hair', lineageId: 'primal', name: 'High Crest', description: 'Tall flame-swept crest rising sharply off the brow.', priceZeni: 0, source: 'starter', accentColor: '#1f2937', secondaryColor: '#4b5563', rarity: 'common' },
   { id: 'hair_primal_mane', slot: 'hair', lineageId: 'primal', name: 'Swept Mane', description: 'Untamed lion-mane cascading past the shoulders.', priceZeni: 0, source: 'starter', accentColor: '#78350f', secondaryColor: '#f59e0b', rarity: 'common' },
-  { id: 'hair_primal_dreads', slot: 'hair', lineageId: 'primal', name: 'Wild Dread-Locks', description: 'Heavy warrior locs bound with rugged combat wraps.', priceZeni: 0, source: 'starter', accentColor: '#334155', secondaryColor: '#fbbf24', rarity: 'common' },
+  { id: 'hair_primal_dreads', slot: 'hair', lineageId: 'primal', name: 'Battle Dread-Locks', description: 'Heavy warrior locs tipped with forged gold rings.', priceZeni: 0, source: 'starter', accentColor: '#334155', secondaryColor: '#fbbf24', rarity: 'common' },
 
-  // Cyber (4)
+  // Cyber (4 Hairstyles)
   { id: 'hair_cyber_undercut', slot: 'hair', lineageId: 'cyber', name: 'Swept Undercut', description: 'Razor-angled tactical undercut built for high-speed dashes.', priceZeni: 0, source: 'starter', accentColor: '#334155', secondaryColor: '#38bdf8', rarity: 'common' },
-  { id: 'hair_cyber_fringe', slot: 'hair', lineageId: 'cyber', name: 'Asymmetric Fringe', description: 'Sleek angled cyber fringe framing one optic lens.', priceZeni: 0, source: 'starter', accentColor: '#0f172a', secondaryColor: '#06b6d4', rarity: 'common' },
   { id: 'hair_cyber_cables', slot: 'hair', lineageId: 'cyber', name: 'Twin-Tail Cables', description: 'Dual neural-weave cables streaming behind the temples.', priceZeni: 0, source: 'starter', accentColor: '#0284c7', secondaryColor: '#e0f2fe', rarity: 'common' },
   { id: 'hair_cyber_mohawk', slot: 'hair', lineageId: 'cyber', name: 'Sleek Mohawk', description: 'Precision shock crest paired with brushed chassis fades.', priceZeni: 0, source: 'starter', accentColor: '#06b6d4', secondaryColor: '#94a3b8', rarity: 'common' },
+  { id: 'hair_cyber_topknot', slot: 'hair', lineageId: 'cyber', name: 'Top-Knot', description: 'Shaved orbital sides with hair pulled tight into a sharp crown knot.', priceZeni: 0, source: 'starter', accentColor: '#0f172a', secondaryColor: '#06b6d4', rarity: 'common' },
 
-  // Veridian (4)
-  { id: 'hair_veridian_topknot', slot: 'hair', lineageId: 'veridian', name: 'Topknot', description: 'Disciplined temple topknot centered for meditative balance.', priceZeni: 0, source: 'starter', accentColor: '#065f46', secondaryColor: '#34d399', rarity: 'common' },
-  { id: 'hair_veridian_braid', slot: 'hair', lineageId: 'veridian', name: 'Long Flowing Braid', description: 'Weighted dojo braid trailing steadily behind the spine.', priceZeni: 0, source: 'starter', accentColor: '#047857', secondaryColor: '#6ee7b7', rarity: 'common' },
-  { id: 'hair_veridian_wind', slot: 'hair', lineageId: 'veridian', name: 'Wind-Parted Mid', description: 'Balanced mid-length locks parted cleanly across the brow.', priceZeni: 0, source: 'starter', accentColor: '#2d6a4f', secondaryColor: '#74c69d', rarity: 'common' },
-  { id: 'hair_veridian_crop', slot: 'hair', lineageId: 'veridian', name: 'Monk Crop', description: 'Clean ascetic crop honed for quiet focus.', priceZeni: 0, source: 'starter', accentColor: '#40916c', secondaryColor: '#d1fae5', rarity: 'common' },
+  // Veridian (4 Antennae — skin-matched)
+  { id: 'hair_veridian_sage', slot: 'hair', lineageId: 'veridian', name: 'Sage Tendrils', description: 'Graceful curved antennae attuned to ambient Ki currents.', priceZeni: 0, source: 'starter', accentColor: '#52b788', secondaryColor: '#34d399', rarity: 'common' },
+  { id: 'hair_veridian_lotus', slot: 'hair', lineageId: 'veridian', name: 'Lotus Fronds', description: 'Swept-back leaf-tipped antennae from high-gravity sanctuaries.', priceZeni: 0, source: 'starter', accentColor: '#2d6a4f', secondaryColor: '#6ee7b7', rarity: 'common' },
+  { id: 'hair_veridian_whiskers', slot: 'hair', lineageId: 'veridian', name: 'Monk Whiskers', description: 'Long trailing mystic antennae honed by deep meditation.', priceZeni: 0, source: 'starter', accentColor: '#74c69d', secondaryColor: '#d1fae5', rarity: 'common' },
+  { id: 'hair_veridian_spire', slot: 'hair', lineageId: 'veridian', name: 'Spire Feelers', description: 'Upright twin-pronged antennae channeling sharp focus.', priceZeni: 0, source: 'starter', accentColor: '#40916c', secondaryColor: '#a7f3d0', rarity: 'common' },
 
-  // Frost (4)
-  { id: 'hair_frost_crest', slot: 'hair', lineageId: 'frost', name: 'Swept Back Crest', description: 'Angular glacial crest swept rigidly away from the brow.', priceZeni: 0, source: 'starter', accentColor: '#cbd5e1', secondaryColor: '#38bdf8', rarity: 'common' },
-  { id: 'hair_frost_fringe', slot: 'hair', lineageId: 'frost', name: 'Heavy Fringe', description: 'Broad layered frost bangs framing a stoic guard.', priceZeni: 0, source: 'starter', accentColor: '#94a3b8', secondaryColor: '#e2e8f0', rarity: 'common' },
-  { id: 'hair_frost_braid_crown', slot: 'hair', lineageId: 'frost', name: 'Braided Crown', description: 'Tightly woven sovereign crown wrapped around the temples.', priceZeni: 0, source: 'starter', accentColor: '#1e3a8a', secondaryColor: '#bae6fd', rarity: 'common' },
-  { id: 'hair_frost_crop', slot: 'hair', lineageId: 'frost', name: 'Short Frost-Crop', description: 'Compact armored silhouette built for zero-drag defense.', priceZeni: 0, source: 'starter', accentColor: '#0f172a', secondaryColor: '#67e8f9', rarity: 'common' },
+  // Frost (4 Horns)
+  { id: 'hair_frost_spires', slot: 'hair', lineageId: 'frost', name: 'Glacial Spires', description: 'Short, ribbed obsidian horns jutting cleanly from the temples.', priceZeni: 0, source: 'starter', accentColor: '#1e293b', secondaryColor: '#64748b', rarity: 'common' },
+  { id: 'hair_frost_ram', slot: 'hair', lineageId: 'frost', name: 'Tundra Ram Horns', description: 'Compact coiled ivory ram horns built to absorb punishing impact.', priceZeni: 0, source: 'starter', accentColor: '#e2e8f0', secondaryColor: '#94a3b8', rarity: 'common' },
+  { id: 'hair_frost_antlers', slot: 'hair', lineageId: 'frost', name: 'Monarch Antlers', description: 'Crystalline ice-blue forked antlers crowning an unbreakable ruler.', priceZeni: 0, source: 'starter', accentColor: '#38bdf8', secondaryColor: '#0284c7', rarity: 'common' },
+  { id: 'hair_frost_tusks', slot: 'hair', lineageId: 'frost', name: 'Shatter Tusks', description: 'Imperial gold bull horns hooking sharply upward from the brow.', priceZeni: 0, source: 'starter', accentColor: '#eab308', secondaryColor: '#a16207', rarity: 'common' },
 
   // =====================================
   // CHEST ARMOR / TOPS (Slot 1 of 4 Cosmetic Armor)
@@ -150,12 +162,12 @@ export const COSMETIC_CATALOG: CosmeticItem[] = [
   { id: 'acc_weighted_cape', slot: 'accessory', name: 'Weighted Cape', description: 'Heavy sovereign mantle and cape dropped by Lord Zeroth.', priceZeni: RARITY_BASE_PRICES.legendary, source: 'boss', bossSourceId: 'boss_zeroth', accentColor: '#f8fafc', secondaryColor: '#94a3b8', rarity: 'legendary' },
 
   // =====================================
-  // BASE AURA PRESETS (400 Zeni each to unlock extra presets)
+  // BASE AURA PRESETS (200 Zeni for other lineage base auras, 400 Zeni for premium auras)
   // =====================================
-  { id: 'aura_amber', slot: 'aura', name: 'Solar Amber', description: 'Golden-amber fighting spirit flaring upward.', priceZeni: 0, source: 'starter', accentColor: '#f59e0b', secondaryColor: '#fef08a', rarity: 'common' },
-  { id: 'aura_cyan', slot: 'aura', name: 'Capsule Cyan', description: 'Electric cyan shroud radiating crisp velocity.', priceZeni: 0, source: 'starter', accentColor: '#38bdf8', secondaryColor: '#e0f2fe', rarity: 'common' },
-  { id: 'aura_emerald', slot: 'aura', name: 'Sage Emerald', description: 'Harmonic jade aura humming with steady focus.', priceZeni: 0, source: 'starter', accentColor: '#34d399', secondaryColor: '#d1fae5', rarity: 'common' },
-  { id: 'aura_frost', slot: 'aura', name: 'Glacial Rim', description: 'Crisp pale-blue aura shimmering with calm resilience.', priceZeni: 0, source: 'starter', accentColor: '#67e8f9', secondaryColor: '#f8fafc', rarity: 'common' },
+  { id: 'aura_amber', slot: 'aura', lineageId: 'primal', name: 'Solar Amber', description: 'Golden-amber fighting spirit flaring upward.', priceZeni: BASE_AURA_UNLOCK_PRICE_ZENI, source: 'starter', accentColor: '#f59e0b', secondaryColor: '#fef08a', rarity: 'common' },
+  { id: 'aura_cyan', slot: 'aura', lineageId: 'cyber', name: 'Capsule Cyan', description: 'Electric cyan shroud radiating crisp velocity.', priceZeni: BASE_AURA_UNLOCK_PRICE_ZENI, source: 'starter', accentColor: '#38bdf8', secondaryColor: '#e0f2fe', rarity: 'common' },
+  { id: 'aura_emerald', slot: 'aura', lineageId: 'veridian', name: 'Sage Emerald', description: 'Harmonic jade aura humming with steady focus.', priceZeni: BASE_AURA_UNLOCK_PRICE_ZENI, source: 'starter', accentColor: '#34d399', secondaryColor: '#d1fae5', rarity: 'common' },
+  { id: 'aura_frost', slot: 'aura', lineageId: 'frost', name: 'Glacial Rim', description: 'Crisp pale-blue aura shimmering with calm resilience.', priceZeni: BASE_AURA_UNLOCK_PRICE_ZENI, source: 'starter', accentColor: '#67e8f9', secondaryColor: '#f8fafc', rarity: 'common' },
   { id: 'aura_crimson', slot: 'aura', name: 'Kaio Crimson', description: 'Volatile scarlet overdrive shroud.', priceZeni: AURA_UNLOCK_PRICE_ZENI, source: 'shop', accentColor: '#ef4444', secondaryColor: '#fecaca', rarity: 'rare' },
   { id: 'aura_violet', slot: 'aura', name: 'Void Violet', description: 'Deep indigo-violet spirit flame crackling with pressure.', priceZeni: AURA_UNLOCK_PRICE_ZENI, source: 'shop', accentColor: '#a855f7', secondaryColor: '#f3e8ff', rarity: 'epic' },
   { id: 'aura_solar', slot: 'aura', name: 'Hyper Nova Gold', description: 'Champion gold flare honed past standard thresholds.', priceZeni: AURA_UNLOCK_PRICE_ZENI, source: 'shop', accentColor: '#facc15', secondaryColor: '#ffffff', rarity: 'epic' },
