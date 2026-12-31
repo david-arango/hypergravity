@@ -21,9 +21,15 @@ import {
   validateCombatLoadout,
 } from '../utils/combatEngine';
 import { createInitialFighter, STARTER_APPEARANCE } from '../utils/progressionMath';
-import { CombatStage } from '../components/battle/CombatStage';
+import {
+  BattleSettlementModal,
+  COMBAT_POPUP_DURATION_MS,
+  CombatStage,
+  getBeatDurationMs,
+  INTER_TURN_PAUSE_MS,
+} from '../components/battle/CombatStage';
 import { ProceduralEnemySVG } from '../components/battle/ProceduralEnemySVG';
-import { getBossById } from '../data/sagaBosses';
+import { getBossById, SAGA_BOSSES } from '../data/sagaBosses';
 import { getTechniqueById } from '../data/techniquesCatalog';
 
 const FIXED_NO_DODGE_NO_CRIT = () => 0.99;
@@ -844,4 +850,262 @@ describe('Procedural Enemy & Reverse Beam VFX Parity', () => {
     expect(zerothBeats[4].beamDirection).toBe('enemy_to_player');
   });
 });
+
+describe('v2 Clean Up Combat Encounter Polish', () => {
+  const advicePattern =
+    /advised|Guard now|Brace now|use Active Guard|ideal turn to charge|prime chance to Charge|store up Ki/i;
+
+  it('contains zero tactical recommendations across procedural and Saga boss Next Intent telegraphs', () => {
+    const archetypes = ['bruiser', 'speedster', 'tank', 'ki_caster'] as const;
+    for (const archetype of archetypes) {
+      for (const isBandit of [false, true]) {
+        const intents = getProceduralEnemyIntents(archetype, isBandit);
+        for (const intent of intents) {
+          expect(intent.telegraphText).not.toMatch(advicePattern);
+        }
+      }
+    }
+    for (const boss of SAGA_BOSSES) {
+      for (const intent of boss.intents) {
+        expect(intent.telegraphText).not.toMatch(advicePattern);
+      }
+    }
+  });
+
+  it('renders mobile 2-col vitals and omits the long Face-Off description paragraph', () => {
+    const fighter = {
+      ...createInitialFighter({
+        uid: 'u_v2_faceoff',
+        name: 'Kael',
+        lineage: 'primal',
+        appearance: STARTER_APPEARANCE.primal,
+        weeklyTarget: 4,
+      }),
+      battlePoints: 200,
+    };
+    const init = createInitialBattleState({
+      battleId: 'b_v2_faceoff',
+      encounterType: 'procedural',
+      enemyTier: 2,
+      isBandit: true,
+      banditPurseZeni: 220,
+      enemyName: 'Bandit Striker',
+      enemyPowerLevel: 10,
+      enemyAttributes: { str: 8, spd: 8, end: 8, ki: 6 },
+      playerName: fighter.name,
+      playerPowerLevel: fighter.level,
+      playerAttributes: { str: 10, spd: 10, end: 10, ki: 10 },
+      playerLineage: fighter.lineage,
+      equippedTechIds: fighter.equippedMoves,
+      unlockedForms: [{ index: 0, name: 'Base', shortTag: 'BASE', powerMult: 1, auraColor: '#f59e0b' }],
+      playerBp: 200,
+      playerZeni: 150,
+      prSurgeStacks: 0,
+    });
+    if (!init.ok) throw new Error(init.error);
+
+    const html = renderToStaticMarkup(
+      React.createElement(CombatStage, {
+        fighter,
+        initialBattleState: init.state,
+        onPersistBattleState: () => {},
+        onBattleComplete: () => {},
+        onPreTurnExit: () => {},
+      })
+    );
+
+    expect(html).toContain('grid-template-columns:minmax(0, 1fr) minmax(0, 1fr)');
+    expect(html).not.toContain('Entry fee is');
+    expect(html).toContain('Entry:');
+    expect(html).toContain('Engage (');
+    expect(html).toContain('Flee &amp; Dismiss');
+  });
+
+  it('uses lengthened timing constants and speed-scaled beat durations', () => {
+    expect(INTER_TURN_PAUSE_MS).toBe(700);
+    expect(COMBAT_POPUP_DURATION_MS).toBe(1500);
+
+    const init = createInitialBattleState({
+      battleId: 'b_v2_timing',
+      encounterType: 'procedural',
+      enemyTier: 1,
+      enemyName: 'Drone',
+      enemyPowerLevel: 1,
+      enemyAttributes: { str: 2, spd: 2, end: 2, ki: 2 },
+      playerName: 'Kael',
+      playerPowerLevel: 1,
+      playerAttributes: { str: 2, spd: 2, end: 2, ki: 2 },
+      playerLineage: 'primal',
+      equippedTechIds: [],
+      unlockedForms: [{ index: 0, name: 'Base', shortTag: 'BASE', powerMult: 1, auraColor: '#f59e0b' }],
+      playerBp: 200,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    if (!init.ok) throw new Error(init.error);
+
+    const baseBeat = {
+      id: 'beat_1',
+      title: 'Action',
+      playerAnim: 'idle' as const,
+      enemyAnim: 'idle' as const,
+      popups: [],
+      stateAfter: init.state,
+    };
+    expect(getBeatDurationMs({ ...baseBeat, actor: 'player', actionKind: 'strike' }, 1)).toBe(720);
+    expect(getBeatDurationMs({ ...baseBeat, actor: 'enemy', actionKind: 'assault' }, 1)).toBe(820);
+    expect(getBeatDurationMs({ ...baseBeat, actor: 'player', actionKind: 'quick_action' }, 1)).toBe(520);
+    expect(getBeatDurationMs({ ...baseBeat, actor: 'player', actionKind: 'strike' }, 2)).toBe(360);
+    expect(getBeatDurationMs({ ...baseBeat, actor: 'enemy', actionKind: 'assault' }, 2)).toBe(410);
+    expect(getBeatDurationMs({ ...baseBeat, actor: 'player', actionKind: 'quick_action' }, 2)).toBe(260);
+  });
+
+  it('renders BattleSettlementModal SSR for procedural victory, saga first clear, and defeat', () => {
+    const init = createInitialBattleState({
+      battleId: 'b_v2_settle',
+      encounterType: 'procedural',
+      enemyTier: 2,
+      enemyName: 'Iron Marauder',
+      enemyPowerLevel: 10,
+      enemyAttributes: { str: 8, spd: 8, end: 8, ki: 6 },
+      playerName: 'Kael',
+      playerPowerLevel: 10,
+      playerAttributes: { str: 10, spd: 10, end: 10, ki: 10 },
+      playerLineage: 'primal',
+      equippedTechIds: [],
+      unlockedForms: [{ index: 0, name: 'Base', shortTag: 'BASE', powerMult: 1, auraColor: '#f59e0b' }],
+      playerBp: 200,
+      playerZeni: 100,
+      prSurgeStacks: 0,
+    });
+    if (!init.ok) throw new Error(init.error);
+
+    const procVictoryHtml = renderToStaticMarkup(
+      React.createElement(BattleSettlementModal, {
+        enemyName: 'Iron Marauder',
+        submitting: false,
+        onConfirm: () => {},
+        completion: {
+          state: { ...init.state, outcome: 'victory' },
+          summary: {
+            outcome: 'victory',
+            encounterType: 'procedural',
+            isReplay: false,
+            emboldenedRefund: true,
+            bpSpent: 50,
+            bpDelta: 0,
+            nextBp: 200,
+            zeniDelta: 120,
+            zeniLost: 0,
+            nextZeni: 220,
+            prStacksCleared: 0,
+            turnsTaken: 4,
+          },
+          proceduralDrop: {
+            kind: 'equipment',
+            itemId: 'eq_titan_gauntlets',
+            name: 'Titan Gauntlets',
+            rarity: 'rare',
+            isDuplicate: false,
+            salvageZeni: 0,
+          },
+          recoveryBeanAwarded: true,
+        },
+      })
+    );
+
+    expect(procVictoryHtml).toContain('>VICTORY<');
+    expect(procVictoryHtml).toContain('font-size:2.2rem');
+    expect(procVictoryHtml).toContain('EMBOLDENED');
+    expect(procVictoryHtml).toContain('Your surging battle spirit preserved your Battle Points');
+    expect(procVictoryHtml).toContain('Return to Radar');
+    expect(procVictoryHtml).toContain('data-equipment-thumb="eq_titan_gauntlets"');
+    expect(procVictoryHtml).toContain('data-reward-thumb="bean"');
+    expect(procVictoryHtml).toContain('width="40"');
+    expect(procVictoryHtml).not.toContain('REFUND');
+    expect(procVictoryHtml).not.toContain('Claim &amp; Return');
+
+    const sagaVictoryHtml = renderToStaticMarkup(
+      React.createElement(BattleSettlementModal, {
+        enemyName: 'Pod Recon Radok',
+        submitting: false,
+        onConfirm: () => {},
+        completion: {
+          state: { ...init.state, encounterType: 'saga', outcome: 'victory' },
+          summary: {
+            outcome: 'victory',
+            encounterType: 'saga',
+            isReplay: false,
+            emboldenedRefund: false,
+            bpSpent: 200,
+            bpDelta: -200,
+            nextBp: 0,
+            zeniDelta: 0,
+            zeniLost: 0,
+            nextZeni: 100,
+            prStacksCleared: 0,
+            turnsTaken: 6,
+          },
+          sagaRewards: {
+            techniqueId: 'tech_twin_breaker_barrage',
+            roll1: {
+              kind: 'zeni',
+              zeniEarned: 200,
+              recoveryBeanAwarded: false,
+            },
+            roll2: {
+              kind: 'cosmetic',
+              itemId: 'acc_scouter_emerald',
+              name: 'Emerald Scouter',
+              rarity: 'epic',
+              isDuplicate: false,
+              salvageZeni: 0,
+              unrolledItemId: 'acc_scouter_emerald',
+              unrolledKind: 'cosmetic',
+            },
+          },
+          recoveryBeanAwarded: false,
+        },
+      })
+    );
+
+    expect(sagaVictoryHtml).toContain('data-reward-thumb="technique"');
+    expect(sagaVictoryHtml).toContain('data-reward-thumb="zeni"');
+    expect(sagaVictoryHtml).toContain('data-reward-thumb="cosmetic"');
+
+    const defeatHtml = renderToStaticMarkup(
+      React.createElement(BattleSettlementModal, {
+        enemyName: 'Iron Marauder',
+        submitting: false,
+        onConfirm: () => {},
+        completion: {
+          state: { ...init.state, outcome: 'defeat', defeatReason: 'hp' },
+          summary: {
+            outcome: 'defeat',
+            defeatReason: 'hp',
+            encounterType: 'procedural',
+            isReplay: false,
+            emboldenedRefund: false,
+            bpSpent: 50,
+            bpDelta: -50,
+            nextBp: 150,
+            zeniDelta: 0,
+            zeniLost: 0,
+            nextZeni: 100,
+            prStacksCleared: 0,
+            turnsTaken: 5,
+          },
+          recoveryBeanAwarded: false,
+        },
+      })
+    );
+
+    expect(defeatHtml).toContain('>DEFEAT<');
+    expect(defeatHtml).toContain('-50');
+    expect(defeatHtml).toContain('Return to Radar');
+    expect(defeatHtml).not.toContain('EMBOLDENED');
+    expect(defeatHtml).not.toContain('Claim &amp; Return');
+  });
+});
+
 

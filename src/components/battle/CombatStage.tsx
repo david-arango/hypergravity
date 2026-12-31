@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   ArrowLeft,
+  Coins,
   FastForward,
   Flame,
   Shield,
@@ -14,6 +15,7 @@ import {
   CombatActionInput,
   CombatantBuffState,
   CombatBeat,
+  CombatPopupEvent,
   CombatResolutionSummary,
   EncounterSlot,
   FighterProfile,
@@ -44,6 +46,7 @@ import {
   getUnlockedTransformations,
 } from '../../utils/progressionMath';
 import { FighterAvatarSVG } from '../avatar/FighterAvatarSVG';
+import { EquipmentThumbnailSVG, RewardThumbnailSVG } from '../avatar/ActiveEquipmentSVG';
 import { BossAvatarSVG } from './BossAvatarSVG';
 import { ProceduralEnemySVG } from './ProceduralEnemySVG';
 import {
@@ -191,14 +194,25 @@ function getActiveBuffPills(
   return pills;
 }
 
-function getBeatDurationMs(beat: CombatBeat, speed: 1 | 2): number {
+export const INTER_TURN_PAUSE_MS = 700;
+export const COMBAT_POPUP_DURATION_MS = 1500;
+
+export function getBeatDurationMs(beat: CombatBeat, speed: 1 | 2): number {
   const base =
     beat.actionKind === 'quick_action'
-      ? 420
+      ? 520
       : beat.actor === 'enemy'
-      ? 640
-      : 540;
+      ? 820
+      : 720;
   return Math.round(base / speed);
+}
+
+interface FloatingPopupItem {
+  id: string;
+  target: 'player' | 'enemy';
+  text: string;
+  color: string;
+  durationMs: number;
 }
 
 export const CombatStage: React.FC<CombatStageProps> = ({
@@ -288,6 +302,8 @@ export const CombatStage: React.FC<CombatStageProps> = ({
   const [displayBattle, setDisplayBattle] = useState<ActiveBattleState | null>(initialCreated);
   const [beatQueue, setBeatQueue] = useState<CombatBeat[]>([]);
   const [activeBeat, setActiveBeat] = useState<CombatBeat | null>(null);
+  const [interTurnPause, setInterTurnPause] = useState(false);
+  const [activePopups, setActivePopups] = useState<FloatingPopupItem[]>([]);
   const [battleSpeed, setBattleSpeed] = useState<1 | 2>(1);
   const [showTransformPicker, setShowTransformPicker] = useState(false);
   const [selectedFormIdx, setSelectedFormIdx] = useState<number>(1);
@@ -298,6 +314,9 @@ export const CombatStage: React.FC<CombatStageProps> = ({
 
   const autoEngagedRef = useRef(false);
   const beatTimerRef = useRef<number | null>(null);
+  const lastBeatActorRef = useRef<CombatBeat['actor'] | null>(null);
+  const popupTimersRef = useRef<Set<number>>(new Set());
+  const popupSeqRef = useRef(0);
   const finalizedRef = useRef(false);
   const muted = Boolean(fighter.soundMuted);
 
@@ -308,7 +327,33 @@ export const CombatStage: React.FC<CombatStageProps> = ({
     }
   }, []);
 
-  useEffect(() => () => clearBeatTimer(), [clearBeatTimer]);
+  const enqueuePopups = useCallback((popups: CombatPopupEvent[], speed: 1 | 2) => {
+    if (popups.length === 0) return;
+    const durationMs = Math.round(COMBAT_POPUP_DURATION_MS / speed);
+    const items: FloatingPopupItem[] = popups.map((popup) => ({
+      id: `popup-${++popupSeqRef.current}`,
+      target: popup.target,
+      text: popup.text,
+      color: popup.color,
+      durationMs,
+    }));
+    const itemIds = new Set(items.map((item) => item.id));
+    setActivePopups((prev) => [...prev, ...items]);
+    const timer = window.setTimeout(() => {
+      popupTimersRef.current.delete(timer);
+      setActivePopups((prev) => prev.filter((item) => !itemIds.has(item.id)));
+    }, durationMs);
+    popupTimersRef.current.add(timer);
+  }, []);
+
+  useEffect(
+    () => () => {
+      clearBeatTimer();
+      popupTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+      popupTimersRef.current.clear();
+    },
+    [clearBeatTimer]
+  );
 
   const playBeatSound = useCallback(
     (beat: CombatBeat) => {
@@ -427,10 +472,11 @@ export const CombatStage: React.FC<CombatStageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Drive sequential playback of combat beats (player -> enemy) before revealing completion.
+  // Drive sequential playback of combat beats (player -> pause -> enemy) before revealing completion.
   useEffect(() => {
-    if (activeBeat !== null) return;
+    if (activeBeat !== null || interTurnPause) return;
     if (beatQueue.length === 0) {
+      lastBeatActorRef.current = null;
       if (
         settledBattle &&
         settledBattle.outcome !== 'ongoing' &&
@@ -444,22 +490,49 @@ export const CombatStage: React.FC<CombatStageProps> = ({
       return;
     }
 
-    const [nextBeat, ...rest] = beatQueue;
+    const nextBeat = beatQueue[0];
+    if (lastBeatActorRef.current === 'player' && nextBeat.actor === 'enemy') {
+      lastBeatActorRef.current = null;
+      setInterTurnPause(true);
+      beatTimerRef.current = window.setTimeout(() => {
+        beatTimerRef.current = null;
+        setInterTurnPause(false);
+      }, Math.round(INTER_TURN_PAUSE_MS / battleSpeed));
+      return;
+    }
+
+    const rest = beatQueue.slice(1);
     setBeatQueue(rest);
+    lastBeatActorRef.current = nextBeat.actor;
     setActiveBeat(nextBeat);
     setDisplayBattle(sanitizeForFirestore(nextBeat.stateAfter));
     playBeatSound(nextBeat);
+    enqueuePopups(nextBeat.popups, battleSpeed);
 
     beatTimerRef.current = window.setTimeout(() => {
       beatTimerRef.current = null;
       setActiveBeat(null);
     }, getBeatDurationMs(nextBeat, battleSpeed));
-  }, [activeBeat, beatQueue, battleSpeed, completion, finalizeBattle, playBeatSound, settledBattle]);
+  }, [
+    activeBeat,
+    beatQueue,
+    battleSpeed,
+    completion,
+    enqueuePopups,
+    finalizeBattle,
+    interTurnPause,
+    playBeatSound,
+    settledBattle,
+  ]);
 
   const skipCurrentBeat = () => {
-    if (!activeBeat) return;
-    clearBeatTimer();
-    setActiveBeat(null);
+    if (activeBeat) {
+      clearBeatTimer();
+      setActiveBeat(null);
+    } else if (interTurnPause) {
+      clearBeatTimer();
+      setInterTurnPause(false);
+    }
   };
 
   const handleEngageProcedural = () => {
@@ -566,9 +639,11 @@ export const CombatStage: React.FC<CombatStageProps> = ({
     displayBattle.encounterType === 'procedural' &&
     !settledBattle.turnStarted &&
     displayBattle.outcome === 'ongoing';
-  const isAnimating = activeBeat !== null || beatQueue.length > 0;
-  const isEnemyPhase = activeBeat?.actor === 'enemy';
-  const isPlayerPhase = !isFaceOff && !isEnemyPhase && displayBattle.outcome === 'ongoing';
+  const isAnimating = activeBeat !== null || beatQueue.length > 0 || interTurnPause;
+  const isEnemyPhase =
+    activeBeat?.actor === 'enemy' || (interTurnPause && beatQueue[0]?.actor === 'enemy');
+  const isPlayerPhase =
+    !isFaceOff && !isEnemyPhase && !interTurnPause && displayBattle.outcome === 'ongoing';
 
   const pHpPct = Math.max(
     0,
@@ -607,13 +682,15 @@ export const CombatStage: React.FC<CombatStageProps> = ({
     displayBattle.bossFortified
   );
 
-  const playerPopups = (activeBeat?.popups ?? []).filter((p) => p.target === 'player');
-  const enemyPopups = (activeBeat?.popups ?? []).filter((p) => p.target === 'enemy');
+  const playerPopups = activePopups.filter((p) => p.target === 'player');
+  const enemyPopups = activePopups.filter((p) => p.target === 'enemy');
 
   const phaseBannerText = activeBeat
     ? activeBeat.subtitle
       ? `${activeBeat.subtitle.toUpperCase()} — ${activeBeat.title}`
       : activeBeat.title
+    : interTurnPause
+    ? 'ENEMY TURN INCOMING'
     : isFaceOff
     ? 'PRE-FIGHT FACE-OFF'
     : isMeditating
@@ -692,15 +769,24 @@ export const CombatStage: React.FC<CombatStageProps> = ({
       {/* Arena Viewport (tap while playing a beat to skip forward immediately) */}
       <section
         className="hg-panel"
-        style={{ padding: 14, cursor: activeBeat ? 'pointer' : 'default' }}
+        style={{ padding: 14, cursor: activeBeat || interTurnPause ? 'pointer' : 'default' }}
         onClick={skipCurrentBeat}
-        title={activeBeat ? 'Tap to skip beat' : undefined}
+        title={activeBeat || interTurnPause ? 'Tap to skip beat' : undefined}
       >
-        <div className="hg-grid-2" style={{ gap: 12, marginBottom: 10 }}>
+        <div
+          data-vitals-grid="two-col"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+            gap: 10,
+            marginBottom: 10,
+            alignItems: 'start',
+          }}
+        >
           {/* Player Vitals */}
-          <div>
-            <div className="hg-between hg-text-xs" style={{ marginBottom: 3 }}>
-              <strong>
+          <div style={{ minWidth: 0 }}>
+            <div className="hg-between hg-text-xs" style={{ marginBottom: 3, gap: 4, flexWrap: 'wrap' }}>
+              <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
                 {displayBattle.player.name}{' '}
                 {displayBattle.player.formIndex > 0 && (
                   <span className="hg-badge hg-badge-amber">
@@ -708,18 +794,18 @@ export const CombatStage: React.FC<CombatStageProps> = ({
                   </span>
                 )}
               </strong>
-              <span className="font-mono">
+              <span className="font-mono" style={{ whiteSpace: 'nowrap' }}>
                 {displayBattle.player.currentHp}/{displayBattle.player.maxHp} HP
               </span>
             </div>
             <div className="hg-bar-track" style={{ height: 11 }}>
               <div className="hg-bar-fill hp" style={{ width: `${pHpPct}%` }} />
             </div>
-            <div className="hg-between hg-text-xs" style={{ marginTop: 4 }}>
-              <div className="hg-bar-track" style={{ height: 7, flex: 1, marginRight: 8 }}>
+            <div className="hg-between hg-text-xs" style={{ marginTop: 4, gap: 6 }}>
+              <div className="hg-bar-track" style={{ height: 7, flex: 1, minWidth: 0 }}>
                 <div className="hg-bar-fill ki" style={{ width: `${pKiPct}%` }} />
               </div>
-              <span className="font-mono" style={{ color: 'var(--accent-sky)' }}>
+              <span className="font-mono" style={{ color: 'var(--accent-sky)', whiteSpace: 'nowrap' }}>
                 {displayBattle.player.currentKi}/{displayBattle.player.maxKi} Ki
               </span>
             </div>
@@ -735,12 +821,14 @@ export const CombatStage: React.FC<CombatStageProps> = ({
           </div>
 
           {/* Enemy Vitals */}
-          <div>
-            <div className="hg-between hg-text-xs" style={{ marginBottom: 3 }}>
-              <span className="font-mono">
+          <div style={{ minWidth: 0 }}>
+            <div className="hg-between hg-text-xs" style={{ marginBottom: 3, gap: 4, flexWrap: 'wrap' }}>
+              <span className="font-mono" style={{ whiteSpace: 'nowrap' }}>
                 {displayBattle.enemy.currentHp}/{displayBattle.enemy.maxHp} HP
               </span>
-              <strong>{displayBattle.enemy.name}</strong>
+              <strong style={{ minWidth: 0, overflowWrap: 'anywhere', textAlign: 'right' }}>
+                {displayBattle.enemy.name}
+              </strong>
             </div>
             <div className="hg-bar-track" style={{ height: 11 }}>
               <div
@@ -835,9 +923,13 @@ export const CombatStage: React.FC<CombatStageProps> = ({
           >
             {playerPopups.map((popup, idx) => (
               <span
-                key={`${activeBeat?.id}-p-${idx}`}
+                key={popup.id}
                 className="hg-combat-popup"
-                style={{ color: popup.color, top: 8 + idx * 20 }}
+                style={{
+                  color: popup.color,
+                  top: 8 + (idx % 4) * 20,
+                  animationDuration: `${popup.durationMs}ms`,
+                }}
               >
                 {popup.text}
               </span>
@@ -863,9 +955,13 @@ export const CombatStage: React.FC<CombatStageProps> = ({
           >
             {enemyPopups.map((popup, idx) => (
               <span
-                key={`${activeBeat?.id}-e-${idx}`}
+                key={popup.id}
                 className="hg-combat-popup"
-                style={{ color: popup.color, top: 8 + idx * 20 }}
+                style={{
+                  color: popup.color,
+                  top: 8 + (idx % 4) * 20,
+                  animationDuration: `${popup.durationMs}ms`,
+                }}
               >
                 {popup.text}
               </span>
@@ -918,18 +1014,6 @@ export const CombatStage: React.FC<CombatStageProps> = ({
                   ? `Enemy Faster (SPD ${enemyDerived.attackSpeed} vs ${playerDerived.attackSpeed}) — Strikes First on Engage!`
                   : `You Strike First (SPD ${playerDerived.attackSpeed} vs ${enemyDerived.attackSpeed})`}
               </span>
-            </div>
-
-            <div className="hg-text-xs hg-secondary">
-              Entry fee is <strong>{settledBattle.bpSpent} BP</strong> —{' '}
-              <strong>100% refunded on Victory</strong> (Emboldened), lost on Defeat.
-              {displayBattle.isBandit && (
-                <span style={{ color: '#fca5a5', fontWeight: 700 }}>
-                  {' '}
-                  Bandit Stakes: win +{displayBattle.banditPurseZeni} Zeni, defeat forfeits 100% of
-                  current Zeni!
-                </span>
-              )}
             </div>
 
             <div className="hg-grid-2" style={{ gap: 8 }}>
@@ -1173,141 +1257,286 @@ export const CombatStage: React.FC<CombatStageProps> = ({
 
       {/* Settlement Modal */}
       {completion && (
-        <div className="hg-modal-backdrop">
-          <div className="hg-modal anim-slam-in" style={{ maxWidth: 460, textAlign: 'center' }}>
-            <div className="hg-col" style={{ gap: 12, alignItems: 'center' }}>
-              <span
-                className={`hg-badge ${completion.summary.outcome === 'victory' ? 'hg-badge-emerald' : 'hg-badge-red'}`}
-              >
-                {completion.summary.outcome === 'victory'
-                  ? completion.summary.isReplay
-                    ? 'REPLAY VICTORY'
-                    : 'VICTORY'
-                  : 'DEFEAT'}
-              </span>
-              <h2
-                className="font-display"
-                style={{ fontSize: '1.75rem', fontWeight: 800, textTransform: 'uppercase' }}
-              >
-                {completion.summary.outcome === 'victory'
-                  ? `${displayBattle.enemy.name} Defeated`
-                  : completion.summary.defeatReason === 'recoil'
-                  ? 'Self-KO Recoil'
-                  : 'Knocked Out'}
-              </h2>
+        <BattleSettlementModal
+          completion={completion}
+          enemyName={displayBattle.enemy.name}
+          submitting={submitting}
+          onConfirm={handleConfirmFinish}
+        />
+      )}
+    </div>
+  );
+};
 
-              <div
-                className="stat-grid-4"
-                style={{ width: '100%', gridTemplateColumns: 'repeat(3, 1fr)' }}
-              >
-                <div className="stat-tile">
-                  <div className="stat-tile-label">TURNS</div>
-                  <div className="stat-tile-val">{completion.summary.turnsTaken}</div>
-                </div>
-                <div className="stat-tile">
-                  <div className="stat-tile-label">BP</div>
-                  <div className="stat-tile-val" style={{ color: 'var(--accent-sky)' }}>
-                    {completion.summary.isReplay
-                      ? 'FREE'
-                      : completion.summary.emboldenedRefund
-                      ? 'REFUND'
-                      : `${completion.summary.bpDelta}`}
-                  </div>
-                </div>
-                <div className="stat-tile">
-                  <div className="stat-tile-label">ZENI</div>
-                  <div
-                    className="stat-tile-val"
-                    style={{
-                      color:
-                        completion.summary.zeniLost > 0 ? '#fca5a5' : 'var(--accent-gold)',
-                    }}
-                  >
-                    {completion.summary.zeniLost > 0
-                      ? `-${completion.summary.zeniLost}`
-                      : `+${
-                          completion.summary.zeniDelta +
-                          (completion.sagaRewards?.roll1.zeniEarned || 0) +
-                          (completion.sagaRewards?.roll2.salvageZeni || 0) +
-                          (completion.proceduralDrop?.salvageZeni || 0)
-                        }`}
-                  </div>
-                </div>
+export interface BattleSettlementModalProps {
+  completion: CombatCompletionPayload;
+  enemyName: string;
+  submitting: boolean;
+  onConfirm: () => void;
+}
+
+export const BattleSettlementModal: React.FC<BattleSettlementModalProps> = ({
+  completion,
+  enemyName,
+  submitting,
+  onConfirm,
+}) => {
+  const isVictory = completion.summary.outcome === 'victory';
+  const totalZeniEarned =
+    completion.summary.zeniDelta +
+    (completion.sagaRewards?.roll1.zeniEarned || 0) +
+    (completion.sagaRewards?.roll2.salvageZeni || 0) +
+    (completion.proceduralDrop?.salvageZeni || 0);
+
+  const rewardRows: { key: string; thumb: React.ReactNode; title: string; subtitle: string; color?: string }[] = [];
+
+  if (completion.sagaRewards) {
+    const tech = getTechniqueById(completion.sagaRewards.techniqueId);
+    rewardRows.push({
+      key: 'saga-tech',
+      thumb: (
+        <RewardThumbnailSVG
+          kind="technique"
+          accentColor={tech?.beamColor || '#38bdf8'}
+          rarity="epic"
+          size={40}
+        />
+      ),
+      title: tech?.name || completion.sagaRewards.techniqueId,
+      subtitle: 'New Technique Unlocked',
+    });
+
+    if (completion.sagaRewards.roll1.recoveryBeanAwarded) {
+      rewardRows.push({
+        key: 'saga-roll1-bean',
+        thumb: <RewardThumbnailSVG kind="bean" rarity="epic" size={40} />,
+        title: '+1 Recovery Bean',
+        subtitle: 'Saga Roll 1 Reward',
+        color: '#34d399',
+      });
+    } else {
+      rewardRows.push({
+        key: 'saga-roll1-zeni',
+        thumb: <RewardThumbnailSVG kind="zeni" rarity="uncommon" size={40} />,
+        title: `+${completion.sagaRewards.roll1.zeniEarned} Zeni`,
+        subtitle: 'Saga Roll 1 Reward',
+        color: 'var(--accent-gold)',
+      });
+    }
+
+    const r2 = completion.sagaRewards.roll2;
+    rewardRows.push({
+      key: 'saga-roll2',
+      thumb:
+        r2.kind === 'equipment' ? (
+          <EquipmentThumbnailSVG equipmentId={r2.itemId} size={40} />
+        ) : (
+          <RewardThumbnailSVG
+            kind="cosmetic"
+            itemId={r2.itemId}
+            accentColor={getCosmeticById(r2.itemId)?.accentColor || '#38bdf8'}
+            rarity={r2.rarity}
+            size={40}
+          />
+        ),
+      title: r2.name,
+      subtitle: r2.isDuplicate
+        ? `${r2.rarity} ${r2.kind} · Duplicate (+${r2.salvageZeni}z salvage)`
+        : `${r2.rarity} ${r2.kind}`,
+    });
+  } else if (isVictory) {
+    if (completion.summary.zeniDelta > 0) {
+      rewardRows.push({
+        key: 'proc-zeni',
+        thumb: <RewardThumbnailSVG kind="zeni" rarity="rare" size={40} />,
+        title: `+${completion.summary.zeniDelta} Zeni`,
+        subtitle: completion.state.isBandit ? 'Bandit Purse Claimed' : 'Victory Bounty',
+        color: 'var(--accent-gold)',
+      });
+    }
+    if (completion.proceduralDrop) {
+      const drop = completion.proceduralDrop;
+      rewardRows.push({
+        key: 'proc-drop',
+        thumb:
+          drop.kind === 'equipment' ? (
+            <EquipmentThumbnailSVG equipmentId={drop.itemId} size={40} />
+          ) : (
+            <RewardThumbnailSVG
+              kind="cosmetic"
+              itemId={drop.itemId}
+              accentColor={getCosmeticById(drop.itemId)?.accentColor || '#38bdf8'}
+              rarity={drop.rarity}
+              size={40}
+            />
+          ),
+        title: drop.name,
+        subtitle: drop.isDuplicate
+          ? `${drop.rarity} ${drop.kind} · Duplicate (+${drop.salvageZeni}z salvage)`
+          : `${drop.rarity} ${drop.kind}`,
+      });
+    }
+    if (completion.recoveryBeanAwarded) {
+      rewardRows.push({
+        key: 'proc-bean',
+        thumb: <RewardThumbnailSVG kind="bean" rarity="epic" size={40} />,
+        title: '+1 Rare Recovery Bean',
+        subtitle: 'Bonus Encounter Drop',
+        color: '#34d399',
+      });
+    }
+  }
+
+  return (
+    <div className="hg-modal-backdrop">
+      <div className="hg-modal anim-slam-in" style={{ maxWidth: 460, textAlign: 'center' }}>
+        <div className="hg-col" style={{ gap: 12, alignItems: 'center' }}>
+          <h2
+            className="font-display"
+            style={{
+              fontSize: '2.2rem',
+              fontWeight: 900,
+              lineHeight: 1.05,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+              margin: 0,
+              color: isVictory ? '#34d399' : '#f87171',
+            }}
+          >
+            {isVictory
+              ? completion.summary.isReplay
+                ? 'REPLAY VICTORY'
+                : 'VICTORY'
+              : 'DEFEAT'}
+          </h2>
+          <div
+            className="hg-text-sm hg-secondary"
+            style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}
+          >
+            {isVictory
+              ? `${enemyName} Defeated`
+              : completion.summary.defeatReason === 'recoil'
+              ? 'Self-KO Recoil'
+              : 'Knocked Out'}
+          </div>
+
+          <div
+            className="stat-grid-4"
+            style={{ width: '100%', gridTemplateColumns: 'repeat(3, 1fr)' }}
+          >
+            <div className="stat-tile">
+              <div className="stat-tile-label">TURNS</div>
+              <div className="stat-tile-val">{completion.summary.turnsTaken}</div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-tile-label">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Zap size={13} color="var(--accent-sky)" /> BP
+                </span>
               </div>
-
-              {completion.sagaRewards && (
-                <div
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: 10,
-                    borderRadius: 8,
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--accent-emerald)',
-                    fontSize: '0.82rem',
-                  }}
-                >
-                  <div>
-                    <strong>Technique:</strong>{' '}
-                    {getTechniqueById(completion.sagaRewards.techniqueId)?.name ||
-                      completion.sagaRewards.techniqueId}
-                  </div>
-                  <div>
-                    <strong>Roll 1:</strong>{' '}
-                    {completion.sagaRewards.roll1.recoveryBeanAwarded
-                      ? '+1 Recovery Bean!'
-                      : `+${completion.sagaRewards.roll1.zeniEarned} Zeni`}
-                  </div>
-                  <div>
-                    <strong>Roll 2:</strong> {completion.sagaRewards.roll2.name} (
-                    {completion.sagaRewards.roll2.kind})
-                    {completion.sagaRewards.roll2.isDuplicate
-                      ? ` — Duplicate (+${completion.sagaRewards.roll2.salvageZeni}z salvage)`
-                      : ''}
-                  </div>
-                </div>
-              )}
-
-              {completion.proceduralDrop && (
-                <div
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: 10,
-                    borderRadius: 8,
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--accent-sky)',
-                    fontSize: '0.82rem',
-                  }}
-                >
-                  <div>
-                    <strong>Drop:</strong> {completion.proceduralDrop.name} (
-                    {completion.proceduralDrop.rarity})
-                    {completion.proceduralDrop.isDuplicate
-                      ? ` — Duplicate (+${completion.proceduralDrop.salvageZeni}z salvage)`
-                      : ''}
-                  </div>
-                  {completion.recoveryBeanAwarded && (
-                    <div style={{ color: '#34d399', fontWeight: 700 }}>
-                      +1 Rare Recovery Bean!
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <button
-                type="button"
-                className="hg-btn hg-btn-primary"
-                style={{ width: '100%' }}
-                disabled={submitting}
-                onClick={handleConfirmFinish}
+              <div
+                className="stat-tile-val"
+                style={{
+                  color: completion.summary.emboldenedRefund ? '#34d399' : 'var(--accent-sky)',
+                  fontSize: completion.summary.emboldenedRefund ? '0.92rem' : undefined,
+                }}
               >
-                {submitting ? 'Saving...' : 'Claim & Return to Radar'}
-              </button>
+                {completion.summary.isReplay
+                  ? 'FREE'
+                  : completion.summary.emboldenedRefund
+                  ? 'EMBOLDENED'
+                  : `${completion.summary.bpDelta}`}
+              </div>
+            </div>
+            <div className="stat-tile">
+              <div className="stat-tile-label">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Coins size={13} color="var(--accent-gold)" /> ZENI
+                </span>
+              </div>
+              <div
+                className="stat-tile-val"
+                style={{
+                  color: completion.summary.zeniLost > 0 ? '#fca5a5' : 'var(--accent-gold)',
+                }}
+              >
+                {completion.summary.zeniLost > 0
+                  ? `-${completion.summary.zeniLost}`
+                  : `+${totalZeniEarned}`}
+              </div>
             </div>
           </div>
+
+          {isVictory && completion.summary.emboldenedRefund && (
+            <div
+              data-settlement-emboldened="true"
+              className="hg-text-xs"
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                padding: '8px 10px',
+                borderRadius: 8,
+                background: 'rgba(16, 185, 129, 0.1)',
+                border: '1px solid rgba(52, 211, 153, 0.45)',
+                color: '#a7f3d0',
+              }}
+            >
+              <strong>Emboldened!</strong> Your surging battle spirit preserved your Battle Points
+              — 0 BP consumed.
+            </div>
+          )}
+
+          {rewardRows.length > 0 && (
+            <div
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                padding: 10,
+                borderRadius: 8,
+                background: 'var(--bg-input)',
+                border: `1px solid ${completion.sagaRewards ? 'var(--accent-emerald)' : 'var(--accent-sky)'}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              {rewardRows.map((row) => (
+                <div
+                  key={row.key}
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}
+                >
+                  {row.thumb}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      className="hg-text-sm"
+                      style={{
+                        fontWeight: 700,
+                        color: row.color || 'var(--text-primary)',
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {row.title}
+                    </div>
+                    <div className="hg-text-xs hg-secondary" style={{ textTransform: 'capitalize' }}>
+                      {row.subtitle}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="hg-btn hg-btn-primary"
+            style={{ width: '100%' }}
+            disabled={submitting}
+            onClick={onConfirm}
+          >
+            {submitting ? 'Saving...' : 'Return to Radar'}
+          </button>
         </div>
-      )}
+      </div>
     </div>
   );
 };

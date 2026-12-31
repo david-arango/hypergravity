@@ -212,7 +212,7 @@ export function getProceduralEnemyIntents(
         label: isBandit ? 'Scavenger Guard' : 'Iron Guard',
         damageMultiplier: 0,
         guardBonus: 0.35,
-        telegraphText: 'Locks into a defensive shell — prime chance to Charge or shatter guard.',
+        telegraphText: 'Locks heavy plating together into an armored defensive shell.',
       },
       {
         type: 'heavy',
@@ -240,7 +240,7 @@ export function getProceduralEnemyIntents(
         type: 'ultimate',
         label: isBandit ? 'Lootbreaker Nova' : 'Starburst Barrage',
         damageMultiplier: 1.48,
-        telegraphText: 'Overcharges a blazing void aura — bracing with Guard is advised!',
+        telegraphText: 'Overcharges a blazing void aura as crackling energy converges.',
       },
     ];
   }
