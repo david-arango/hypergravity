@@ -1217,9 +1217,9 @@ a {
 
 @keyframes hgPopupRise {
   0% { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }
-  18% { opacity: 1; transform: translate(-50%, -2px) scale(1.06); }
-  75% { opacity: 1; transform: translate(-50%, -22px) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -34px) scale(0.95); }
+  12% { opacity: 1; transform: translate(-50%, -2px) scale(1.06); }
+  78% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -38px) scale(0.95); }
 }
 
 .anim-aura { animation: hgAuraPulse 1.4s ease-in-out infinite; transform-origin: center bottom; }
@@ -1244,7 +1244,7 @@ a {
   text-shadow: 0 2px 0 #05070c, 0 0 8px rgba(0, 0, 0, 0.85);
   white-space: nowrap;
   z-index: 6;
-  animation: hgPopupRise 680ms ease-out forwards;
+  animation: hgPopupRise 1500ms ease-out forwards;
 }
 
 .hg-turn-spotlight {
