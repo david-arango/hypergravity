@@ -270,6 +270,24 @@ function rasterizeAvatar(svgMarkup: string): Uint8Array {
 
     if (tagName === 'path' && attrs.d) {
       const { subpaths, closed } = parseSvgPath(attrs.d);
+      if (attrs.transform) {
+        const rotMatch = attrs.transform.match(/rotate\(\s*([-+\d.]+)\s+([-+\d.]+)\s+([-+\d.]+)\s*\)/);
+        if (rotMatch) {
+          const rad = (parseFloat(rotMatch[1]) * Math.PI) / 180;
+          const rcx = parseFloat(rotMatch[2]);
+          const rcy = parseFloat(rotMatch[3]);
+          const cosA = Math.cos(rad);
+          const sinA = Math.sin(rad);
+          for (const sp of subpaths) {
+            for (const p of sp) {
+              const dx = p.x - rcx;
+              const dy = p.y - rcy;
+              p.x = rcx + dx * cosA - dy * sinA;
+              p.y = rcy + dx * sinA + dy * cosA;
+            }
+          }
+        }
+      }
       if (fillVal > 0) fillPolygons(buf, subpaths, fillVal);
       if (strokeVal > 0) {
         for (let i = 0; i < subpaths.length; i++) {
@@ -353,6 +371,7 @@ function renderAvatarPixels(
     React.createElement(FighterAvatarSVG, {
       lineage,
       level,
+      bodyOutlineColor: SENTINEL_SKIN,
       appearance: {
         ...base,
         skinColor: SENTINEL_SKIN,
@@ -444,14 +463,14 @@ describe('Gear pixel-level skin coverage across all lineages', () => {
             trapY + 3,
             CX - spec.neckW - 4,
             shY
-          ).filter((p) => !isSleeveless || Math.hypot(p.x + 0.5 - lShoulder.x, p.y + 0.5 - lShoulder.y) > spec.deltR + 0.5);
+          ).filter((p) => !isSleeveless || Math.hypot(p.x + 0.5 - lShoulder.x, p.y + 0.5 - lShoulder.y) > spec.deltR + 3.5);
           const rightTrapExposed = findExposedInBox(
             buf,
             CX + spec.neckW + 4,
             trapY + 3,
             CX + shX * 0.58,
             shY
-          ).filter((p) => !isSleeveless || Math.hypot(p.x + 0.5 - rShoulder.x, p.y + 0.5 - rShoulder.y) > spec.deltR + 0.5);
+          ).filter((p) => !isSleeveless || Math.hypot(p.x + 0.5 - rShoulder.x, p.y + 0.5 - rShoulder.y) > spec.deltR + 3.5);
           expect(
             leftTrapExposed,
             `${lineage} Lv${level} ${top.id} left trap exposed (${JSON.stringify(leftTrapExposed.slice(0, 5))})`
@@ -471,10 +490,10 @@ describe('Gear pixel-level skin coverage across all lineages', () => {
           );
           expect(torsoExposed, `${lineage} Lv${level} ${top.id} torso exposed`).toBe(0);
 
-          // 3. Shoulders (deltoid caps) for sleeved or pauldroned tops
+          // 3. Shoulders (deltoid caps + body ink outline) for sleeved or pauldroned tops
           if (SLEEVED_OR_PAULDRON_TOPS.has(top.id)) {
-            const leftShoulderExposed = countExposedInCircle(buf, lShoulder.x, lShoulder.y, spec.deltR - 0.5);
-            const rightShoulderExposed = countExposedInCircle(buf, rShoulder.x, rShoulder.y, spec.deltR - 0.5);
+            const leftShoulderExposed = countExposedInCircle(buf, lShoulder.x, lShoulder.y, spec.deltR + 3);
+            const rightShoulderExposed = countExposedInCircle(buf, rShoulder.x, rShoulder.y, spec.deltR + 3);
             expect(leftShoulderExposed, `${lineage} Lv${level} ${top.id} left shoulder exposed`).toBe(0);
             expect(rightShoulderExposed, `${lineage} Lv${level} ${top.id} right shoulder exposed`).toBe(0);
           }
