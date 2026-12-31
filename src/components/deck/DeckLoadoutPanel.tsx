@@ -110,6 +110,13 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
     }
   };
 
+  const hairTabLabel =
+    fighter.lineage === 'veridian'
+      ? 'Antennae (Free)'
+      : fighter.lineage === 'frost'
+      ? 'Horns (Free)'
+      : 'Hair (Free)';
+
   return (
     <section className="hg-panel" aria-label="Loadout Manager">
       <div className="hg-panel-header" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -143,7 +150,7 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
             { id: 'equipment', label: 'Active Gear', icon: <Shield size={13} /> },
             { id: 'techniques', label: 'Techniques', icon: <Sparkles size={13} /> },
             { id: 'cosmetics', label: 'Armor', icon: <Swords size={13} /> },
-            { id: 'hair', label: 'Hair (Free)', icon: <Scissors size={13} /> },
+            { id: 'hair', label: hairTabLabel, icon: <Scissors size={13} /> },
           ] as const
         ).map((t) => (
           <button
@@ -187,7 +194,14 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
                 const gateMet = Object.entries(eq.gates).every(
                   ([k, req]) => (attrLevels[k as keyof typeof attrLevels] ?? 1) >= (req ?? 0)
                 );
-                return (
+                const hairTabLabel =
+    fighter.lineage === 'veridian'
+      ? 'Antennae (Free)'
+      : fighter.lineage === 'frost'
+      ? 'Horns (Free)'
+      : 'Hair (Free)';
+
+  return (
                   <div
                     key={eq.id}
                     style={{
@@ -257,7 +271,14 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
             const loadoutFull = fighter.equippedMoves.length >= 3 && !equipped;
             if (!owned && tech.source === 'lineage') return null;
 
-            return (
+            const hairTabLabel =
+    fighter.lineage === 'veridian'
+      ? 'Antennae (Free)'
+      : fighter.lineage === 'frost'
+      ? 'Horns (Free)'
+      : 'Hair (Free)';
+
+  return (
               <div
                 key={tech.id}
                 style={{
@@ -368,7 +389,14 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
           <div className="hg-grid-2" style={{ gap: 8 }}>
             {armorItems.map((item) => {
               const equipped = getEquippedCosmeticId(armorSlot) === item.id;
-              return (
+              const hairTabLabel =
+    fighter.lineage === 'veridian'
+      ? 'Antennae (Free)'
+      : fighter.lineage === 'frost'
+      ? 'Horns (Free)'
+      : 'Hair (Free)';
+
+  return (
                 <button
                   key={item.id}
                   type="button"
@@ -404,7 +432,14 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
         <div className="hg-grid-2" style={{ gap: 8 }}>
           {lineageHairs.map((item) => {
             const equipped = fighter.appearance.hairStyle === item.id;
-            return (
+            const hairTabLabel =
+    fighter.lineage === 'veridian'
+      ? 'Antennae (Free)'
+      : fighter.lineage === 'frost'
+      ? 'Horns (Free)'
+      : 'Hair (Free)';
+
+  return (
               <button
                 key={item.id}
                 type="button"

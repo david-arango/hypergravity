@@ -10,6 +10,11 @@ import {
 } from '../utils/progressionMath';
 import { validateCombatLoadout } from '../utils/combatEngine';
 import { LINEAGES } from '../utils/progressionMath';
+import {
+  BASE_AURA_UNLOCK_PRICE_ZENI,
+  HAIR_COLOR_SWATCHES_BY_LINEAGE,
+  getHairStylesForLineage,
+} from '../data/cosmeticsCatalog';
 
 const BASE_MS = Date.UTC(2026, 11, 2, 12, 0, 0);
 
@@ -108,6 +113,56 @@ describe('v2 Restyle Pricing, Lineage Switch & Deck Lockouts', () => {
     expect(ok.updatedFighter.defeatedBossIds).toEqual(['boss_radok']);
     expect(ok.updatedFighter.equippedMoves).toContain(LINEAGES.frost.starterTechniqueId);
     expect(ok.updatedFighter.unlockedMoves).not.toContain(LINEAGES.primal.starterTechniqueId);
+    expect(ok.updatedFighter.unlockedAuras).toContain('aura_amber');
+    expect(ok.updatedFighter.unlockedAuras).toContain('aura_frost');
+    expect(ok.updatedFighter.appearance.bodyFrame).toBe('masc');
+    expect(ok.updatedFighter.appearance.eyeStyle).toBe('sharp');
+    expect(ok.updatedFighter.appearance.tailEnabled).toBe(false);
+  });
+
+  it('starts new fighters with only their lineage default aura and charges 200z for other base auras', () => {
+    const f = {
+      ...createInitialFighter({
+        uid: 'u2',
+        name: 'Vex',
+        lineage: 'cyber',
+        appearance: STARTER_APPEARANCE.cyber,
+        weeklyTarget: 4,
+        nowMs: BASE_MS,
+      }),
+      zeni: 500,
+    };
+
+    expect(f.unlockedAuras).toEqual(['aura_cyan']);
+    expect(f.appearance.bodyFrame).toBe('masc');
+    expect(f.appearance.eyeStyle).toBe('cyber_visor');
+    expect(f.appearance.tailEnabled).toBe(false);
+
+    const res = applyRestyleCheckout(
+      f,
+      {
+        nextName: 'Vex',
+        nextAppearance: {
+          ...f.appearance,
+          auraPresetId: 'aura_amber',
+          auraColor: '#f59e0b',
+        },
+      },
+      BASE_MS
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.cost.auraUnlockZeni).toBe(BASE_AURA_UNLOCK_PRICE_ZENI);
+    expect(res.cost.totalZeni).toBe(200);
+    expect(res.updatedFighter.unlockedAuras).toEqual(['aura_cyan', 'aura_amber']);
+  });
+
+  it('provides 4 hair/antennae/horn styles per lineage and 6 colors for Primal and Cyber', () => {
+    for (const lin of ['primal', 'cyber', 'veridian', 'frost'] as const) {
+      expect(getHairStylesForLineage(lin)).toHaveLength(4);
+    }
+    expect(HAIR_COLOR_SWATCHES_BY_LINEAGE.primal).toHaveLength(6);
+    expect(HAIR_COLOR_SWATCHES_BY_LINEAGE.cyber).toHaveLength(6);
   });
 
   it('detects Rusty LOCKED gear and techniques and clears lockout once swapped out in Deck', () => {

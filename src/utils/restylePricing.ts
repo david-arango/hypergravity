@@ -1,6 +1,7 @@
 import { FighterAppearance, FighterProfile } from '../types/game';
 import {
   AURA_UNLOCK_PRICE_ZENI,
+  getCosmeticById,
   RESTYLE_SESSION_FEE_ZENI,
   SCAR_UNLOCK_PRICE_ZENI,
 } from '../data/cosmeticsCatalog';
@@ -61,7 +62,10 @@ export function calculateRestyleCost(params: {
   );
 
   const scarUnlockZeni = newScarsToUnlock.length * SCAR_UNLOCK_PRICE_ZENI;
-  const auraUnlockZeni = newAurasToUnlock.length * AURA_UNLOCK_PRICE_ZENI;
+  const auraUnlockZeni = newAurasToUnlock.reduce((sum, auraId) => {
+    const item = getCosmeticById(auraId);
+    return sum + (item?.priceZeni ?? AURA_UNLOCK_PRICE_ZENI);
+  }, 0);
   const sessionFeeZeni = hasGeneralChanges ? RESTYLE_SESSION_FEE_ZENI : 0;
 
   return {
