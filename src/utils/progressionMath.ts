@@ -621,7 +621,7 @@ export function createInitialFighter(params: {
   return {
     schemaVersion: 2,
     uid: params.uid,
-    name: params.name.trim().slice(0, 40) || 'Gravity Fighter',
+    name: params.name.replace(/[\r\n]+/g, ' ').trim().slice(0, 40) || 'Gravity Fighter',
     lineage: params.lineage,
     appearance: {
       ...params.appearance,

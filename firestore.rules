@@ -68,7 +68,7 @@ service cloud.firestore {
     function isValidShopOffer(o) {
       return o is map && o.size() == 7
         && o.slotId.matches("^.{1,80}$")
-        && o.kind in ["equipment", "cosmetic", "bean"]
+        && o.kind in ["equipment", "cosmetic"]
         && o.itemId.matches("^.{1,80}$")
         && o.name.matches("^.{1,100}$")
         && o.rarity in ["common", "uncommon", "rare", "epic", "legendary"]
@@ -246,11 +246,13 @@ service cloud.firestore {
         && d.name.matches("^.{1,40}$")
         && d.lineage in ["primal", "cyber", "veridian", "frost"]
         && isValidAppearance(d.appearance)
-        && strListOk(d.unlockedScars, 40, 2000)
-        && strListOk(d.unlockedAuras, 40, 2000)
-        && strListOk(d.unlockedMoves, 50, 2500)
-        && strListOk(d.unlockedCosmetics, 250, 12500)
-        && isValidMovesList(d.equippedMoves) && d.unlockedMoves.hasAll(d.equippedMoves)
+        && d.unlockedScars == ["none"]
+        && d.unlockedAuras is list && d.unlockedAuras.size() == 1
+        && d.unlockedAuras[0] in ["aura_amber", "aura_cyan", "aura_emerald", "aura_frost"]
+        && d.unlockedMoves is list && d.unlockedMoves.size() == 1
+        && strOk(d.unlockedMoves[0], 1, 80)
+        && d.equippedMoves == d.unlockedMoves
+        && strListOk(d.unlockedCosmetics, 20, 1000)
         && d.weeklyTarget is int && d.weeklyTarget >= 2 && d.weeklyTarget <= 6
         && isoWeekOk(d.currentWeekKey) && d.lastWorkoutDayKey == ""
         && isValidCapsuleShop(d.capsuleShop)

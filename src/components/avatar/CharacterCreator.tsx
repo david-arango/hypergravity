@@ -199,6 +199,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     const cleaned = name.trim();
     if (!cleaned) {
       setNameError('Enter a fighter name to continue.');
