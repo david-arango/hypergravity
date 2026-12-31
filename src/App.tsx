@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Swords,
+  Trash2,
   Volume2,
   VolumeX,
   Zap,
@@ -32,6 +33,7 @@ import {
 import {
   createBattleLog,
   createWorkoutSession,
+  deleteCharacterData,
   patchFighterProfile,
   removeCustomRoutine,
   saveFighterProfile,
@@ -85,6 +87,13 @@ import {
   sanitizeForFirestore,
   saveLocalActiveBattle,
 } from './utils/battlePersistence';
+import {
+  CarryoverPreferences,
+  clearCarryoverPreferences,
+  extractCarryoverPreferences,
+  loadCarryoverPreferences,
+  saveCarryoverPreferences,
+} from './utils/characterReset';
 import { openLootCache } from './utils/encounterEngine';
 import { isLegacyFighterProfile, purchaseCapsuleShopOffer } from './utils/shopPurchase';
 import { getDiscountedPrice, getSalvageValue } from './data/equipmentCatalog';
@@ -94,6 +103,7 @@ import { getTechniqueById as getSignatureMoveById } from './data/techniquesCatal
 import { FighterAvatarSVG } from './components/avatar/FighterAvatarSVG';
 import { CharacterCreator } from './components/avatar/CharacterCreator';
 import { CapsuleShop } from './components/avatar/CapsuleShop';
+import { DeleteCharacterModal } from './components/avatar/DeleteCharacterModal';
 import { DeckLoadoutPanel } from './components/deck/DeckLoadoutPanel';
 import { WorkoutHub } from './components/workout/WorkoutHub';
 import { ActiveWorkoutSession } from './components/workout/ActiveWorkoutSession';
@@ -130,6 +140,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isEditingFighter, setIsEditingFighter] = useState(false);
   const [isSavingFighter, setIsSavingFighter] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeletingFighter, setIsDeletingFighter] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [carryoverPrefs, setCarryoverPrefs] = useState<CarryoverPreferences | null>(null);
 
   const [activeDraft, setActiveDraft] = useState<ActiveWorkoutDraft | null>(null);
   const [showActiveSession, setShowActiveSession] = useState(false);
@@ -204,7 +218,9 @@ export default function App() {
       setUser(currentUser);
       setAuthReady(true);
       setAuthErrorBanner(null);
-      if (!currentUser) {
+      if (currentUser) {
+        setCarryoverPrefs(loadCarryoverPreferences(currentUser.uid));
+      } else {
         setFighter(null);
         setWorkouts([]);
         setRoutines([]);
@@ -215,6 +231,10 @@ export default function App() {
         setBattleTurnLocked(false);
         setIsEditingFighter(false);
         setSettingsOpen(false);
+        setShowDeleteModal(false);
+        setIsDeletingFighter(false);
+        setDeleteError(null);
+        setCarryoverPrefs(null);
         setFighterLoading(false);
         decaySyncedForKey.current = null;
         legacyWipedUidRef.current = null;
@@ -401,14 +421,20 @@ export default function App() {
       }
       if (!activeUser) return;
 
+      const carried = carryoverPrefs ?? loadCarryoverPreferences(activeUser.uid);
       const freshFighter = createInitialFighter({
         uid: activeUser.uid,
         name: data.name,
         lineage: data.lineage,
         appearance: data.appearance,
         weeklyTarget: data.weeklyTarget,
+        unitWeight: carried?.unitWeight,
+        unitDistance: carried?.unitDistance,
+        soundMuted: carried?.soundMuted,
       });
       await saveFighterProfile(freshFighter);
+      clearCarryoverPreferences(activeUser.uid);
+      setCarryoverPrefs(null);
       setFighter(freshFighter);
       setActiveTab('deck');
       showToast(`${freshFighter.name} entered Gravity Gym!`);
@@ -417,6 +443,54 @@ export default function App() {
       showToast('Failed to forge fighter. Please try again.');
     } finally {
       setIsSavingFighter(false);
+    }
+  };
+
+  const handleDeleteCharacter = async ({
+    wipeWorkoutHistory,
+  }: {
+    wipeWorkoutHistory: boolean;
+  }) => {
+    if (!user || !fighter || isDeletingFighter) return;
+    const deletedName = fighter.name;
+    const prefs = extractCarryoverPreferences(fighter);
+    setIsDeletingFighter(true);
+    setDeleteError(null);
+    // Persist preferences before deleting so a refresh right after commit still carries them over.
+    saveCarryoverPreferences(user.uid, prefs);
+    setCarryoverPrefs(prefs);
+    try {
+      await deleteCharacterData(user.uid, { wipeWorkoutHistory });
+      clearLocalActiveBattle(user.uid);
+      setFighter(null);
+      setBattles([]);
+      if (wipeWorkoutHistory) {
+        setWorkouts([]);
+        setRoutines([]);
+      }
+      setActiveDraft(null);
+      setShowActiveSession(false);
+      setPowerUpReward(null);
+      setActiveDuel(null);
+      setBattleTurnLocked(false);
+      setIsEditingFighter(false);
+      setSettingsOpen(false);
+      setShowDeleteModal(false);
+      setActiveTab('deck');
+      decaySyncedForKey.current = null;
+      hasAutoResumedBattleRef.current = false;
+      showToast(
+        wipeWorkoutHistory
+          ? `${deletedName} and all training history deleted — forge your new fighter!`
+          : `${deletedName} deleted. Workout history & routines kept — forge your new fighter!`
+      );
+    } catch (err) {
+      console.error(err);
+      clearCarryoverPreferences(user.uid);
+      setCarryoverPrefs(null);
+      setDeleteError('Could not delete character. Check your connection and try again.');
+    } finally {
+      setIsDeletingFighter(false);
     }
   };
 
@@ -1058,7 +1132,13 @@ export default function App() {
           </section>
 
           <CharacterCreator
+            key={
+              user?.uid
+                ? `create-${user.uid}-${carryoverPrefs?.weeklyTarget ?? 'default'}`
+                : 'create-anon'
+            }
             mode="create"
+            initialWeeklyTarget={carryoverPrefs?.weeklyTarget ?? 4}
             onSubmit={handleCreateFighter}
             isSaving={isSavingFighter}
             submitLabel={
@@ -1266,11 +1346,25 @@ export default function App() {
               </button>
 
               <div
+                className="hg-col"
                 style={{
+                  gap: 6,
                   paddingTop: 8,
                   borderTop: '1px solid var(--border-steel)',
                 }}
               >
+                <button
+                  type="button"
+                  className="hg-btn hg-btn-ghost hg-btn-sm"
+                  style={{ width: '100%', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.45)' }}
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setDeleteError(null);
+                    setShowDeleteModal(true);
+                  }}
+                >
+                  <Trash2 size={14} /> Delete Character
+                </button>
                 <button
                   type="button"
                   className="hg-btn hg-btn-ghost hg-btn-sm"
@@ -1864,6 +1958,30 @@ export default function App() {
             />
           </div>
         </div>
+      )}
+
+      {showDeleteModal && fighter && (
+        <DeleteCharacterModal
+          fighterName={fighter.name}
+          fighterLevel={fighter.level}
+          workoutCount={workouts.length}
+          routineCount={routines.length}
+          battleCount={battles.length}
+          hasActiveWorkout={Boolean(activeDraft)}
+          hasActiveBattle={Boolean(
+            activeDuel ||
+              (fighter.activeBattle && fighter.activeBattle.outcome === 'ongoing')
+          )}
+          isDeleting={isDeletingFighter}
+          errorMessage={deleteError}
+          onCancel={() => {
+            if (!isDeletingFighter) {
+              setShowDeleteModal(false);
+              setDeleteError(null);
+            }
+          }}
+          onConfirm={handleDeleteCharacter}
+        />
       )}
 
       {powerUpReward && (
