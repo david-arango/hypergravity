@@ -79,7 +79,7 @@ import {
   xpRequiredForAttributeLevel,
   xpRequiredForLevel,
 } from './utils/progressionMath';
-import { computeDerivedCombatStats } from './utils/combatEngine';
+import { computeDerivedCombatStats, isCurrentCombatBattle } from './utils/combatEngine';
 import { applyRestyleCheckout } from './utils/restylePricing';
 import {
   clearLocalActiveBattle,
@@ -317,6 +317,17 @@ export default function App() {
         ? fighter.activeBattle
         : null) ?? loadLocalActiveBattle(user.uid);
     if (!saved || saved.outcome !== 'ongoing') return;
+
+    if (!isCurrentCombatBattle(saved)) {
+      clearLocalActiveBattle(user.uid);
+      if (fighter.activeBattle) {
+        patchFighterProfile(user.uid, { activeBattle: null }).catch((err) =>
+          console.error('Failed clearing stale activeBattle', err)
+        );
+      }
+      showToast('Combat updated — previous unfinished battle cleared with 0 BP lost.');
+      return;
+    }
 
     const boss =
       saved.encounterType === 'saga' && saved.bossId
@@ -1475,6 +1486,7 @@ export default function App() {
             isReplay={activeDuel.isReplay}
             onPersistBattleState={handlePersistBattleState}
             onBattleComplete={handleCombatComplete}
+            onFleeProceduralEncounter={handleFleeProceduralEncounter}
             onPreTurnExit={() => {
               setBattleTurnLocked(false);
               setActiveDuel(null);
@@ -1824,7 +1836,7 @@ export default function App() {
                             <div className="stat-tile-val">{Math.round(derived.baseMeleeDmg)}</div>
                           </div>
                           <div className="stat-tile">
-                            <div className="stat-tile-label">HITS/T</div>
+                            <div className="stat-tile-label">STRIKE</div>
                             <div className="stat-tile-val">{derived.maxAttacks}×</div>
                           </div>
                           <div className="stat-tile">
@@ -1854,7 +1866,7 @@ export default function App() {
                         >
                           <div className="hg-between" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
                             <span className="hg-section-kicker" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                              <Sparkles size={13} /> Combat Transformations (30 BP in fight)
+                              <Sparkles size={13} /> Combat Transformations (0 Ki · 1-turn action)
                             </span>
                             <span className="hg-badge hg-badge-muted">
                               <Lock size={11} /> Next: Lv {nextMilestone.level} {nextMilestone.name}

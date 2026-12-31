@@ -326,9 +326,14 @@ export const WorkoutPowerUpModal: React.FC<WorkoutPowerUpModalProps> = ({
               <div className="hg-row-wrap" style={{ gap: 6 }}>
                 {reward.newlyUnlockedTechIds.map((id) => {
                   const tech = getTechniqueById(id);
+                  const kiLabel = tech
+                    ? tech.kiCostPctMax
+                      ? `${Math.round(tech.kiCostPctMax * 100)}% Max Ki`
+                      : `${tech.kiCost} Ki`
+                    : '';
                   return (
                     <span key={id} className="hg-badge hg-badge-cyan">
-                      {tech ? `${tech.name} (${tech.bpCost} BP · ${tech.kiCost} Ki)` : id}
+                      {tech ? `${tech.name} (${kiLabel})` : id}
                     </span>
                   );
                 })}

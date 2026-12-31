@@ -326,8 +326,13 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
                   </p>
                   <div className="hg-row-wrap" style={{ gap: 4 }}>
                     <span className="hg-badge hg-badge-cyan">
-                      {tech.bpCost} BP · {tech.kiCost} Ki
+                      {tech.kiCostPctMax
+                        ? `${Math.round(tech.kiCostPctMax * 100)}% Max Ki`
+                        : `${tech.kiCost} Ki`}
                     </span>
+                    {tech.isQuickAction && (
+                      <span className="hg-badge hg-badge-amber">⚡ Quick</span>
+                    )}
                     {tech.cooldownTurns > 0 && (
                       <span className="hg-badge hg-badge-muted">{tech.cooldownTurns}t CD</span>
                     )}

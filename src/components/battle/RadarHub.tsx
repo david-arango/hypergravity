@@ -22,8 +22,11 @@ import {
 import { SAGA_BOSSES } from '../../data/sagaBosses';
 import { getDiscountedPrice } from '../../data/equipmentCatalog';
 import { getAttributeLevels } from '../../utils/progressionMath';
-import { validateCombatLoadout } from '../../utils/combatEngine';
-import { MODIFIER_DEFINITIONS } from '../../utils/combatEngine';
+import {
+  getBattleEntryBpCost,
+  MODIFIER_DEFINITIONS,
+  validateCombatLoadout,
+} from '../../utils/combatEngine';
 import { BossAvatarSVG } from './BossAvatarSVG';
 import { ProceduralEnemySVG } from './ProceduralEnemySVG';
 
@@ -314,6 +317,11 @@ export const RadarHub: React.FC<RadarHubProps> = ({
 
               if (slot.kind === 'combat' && slot.enemy) {
                 const enemy = slot.enemy;
+                const entryFee = getBattleEntryBpCost({
+                  encounterType: 'procedural',
+                  enemyTier: enemy.tier,
+                });
+                const bpReady = fighter.battlePoints >= entryFee;
                 return (
                   <div
                     key={slot.id}
@@ -340,6 +348,9 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                           {enemy.isBandit ? <Skull size={11} /> : <Swords size={11} />}
                           Tier {enemy.tier} · PL {enemy.powerLevel}
                         </span>
+                        <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-red'}`}>
+                          Entry: {entryFee} BP · Refund on Win
+                        </span>
                         {slot.isPrOverride && (
                           <span className="hg-badge hg-badge-amber">PR Override</span>
                         )}
@@ -361,14 +372,14 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                         </div>
                       )}
                     </div>
-                    <div className="hg-col" style={{ gap: 6, minWidth: 120 }}>
+                    <div className="hg-col" style={{ gap: 6, minWidth: 132 }}>
                       <button
                         type="button"
                         className="hg-btn hg-btn-primary hg-btn-sm"
-                        disabled={!loadoutCheck.valid || fighter.battlePoints < 12}
+                        disabled={!loadoutCheck.valid || !bpReady}
                         onClick={() => onStartProceduralEncounter(slot)}
                       >
-                        <Swords size={14} /> Fight
+                        <Swords size={14} /> {bpReady ? `Fight (${entryFee} BP)` : `Need ${entryFee} BP`}
                       </button>
                       <button
                         type="button"
@@ -404,7 +415,12 @@ export const RadarHub: React.FC<RadarHubProps> = ({
             const isDefeated = defeatedSet.has(boss.id);
             const prevBoss = idx > 0 ? SAGA_BOSSES[idx - 1] : null;
             const isUnlocked = idx === 0 || (prevBoss ? defeatedSet.has(prevBoss.id) : true);
-            const bpReady = fighter.battlePoints >= boss.minBpGate;
+            const entryFee = getBattleEntryBpCost({
+              encounterType: 'saga',
+              minBpGate: boss.minBpGate,
+              isReplay: isDefeated,
+            });
+            const bpReady = isDefeated || fighter.battlePoints >= entryFee;
             const canEnter = isUnlocked && bpReady && loadoutCheck.valid;
 
             return (
@@ -437,9 +453,13 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                         <Lock size={11} /> LOCKED
                       </span>
                     )}
-                    <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-red'}`}>
-                      Min {boss.minBpGate} BP
-                    </span>
+                    {isDefeated ? (
+                      <span className="hg-badge hg-badge-cyan">Free Replay · 0 BP</span>
+                    ) : (
+                      <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-red'}`}>
+                        Entry: {entryFee} BP · No Retreat
+                      </span>
+                    )}
                     <span className="hg-badge hg-badge-muted">Rec Lv {boss.recommendedLevel}</span>
                   </div>
                   <div className="font-display" style={{ fontWeight: 700, fontSize: '1.14rem' }}>
@@ -451,7 +471,7 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                   <div className="hg-row-wrap" style={{ gap: 5, marginTop: 6 }}>
                     {isDefeated ? (
                       <span className="hg-badge hg-badge-muted">
-                        Replay: 0 Rewards · Emboldened BP Refund
+                        Free Replay · 0 BP · 0 Rewards
                       </span>
                     ) : (
                       <>
@@ -476,11 +496,11 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                 >
                   {!isUnlocked
                     ? 'Locked'
-                    : !bpReady
-                    ? `Need ${boss.minBpGate} BP`
                     : isDefeated
-                    ? 'Replay'
-                    : 'Challenge'}
+                    ? 'Replay (0 BP)'
+                    : !bpReady
+                    ? `Need ${entryFee} BP`
+                    : `Challenge (${entryFee} BP)`}
                 </button>
               </article>
             );
@@ -532,7 +552,13 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                 </div>
                 <div className="font-mono hg-text-xs hg-secondary" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <span>{log.turnsTaken}t</span>
-                  <span>{log.emboldenedRefund ? 'BP Refunded' : `-${log.bpSpent} BP`}</span>
+                  <span>
+                    {log.isReplay && log.bpSpent === 0
+                      ? 'Free Replay'
+                      : log.emboldenedRefund
+                      ? 'BP Refunded'
+                      : `-${log.bpSpent} BP`}
+                  </span>
                   {log.zeniEarned > 0 && <span style={{ color: 'var(--accent-gold)' }}>+{log.zeniEarned}z</span>}
                   {(log.zeniLost || 0) > 0 && <span style={{ color: '#fca5a5' }}>-{log.zeniLost}z</span>}
                   {(log.salvageZeni || 0) > 0 && <span style={{ color: 'var(--accent-sky)' }}>+{log.salvageZeni}z Salvage</span>}
