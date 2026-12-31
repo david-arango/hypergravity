@@ -28,13 +28,19 @@ import {
   getUnlockedTransformations,
 } from '../../utils/progressionMath';
 import {
+  AURA_UNLOCK_PRICE_ZENI,
   BOSS_SOURCE_LABELS,
   COSMETICS_BY_SLOT,
   EYE_STYLES,
   HAIR_COLOR_SWATCHES,
+  LINEAGE_SWITCH_FEE_ZENI,
+  RESTYLE_SESSION_FEE_ZENI,
   SCAR_STYLES,
+  SCAR_UNLOCK_PRICE_ZENI,
   SCOUTER_COLORS,
+  getHairStylesForLineage,
 } from '../../data/cosmeticsCatalog';
+import { calculateRestyleCost } from '../../utils/restylePricing';
 import { FighterAvatarSVG } from './FighterAvatarSVG';
 
 export interface CharacterCreatorProps {
@@ -50,6 +56,7 @@ export interface CharacterCreatorProps {
     appearance: FighterAppearance;
     weeklyTarget: number;
   }) => Promise<void> | void;
+  onSwitchLineage?: (nextLineage: LineageId) => Promise<void> | void;
   isSaving?: boolean;
   submitLabel?: string;
   onCancel?: () => void;
@@ -69,6 +76,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   initialWeeklyTarget = 4,
   fighter,
   onSubmit,
+  onSwitchLineage,
   isSaving = false,
   submitLabel,
   onCancel,
@@ -86,6 +94,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
   const [activeTab, setActiveTab] = useState<CreatorTab>('identity');
   const [showSimTools, setShowSimTools] = useState<boolean>(mode === 'create');
+  const [pendingSwitchLineage, setPendingSwitchLineage] = useState<LineageId | null>(null);
   const [evoIndex, setEvoIndex] = useState<number>(() => {
     if (mode === 'edit' && fighter) {
       const idx = EVOLUTION_LEVELS.findIndex((lv) => lv >= fighter.level);
@@ -99,6 +108,25 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   const [previewRust, setPreviewRust] = useState<boolean>(false);
   const [previewCharging, setPreviewCharging] = useState<boolean>(false);
   const [nameError, setNameError] = useState<string>('');
+
+  const restyleCost = useMemo(() => {
+    if (mode !== 'edit' || !fighter) {
+      return {
+        totalZeni: 0,
+        scarUnlockZeni: 0,
+        auraUnlockZeni: 0,
+        sessionFeeZeni: 0,
+        newScarsToUnlock: [] as string[],
+        newAurasToUnlock: [] as string[],
+        hasGeneralChanges: false,
+      };
+    }
+    return calculateRestyleCost({
+      fighter,
+      nextAppearance: appearance,
+      nextName: name,
+    });
+  }, [mode, fighter, appearance, name]);
 
   const previewLevel =
     mode === 'edit' && !showSimTools && fighter
@@ -130,14 +158,16 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
   }, [mode, showSimTools, fighter, previewLevel, activeForm.powerMult, previewRust]);
 
   const isCosmeticUnlocked = (item: CosmeticItem): boolean => {
-    if (item.source === 'starter') return true;
+    if (item.source === 'starter' && (!item.lineageId || item.lineageId === lineage)) return true;
     if (mode === 'edit' && fighter) {
+      if (item.slot === 'aura') return fighter.unlockedAuras.includes(item.id);
       return fighter.unlockedCosmetics.includes(item.id);
     }
     return false;
   };
 
   const getLockLabel = (item: CosmeticItem): string => {
+    if (item.slot === 'aura') return `Unlock: ${AURA_UNLOCK_PRICE_ZENI} Zeni`;
     if (item.source === 'boss') {
       const bossName = item.bossSourceId
         ? BOSS_SOURCE_LABELS[item.bossSourceId] || 'Saga Boss'
@@ -152,17 +182,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
     setLineage(next);
     const preset = STARTER_APPEARANCE[next];
     setAppearance((prev) => ({
-      ...prev,
-      skinColor: preset.skinColor,
-      auraColor: preset.auraColor,
-      tailEnabled: next === 'primal' || next === 'frost',
-      eyeColor: preset.eyeColor,
-      scarStyle:
-        next === 'cyber'
-          ? 'cyber_lines'
-          : prev.scarStyle === 'cyber_lines'
-          ? 'none'
-          : prev.scarStyle,
+      ...preset,
+      bodyFrame: prev.bodyFrame,
+      eyeStyle: prev.eyeStyle,
+      scarStyle: 'none',
     }));
     setPreviewFormIndex(0);
   };
@@ -569,13 +592,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 </p>
               </div>
 
-              {/* Audit Fix #4: In edit mode, lineage is immutable in Firestore -> render locked read-only card */}
-              {mode === 'edit' ? (
-                <div>
-                  <span
-                    className="hg-section-kicker"
-                    style={{ display: 'block', marginBottom: 6 }}
-                  >
+              {/* Edit mode: 3,000 Zeni Lineage Switch with confirmation */}
+              {mode === 'edit' && fighter ? (
+                <div className="hg-col" style={{ gap: 8 }}>
+                  <span className="hg-section-kicker">
                     Martial Lineage
                   </span>
                   <div
@@ -600,19 +620,16 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                             border: '1.5px solid #040609',
                           }}
                         />
-                        <span
-                          className="font-display"
-                          style={{ fontWeight: 700, fontSize: '0.96rem' }}
-                        >
+                        <span className="font-display" style={{ fontWeight: 700, fontSize: '0.96rem' }}>
                           {lineageDef.name}
                         </span>
-                        <span className="hg-badge hg-badge-muted">
-                          {lineageDef.homageLabel}
+                        <span className="hg-badge hg-badge-cyan">
+                          +25% {lineageDef.buffAttr.toUpperCase()} / -15% {lineageDef.nerfAttr.toUpperCase()} XP
+                        </span>
+                        <span className="hg-badge hg-badge-amber">
+                          +15% / -10% Stats
                         </span>
                       </div>
-                      <span className="hg-badge hg-badge-muted">
-                        <Lock size={11} /> Locked
-                      </span>
                     </div>
                     <div className="hg-text-xs" style={{ color: '#34d399', fontWeight: 600 }}>
                       <Shield size={11} style={{ verticalAlign: -1, marginRight: 4 }} />
@@ -621,10 +638,88 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                         {lineageDef.perkDescription}
                       </span>
                     </div>
-                    <div className="hg-text-xs hg-muted">
-                      Lineage is permanently bound to your fighter once forged.
-                    </div>
                   </div>
+
+                  {onSwitchLineage && (
+                    <div
+                      style={{
+                        padding: '11px 12px',
+                        borderRadius: 8,
+                        border: '2px solid var(--border-steel)',
+                        background: '#0d131d',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                      }}
+                    >
+                      <div className="hg-between" style={{ flexWrap: 'wrap', gap: 6 }}>
+                        <span className="font-display" style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                          Switch Lineage ({LINEAGE_SWITCH_FEE_ZENI.toLocaleString()} Zeni)
+                        </span>
+                        <span className="hg-badge hg-badge-amber">
+                          Balance: {fighter.zeni.toLocaleString()} Zeni
+                        </span>
+                      </div>
+                      <div className="hg-grid-2" style={{ gap: 6 }}>
+                        {LINEAGE_LIST.filter((def) => def.id !== fighter.lineage).map((def) => (
+                          <button
+                            key={def.id}
+                            type="button"
+                            className={`hg-btn hg-btn-sm ${
+                              pendingSwitchLineage === def.id ? 'hg-btn-primary' : 'hg-btn-ghost'
+                            }`}
+                            onClick={() => setPendingSwitchLineage(def.id)}
+                          >
+                            {def.shortName} ({def.homageLabel})
+                          </button>
+                        ))}
+                      </div>
+                      {pendingSwitchLineage && (
+                        <div
+                          style={{
+                            padding: '10px',
+                            borderRadius: 6,
+                            border: '1px solid var(--accent-amber)',
+                            background: 'rgba(245, 158, 11, 0.1)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 8,
+                          }}
+                        >
+                          <div className="hg-text-xs" style={{ color: '#fde68a' }}>
+                            Switch to <strong>{LINEAGES[pendingSwitchLineage].name}</strong> for{' '}
+                            <strong>{LINEAGE_SWITCH_FEE_ZENI.toLocaleString()} Zeni</strong>?
+                            <br />
+                            <span className="hg-secondary">
+                              Swaps your starter technique & resets default visuals/starter outfit. Preserves levels, peaks, owned armor, active equipment, scars, auras, and boss clears.
+                            </span>
+                          </div>
+                          <div className="hg-row" style={{ gap: 8 }}>
+                            <button
+                              type="button"
+                              className="hg-btn hg-btn-sm hg-btn-primary"
+                              disabled={isSaving || fighter.zeni < LINEAGE_SWITCH_FEE_ZENI}
+                              onClick={async () => {
+                                await onSwitchLineage(pendingSwitchLineage);
+                                setPendingSwitchLineage(null);
+                              }}
+                            >
+                              {fighter.zeni >= LINEAGE_SWITCH_FEE_ZENI
+                                ? `Confirm Switch (${LINEAGE_SWITCH_FEE_ZENI.toLocaleString()} Zeni)`
+                                : `Need ${(LINEAGE_SWITCH_FEE_ZENI - fighter.zeni).toLocaleString()} More Zeni`}
+                            </button>
+                            <button
+                              type="button"
+                              className="hg-btn hg-btn-sm hg-btn-ghost"
+                              onClick={() => setPendingSwitchLineage(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div>
@@ -632,7 +727,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                     className="hg-section-kicker"
                     style={{ display: 'block', marginBottom: 8 }}
                   >
-                    Select Lineage (Permanent)
+                    Select Lineage (4 Lineages)
                   </span>
                   <div className="hg-col" style={{ gap: 8 }}>
                     {LINEAGE_LIST.map((def) => {
@@ -654,8 +749,8 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                             gap: 5,
                           }}
                         >
-                          <div className="hg-between" style={{ width: '100%' }}>
-                            <div className="hg-row-wrap" style={{ gap: 7 }}>
+                          <div className="hg-between" style={{ width: '100%', flexWrap: 'wrap', gap: 6 }}>
+                            <div className="hg-row-wrap" style={{ gap: 6 }}>
                               <span
                                 style={{
                                   width: 12,
@@ -675,14 +770,18 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                               >
                                 {def.name}
                               </span>
-                              <span className="hg-badge hg-badge-muted">
-                                {def.homageLabel}
+                              <span className="hg-badge hg-badge-cyan">
+                                +25% {def.buffAttr.toUpperCase()} / -15% {def.nerfAttr.toUpperCase()} XP
+                              </span>
+                              <span className="hg-badge hg-badge-amber">
+                                +15% / -10% Stats
                               </span>
                             </div>
                             {selected && (
                               <span className="hg-badge hg-badge-amber">Active</span>
                             )}
                           </div>
+                          <div className="hg-text-xs hg-muted">{def.silhouetteNote}</div>
                           <div
                             className="hg-text-xs"
                             style={{ color: '#34d399', fontWeight: 600 }}
@@ -726,6 +825,11 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
           {/* TAB 2: BODY & FACE */}
           {activeTab === 'body' && (
             <div className="hg-col" style={{ gap: 15 }}>
+              {mode === 'edit' && (
+                <div className="hg-text-xs font-mono" style={{ padding: '7px 10px', borderRadius: 6, background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#bae6fd' }}>
+                  Restyle Fee: changing Body Frame, Skin, Eyes, Hair Color, Tail, or Scouter costs a flat {RESTYLE_SESSION_FEE_ZENI} Zeni per checkout.
+                </div>
+              )}
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
                   Body Frame
@@ -844,23 +948,34 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Scars & Markings
+                  Scars & Markings ({mode === 'edit' ? `${SCAR_UNLOCK_PRICE_ZENI} Zeni to unlock` : 'Unlocked in Restyle'})
                 </span>
                 <div className="hg-grid-2" style={{ gap: 6 }}>
                   {SCAR_STYLES.map((opt) => {
                     const active = appearance.scarStyle === opt.id;
+                    const owned =
+                      opt.id === 'none' ||
+                      (mode === 'edit' && Boolean(fighter?.unlockedScars.includes(opt.id)));
+                    const disabled = mode === 'create' && opt.id !== 'none';
                     return (
                       <button
                         key={opt.id}
                         type="button"
+                        disabled={disabled}
                         onClick={() => updateAppearance('scarStyle', opt.id)}
                         className={`hg-btn hg-btn-sm ${
                           active ? 'hg-btn-cyan' : 'hg-btn-ghost'
                         }`}
-                        style={{ justifyContent: 'space-between' }}
+                        style={{ justifyContent: 'space-between', opacity: disabled ? 0.5 : 1 }}
                       >
                         <span>{opt.label}</span>
-                        {active && <Check size={13} />}
+                        {active ? (
+                          <Check size={13} />
+                        ) : owned ? null : (
+                          <span className="font-mono" style={{ fontSize: '0.62rem', color: 'var(--accent-gold)' }}>
+                            {SCAR_UNLOCK_PRICE_ZENI}z
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -908,10 +1023,10 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
             <div className="hg-col" style={{ gap: 15 }}>
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Hairstyles ({COSMETICS_BY_SLOT.hair.length})
+                  {lineageDef.shortName} Hairstyles (4 Free)
                 </span>
                 <div className="hg-grid-2" style={{ gap: 7 }}>
-                  {COSMETICS_BY_SLOT.hair.map((item) =>
+                  {getHairStylesForLineage(lineage).map((item) =>
                     renderCosmeticCard(
                       item,
                       appearance.hairStyle === item.id,
@@ -923,7 +1038,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Base Hair Color
+                  Base Hair Color {mode === 'edit' ? `(${RESTYLE_SESSION_FEE_ZENI} Zeni Restyle Fee)` : ''}
                 </span>
                 <div className="hg-row-wrap" style={{ gap: 8 }}>
                   {HAIR_COLOR_SWATCHES.map((sw) => {
@@ -951,16 +1066,70 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
               <div>
                 <span className="hg-section-kicker" style={{ display: 'block', marginBottom: 6 }}>
-                  Base Ki Aura
+                  Base Aura Presets ({mode === 'edit' ? `${AURA_UNLOCK_PRICE_ZENI} Zeni to unlock` : '4 Starters Free'})
                 </span>
                 <div className="hg-grid-2" style={{ gap: 7 }}>
-                  {COSMETICS_BY_SLOT.aura.map((item) =>
-                    renderCosmeticCard(
-                      item,
-                      appearance.auraColor.toLowerCase() === item.accentColor.toLowerCase(),
-                      () => updateAppearance('auraColor', item.accentColor)
-                    )
-                  )}
+                  {COSMETICS_BY_SLOT.aura.map((item) => {
+                    const owned =
+                      item.source === 'starter' ||
+                      (mode === 'edit' && Boolean(fighter?.unlockedAuras.includes(item.id)));
+                    const canSelect = owned || mode === 'edit';
+                    const selected =
+                      appearance.auraPresetId === item.id ||
+                      (!appearance.auraPresetId &&
+                        appearance.auraColor.toLowerCase() === item.accentColor.toLowerCase());
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={!canSelect}
+                        onClick={() => {
+                          setAppearance((prev) => ({
+                            ...prev,
+                            auraPresetId: item.id,
+                            auraColor: item.accentColor,
+                          }));
+                        }}
+                        style={{
+                          minHeight: 44,
+                          textAlign: 'left',
+                          padding: '9px 11px',
+                          borderRadius: 8,
+                          border: `2px solid ${selected ? '#fbbf24' : canSelect ? '#2c3a4f' : '#1b2432'}`,
+                          background: selected ? 'rgba(245, 158, 11, 0.14)' : '#0e141d',
+                          opacity: canSelect ? 1 : 0.56,
+                          cursor: canSelect ? 'pointer' : 'not-allowed',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 4,
+                        }}
+                      >
+                        <div className="hg-between" style={{ width: '100%' }}>
+                          <div className="hg-row" style={{ gap: 6 }}>
+                            <span
+                              style={{
+                                width: 12,
+                                height: 12,
+                                borderRadius: '50%',
+                                background: item.accentColor,
+                                border: '1.5px solid #040609',
+                              }}
+                            />
+                            <span className="font-display" style={{ fontWeight: 700, fontSize: '0.82rem', color: selected ? '#fef08a' : '#f3f6fb' }}>
+                              {item.name}
+                            </span>
+                          </div>
+                          {selected ? (
+                            <Check size={13} color="#fbbf24" />
+                          ) : !owned ? (
+                            <span className="font-mono" style={{ fontSize: '0.62rem', color: 'var(--accent-gold)' }}>
+                              {AURA_UNLOCK_PRICE_ZENI}z
+                            </span>
+                          ) : null}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1054,43 +1223,64 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 </div>
               </div>
               <p className="hg-text-xs hg-muted" style={{ margin: 0 }}>
-                Unlock additional gear with Zeni in Capsule Shop or claim trophy drops from Boss Sagas.
+                Equip owned gear freely for 0 Zeni. Unlock more in the weekly Capsule Shop, Merchants, Caches, and Boss Sagas.
               </p>
             </div>
           )}
 
-          {/* Action Footer */}
+          {/* Action Footer with Itemized Restyle Cost */}
           <div
-            className="hg-row"
+            className="hg-col"
             style={{
               paddingTop: 12,
               borderTop: '1px solid var(--border-steel)',
-              justifyContent: 'flex-end',
-              gap: 10,
+              gap: 8,
             }}
           >
-            {onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                disabled={isSaving}
-                className="hg-btn hg-btn-ghost"
-              >
-                Cancel
-              </button>
+            {mode === 'edit' && fighter && (
+              <div className="hg-between font-mono hg-text-xs" style={{ flexWrap: 'wrap', gap: 6 }}>
+                <span className="hg-secondary">
+                  {restyleCost.totalZeni === 0
+                    ? 'Free Update (0 Zeni)'
+                    : [
+                        restyleCost.sessionFeeZeni > 0 ? `Restyle ${restyleCost.sessionFeeZeni}z` : null,
+                        restyleCost.scarUnlockZeni > 0 ? `Scar ${restyleCost.scarUnlockZeni}z` : null,
+                        restyleCost.auraUnlockZeni > 0 ? `Aura ${restyleCost.auraUnlockZeni}z` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' + ')}
+                </span>
+                <span style={{ color: fighter.zeni >= restyleCost.totalZeni ? 'var(--accent-gold)' : '#fca5a5', fontWeight: 700 }}>
+                  Total: {restyleCost.totalZeni.toLocaleString()} Zeni (Bal {fighter.zeni.toLocaleString()})
+                </span>
+              </div>
             )}
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="hg-btn hg-btn-primary"
-              style={{ flex: onCancel ? undefined : 1 }}
-            >
-              <Sparkles size={16} />
-              {isSaving
-                ? 'Saving...'
-                : submitLabel ||
-                  (mode === 'create' ? 'Forge Fighter' : 'Save Profile')}
-            </button>
+            <div className="hg-row" style={{ justifyContent: 'flex-end', gap: 10 }}>
+              {onCancel && (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  disabled={isSaving}
+                  className="hg-btn hg-btn-ghost"
+                >
+                  Cancel
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={isSaving || (mode === 'edit' && Boolean(fighter && fighter.zeni < restyleCost.totalZeni))}
+                className="hg-btn hg-btn-primary"
+                style={{ flex: onCancel ? undefined : 1 }}
+              >
+                <Sparkles size={16} />
+                {isSaving
+                  ? 'Saving...'
+                  : mode === 'edit' && restyleCost.totalZeni > 0
+                  ? `Checkout (${restyleCost.totalZeni.toLocaleString()} Zeni)`
+                  : submitLabel ||
+                    (mode === 'create' ? 'Forge Fighter' : 'Save Profile')}
+              </button>
+            </div>
           </div>
         </div>
       </div>

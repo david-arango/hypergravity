@@ -72,13 +72,18 @@ import {
   getUnlockedTransformations,
   LINEAGES,
   STREAK_XP_MULTIPLIER,
+  switchFighterLineage,
+  xpRequiredForAttributeLevel,
   xpRequiredForLevel,
 } from './utils/progressionMath';
+import { computeDerivedCombatStats } from './utils/combatEngine';
+import { applyRestyleCheckout } from './utils/restylePricing';
 import { getCosmeticById } from './data/cosmeticsCatalog';
 import { getTechniqueById as getSignatureMoveById } from './data/techniquesCatalog';
 import { FighterAvatarSVG } from './components/avatar/FighterAvatarSVG';
 import { CharacterCreator } from './components/avatar/CharacterCreator';
 import { CapsuleShop } from './components/avatar/CapsuleShop';
+import { DeckLoadoutPanel } from './components/deck/DeckLoadoutPanel';
 import { WorkoutHub } from './components/workout/WorkoutHub';
 import { ActiveWorkoutSession } from './components/workout/ActiveWorkoutSession';
 import { WorkoutPowerUpModal } from './components/workout/WorkoutPowerUpModal';
@@ -332,19 +337,74 @@ export default function App() {
     if (!fighter) return;
     setIsSavingFighter(true);
     try {
+      const res = applyRestyleCheckout(fighter, {
+        nextName: data.name,
+        nextAppearance: data.appearance,
+      });
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      const nextTarget = Math.max(2, Math.min(6, Math.round(data.weeklyTarget)));
+      const targetPatch =
+        nextTarget !== fighter.weeklyTarget ? { pendingWeeklyTarget: nextTarget } : {};
       await patchFighterProfile(fighter.uid, {
-        name: data.name.trim().slice(0, 40) || fighter.name,
-        appearance: data.appearance,
-        weeklyTarget: Math.max(2, Math.min(6, Math.round(data.weeklyTarget))),
+        name: res.updatedFighter.name,
+        zeni: res.updatedFighter.zeni,
+        appearance: res.updatedFighter.appearance,
+        unlockedScars: res.updatedFighter.unlockedScars,
+        unlockedAuras: res.updatedFighter.unlockedAuras,
+        ...targetPatch,
       });
       setIsEditingFighter(false);
-      showToast('Fighter profile updated.');
+      showToast(
+        res.cost.totalZeni > 0
+          ? `Restyled (-${res.cost.totalZeni.toLocaleString()} Zeni).`
+          : 'Fighter profile updated.'
+      );
     } catch (err) {
       console.error(err);
       showToast('Could not save profile changes.');
     } finally {
       setIsSavingFighter(false);
     }
+  };
+
+  const handleSwitchLineage = async (nextLineage: LineageId) => {
+    if (!fighter) return;
+    setIsSavingFighter(true);
+    try {
+      const res = switchFighterLineage(fighter, nextLineage, Date.now());
+      if (!res.ok) {
+        showToast(res.error);
+        return;
+      }
+      const next = res.updatedFighter;
+      // Isolated patch so firestore.rules verifies the >= 3,000 Zeni lineage-switch deduction cleanly.
+      await patchFighterProfile(fighter.uid, {
+        lineage: next.lineage,
+        zeni: next.zeni,
+        appearance: next.appearance,
+        unlockedCosmetics: next.unlockedCosmetics,
+        unlockedMoves: next.unlockedMoves,
+        equippedMoves: next.equippedMoves,
+        activeFormIndex: next.activeFormIndex,
+        powerLevel: next.powerLevel,
+      });
+      setIsEditingFighter(false);
+      showToast(`Lineage switched to ${LINEAGES[nextLineage].name}!`);
+    } catch (err) {
+      console.error(err);
+      showToast('Lineage switch failed. Verify Zeni balance and try again.');
+    } finally {
+      setIsSavingFighter(false);
+    }
+  };
+
+  const handleEquipEquipment = async (equipmentId: string | null) => {
+    if (!fighter) return;
+    await patchFighterProfile(fighter.uid, { activeEquipmentId: equipmentId });
+    showToast(equipmentId ? 'Active equipment equipped.' : 'Equipment unequipped.');
   };
 
   const handleSetUnitsWeight = async (next: UnitWeight) => {
@@ -1146,240 +1206,332 @@ export default function App() {
               </div>
             )}
 
-            {activeTab === 'deck' && (
-              <div className="deck-grid">
-                <section
-                  className={`fighter-stage ${evalState.isRusty ? 'rusty' : ''}`}
-                >
-                  <div
-                    className={`power-readout-box ${evalState.isRusty ? 'rusty' : ''}`}
-                  >
-                    <div>
-                      <span className="hg-section-kicker">Power Level</span>
-                      <div className="power-readout-value">
-                        {fighter.powerLevel.toLocaleString()}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <span
-                        className={`hg-badge ${
-                          evalState.isRusty ? 'hg-badge-red' : 'hg-badge-amber'
-                        }`}
-                      >
-                        {evalState.isRusty ? 'RUST' : activeForm.shortTag}
-                      </span>
-                      <div className="hg-text-xs hg-muted" style={{ marginTop: 3 }}>
-                        T{physique.tier} · {physique.label}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="anim-float hg-avatar-stage-svg">
-                    <FighterAvatarSVG
-                      lineage={fighter.lineage}
-                      appearance={fighter.appearance}
-                      level={fighter.level}
-                      activeFormIndex={fighter.activeFormIndex}
-                      isRusty={evalState.isRusty}
-                      size={272}
-                      charging={activeForm.index > 0 && !evalState.isRusty}
-                    />
-                  </div>
-                  <div className="fighter-stage-ground" />
-
-                  <div
-                    className="hg-between"
-                    style={{ width: '100%', marginTop: 10, flexWrap: 'wrap' }}
-                  >
-                    <div>
-                      <h1
-                        className="font-display"
-                        style={{
-                          fontSize: '1.38rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        {fighter.name}
-                      </h1>
-                      <div className="hg-text-xs hg-secondary">
-                        {lineageDef.name} · {lineageDef.perkName}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="hg-btn hg-btn-ghost hg-btn-sm"
-                      onClick={() => setIsEditingFighter(true)}
-                    >
-                      <Pencil size={14} /> Restyle
-                    </button>
-                  </div>
-
-                  {/* Level & XP Bar */}
-                  <div style={{ width: '100%', marginTop: 12 }}>
-                    <div className="hg-between hg-text-xs" style={{ marginBottom: 4 }}>
-                      <span className="font-mono" style={{ fontWeight: 700 }}>
-                        LV {fighter.level} → {fighter.level + 1}
-                      </span>
-                      <span className="font-mono hg-secondary">
-                        {fighter.currentXp.toLocaleString()} /{' '}
-                        {xpNeeded.toLocaleString()} XP ({xpPct}%)
-                      </span>
-                    </div>
-                    <div className="hg-bar-track">
-                      <div
-                        className="hg-bar-fill xp"
-                        style={{ width: `${xpPct}%` }}
-                      />
-                    </div>
-                  </div>
-                </section>
-
+            {activeTab === 'deck' && (() => {
+              const attrLevels = getAttributeLevels(fighter.attributes);
+              const derived = computeDerivedCombatStats({
+                baseAttributes: attrLevels,
+                lineageId: fighter.lineage,
+                activeEquipmentId: fighter.activeEquipmentId,
+                formMult: 1,
+                prSurgeStacks: fighter.prSurgeStacks || 0,
+              });
+              const consistencyState = evalState.isRusty
+                ? 'rusty'
+                : fighter.zenkaiActive
+                ? 'zenkai'
+                : fighter.streakActive
+                ? 'streak'
+                : 'prime';
+              return (
                 <div className="hg-col" style={{ gap: 14 }}>
-                  {/* Quick Action Deck */}
-                  <section className="hg-panel">
-                    <div className="hg-panel-header">
-                      <h2 className="hg-panel-title">
-                        <Flame size={18} color="#f59e0b" /> Command Deck
-                      </h2>
-                      <span className={`hg-badge ${deckStatusBadge.cls}`}>
-                        {deckStatusBadge.label}
-                      </span>
-                    </div>
-
-                    <div className="hg-grid-2" style={{ marginBottom: 14 }}>
-                      {activeDraft ? (
-                        <button
-                          type="button"
-                          className="hg-btn hg-btn-emerald"
-                          onClick={() => setShowActiveSession(true)}
-                        >
-                          <Play size={17} /> Resume Workout
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="hg-btn hg-btn-primary"
-                          onClick={() => setActiveTab('gym')}
-                        >
-                          <Dumbbell size={17} /> Start Workout
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="hg-btn hg-btn-cyan"
-                        onClick={() => setActiveTab('radar')}
-                      >
-                        <Swords size={17} /> Radar & Sagas ({fighter.battlePoints} BP)
-                      </button>
-                    </div>
-
-                    <div className="hg-between hg-text-xs" style={{ marginBottom: 4, flexWrap: 'wrap' }}>
-                      <span>Weekly Target</span>
-                      <span className="font-mono">
-                        {fighter.workoutsThisWeek}/{fighter.weeklyTarget} Sessions ·{' '}
-                        {fighter.streakWeeks}w ({streakMult.toFixed(2).replace(/\.00$/, '')}× XP)
-                      </span>
-                    </div>
-                    <div className="hg-bar-track">
-                      <div
-                        className="hg-bar-fill hp"
-                        style={{ width: `${weeklyPct}%` }}
-                      />
-                    </div>
-
-                    <div
-                      className="hg-between"
-                      style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border-steel)', flexWrap: 'wrap', gap: 8 }}
+                  <div className="deck-grid">
+                    <section
+                      className={`fighter-stage ${evalState.isRusty ? 'rusty' : ''}`}
                     >
-                      <span className="hg-stat-chip bean">
-                        <Leaf size={13} /> {fighter.recoveryBeans} Bean{fighter.recoveryBeans === 1 ? '' : 's'}
-                      </span>
-                      {fighter.recoveryBeans > 0 ? (
+                      <div
+                        className={`power-readout-box ${evalState.isRusty ? 'rusty' : ''}`}
+                      >
+                        <div>
+                          <span className="hg-section-kicker">Overall Level (PL Tier)</span>
+                          <div className="power-readout-value">
+                            Lv {fighter.level}
+                          </div>
+                          <div className="font-mono hg-text-xs hg-muted">
+                            Scouter: {fighter.powerLevel.toLocaleString()}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <span
+                            className={`hg-badge ${
+                              evalState.isRusty
+                                ? 'hg-badge-red'
+                                : fighter.zenkaiActive
+                                ? 'hg-badge-amber'
+                                : fighter.streakActive
+                                ? 'hg-badge-emerald'
+                                : 'hg-badge-cyan'
+                            }`}
+                          >
+                            {consistencyState.toUpperCase()}
+                          </span>
+                          <div className="hg-text-xs hg-muted" style={{ marginTop: 3 }}>
+                            T{physique.tier} · {physique.label}
+                          </div>
+                        </div>
+                      </div>
+
+                      {fighter.prSurgeStacks > 0 && (
+                        <div
+                          className="hg-badge hg-badge-amber"
+                          style={{ width: '100%', justifyContent: 'center', marginBottom: 6 }}
+                        >
+                          <Flame size={12} /> PR Combat Surge ×{fighter.prSurgeStacks} (+{fighter.prSurgeStacks * 50}% all attrs next fight)
+                        </div>
+                      )}
+
+                      <div className="anim-float hg-avatar-stage-svg">
+                        <FighterAvatarSVG
+                          lineage={fighter.lineage}
+                          appearance={fighter.appearance}
+                          level={fighter.level}
+                          activeFormIndex={0}
+                          isRusty={evalState.isRusty}
+                          consistencyState={consistencyState}
+                          size={272}
+                          charging={consistencyState === 'streak' || consistencyState === 'zenkai'}
+                        />
+                      </div>
+                      <div className="fighter-stage-ground" />
+
+                      <div
+                        className="hg-between"
+                        style={{ width: '100%', marginTop: 10, flexWrap: 'wrap' }}
+                      >
+                        <div>
+                          <h1
+                            className="font-display"
+                            style={{
+                              fontSize: '1.38rem',
+                              fontWeight: 700,
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {fighter.name}
+                          </h1>
+                          <div className="hg-text-xs hg-secondary">
+                            {lineageDef.name} · {lineageDef.perkName}
+                          </div>
+                        </div>
                         <button
                           type="button"
                           className="hg-btn hg-btn-ghost hg-btn-sm"
-                          onClick={handleConsumeBean}
+                          onClick={() => setIsEditingFighter(true)}
                         >
-                          <Leaf size={13} /> Use Bean (+24h)
+                          <Pencil size={14} /> Restyle / Lineage
                         </button>
-                      ) : (
-                        <span className="hg-text-xs hg-muted">
-                          Rare drops from Caches, Mini-Bosses, Boss Roll 1 & Merchants
-                        </span>
-                      )}
-                    </div>
-                  </section>
-
-                  {/* Consolidated Combat Attributes & Transformations Panel */}
-                  <section className="hg-panel">
-                    <div className="hg-panel-header">
-                      <h2 className="hg-panel-title">Attributes & Forms</h2>
-                      <span className="font-mono hg-text-xs hg-muted">
-                        Peak Lv {fighter.peakLevel}
-                      </span>
-                    </div>
-
-                    <div className="stat-grid-4">
-                      <div className="stat-tile">
-                        <div className="stat-tile-label">STR</div>
-                        <div className="stat-tile-val">{fighter.attributes.str.level}</div>
-                      </div>
-                      <div className="stat-tile">
-                        <div className="stat-tile-label">SPD</div>
-                        <div className="stat-tile-val">{fighter.attributes.spd.level}</div>
-                      </div>
-                      <div className="stat-tile">
-                        <div className="stat-tile-label">END</div>
-                        <div className="stat-tile-val">{fighter.attributes.end.level}</div>
-                      </div>
-                      <div className="stat-tile">
-                        <div className="stat-tile-label">KI</div>
-                        <div className="stat-tile-val">{fighter.attributes.ki.level}</div>
-                      </div>
-                    </div>
-
-                    <p className="hg-text-xs hg-muted" style={{ margin: '8px 0 0' }}>
-                      {lineageDef.perkDescription}
-                    </p>
-
-                    <div
-                      style={{
-                        marginTop: 14,
-                        paddingTop: 12,
-                        borderTop: '1px solid var(--border-steel)',
-                      }}
-                    >
-                      <div className="hg-between" style={{ marginBottom: 8 }}>
-                        <span className="hg-section-kicker" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                          <Sparkles size={13} /> Transformations
-                        </span>
-                        <span className="hg-badge hg-badge-muted">
-                          <Lock size={11} /> Next: Lv {nextMilestone.level} {nextMilestone.name}
-                        </span>
                       </div>
 
-                      <div className="hg-row-wrap">
-                        {unlockedForms.map((form) => (
+                      {/* Level & XP Bar */}
+                      <div style={{ width: '100%', marginTop: 12 }}>
+                        <div className="hg-between hg-text-xs" style={{ marginBottom: 4 }}>
+                          <span className="font-mono" style={{ fontWeight: 700 }}>
+                            LV {fighter.level} → {fighter.level + 1}
+                          </span>
+                          <span className="font-mono hg-secondary">
+                            {fighter.currentXp.toLocaleString()} /{' '}
+                            {xpNeeded.toLocaleString()} XP ({xpPct}%)
+                          </span>
+                        </div>
+                        <div className="hg-bar-track">
+                          <div
+                            className="hg-bar-fill xp"
+                            style={{ width: `${xpPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    </section>
+
+                    <div className="hg-col" style={{ gap: 14 }}>
+                      {/* Quick Action Deck */}
+                      <section className="hg-panel">
+                        <div className="hg-panel-header">
+                          <h2 className="hg-panel-title">
+                            <Flame size={18} color="#f59e0b" /> Command Deck
+                          </h2>
+                          <span className={`hg-badge ${deckStatusBadge.cls}`}>
+                            {deckStatusBadge.label}
+                          </span>
+                        </div>
+
+                        <div className="hg-grid-2" style={{ marginBottom: 14 }}>
+                          {activeDraft ? (
+                            <button
+                              type="button"
+                              className="hg-btn hg-btn-emerald"
+                              onClick={() => setShowActiveSession(true)}
+                            >
+                              <Play size={17} /> Resume Workout
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="hg-btn hg-btn-primary"
+                              onClick={() => setActiveTab('gym')}
+                            >
+                              <Dumbbell size={17} /> Start Workout
+                            </button>
+                          )}
                           <button
-                            key={form.index}
                             type="button"
-                            className={`hg-btn hg-btn-sm ${
-                              activeForm.index === form.index
-                                ? 'hg-btn-primary'
-                                : 'hg-btn-ghost'
-                            }`}
-                            onClick={() => handleSelectTransformation(form.index)}
+                            className="hg-btn hg-btn-cyan"
+                            onClick={() => setActiveTab('radar')}
                           >
-                            {form.shortTag} ({form.powerMult.toFixed(2).replace(/\.00$/, '')}×)
+                            <Swords size={17} /> Radar & Sagas ({fighter.battlePoints} BP)
                           </button>
-                        ))}
-                      </div>
+                        </div>
+
+                        <div className="hg-between hg-text-xs" style={{ marginBottom: 4, flexWrap: 'wrap' }}>
+                          <span>Weekly Target</span>
+                          <span className="font-mono">
+                            {fighter.workoutsThisWeek}/{fighter.weeklyTarget} Sessions ·{' '}
+                            {fighter.streakWeeks}w ({streakMult.toFixed(2).replace(/\.00$/, '')}× XP)
+                          </span>
+                        </div>
+                        <div className="hg-bar-track">
+                          <div
+                            className="hg-bar-fill hp"
+                            style={{ width: `${weeklyPct}%` }}
+                          />
+                        </div>
+
+                        <div
+                          className="hg-between"
+                          style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border-steel)', flexWrap: 'wrap', gap: 8 }}
+                        >
+                          <span className="hg-stat-chip bean">
+                            <Leaf size={13} /> {fighter.recoveryBeans} Bean{fighter.recoveryBeans === 1 ? '' : 's'}
+                          </span>
+                          {fighter.recoveryBeans > 0 ? (
+                            <button
+                              type="button"
+                              className="hg-btn hg-btn-ghost hg-btn-sm"
+                              onClick={handleConsumeBean}
+                            >
+                              <Leaf size={13} /> Use Bean (+24h)
+                            </button>
+                          ) : (
+                            <span className="hg-text-xs hg-muted">
+                              Rare drops: Caches, Mini-Bosses, Boss Roll 1 & Merchants
+                            </span>
+                          )}
+                        </div>
+                      </section>
+
+                      {/* 4 Attributes + Progress Bars + Derived Combat Stats */}
+                      <section className="hg-panel">
+                        <div className="hg-panel-header">
+                          <h2 className="hg-panel-title">Attributes & Combat Stats</h2>
+                          <span className="font-mono hg-text-xs hg-muted">
+                            Peak Lv {fighter.peakLevel}
+                          </span>
+                        </div>
+
+                        <div className="hg-col" style={{ gap: 8 }}>
+                          {([
+                            { key: 'str', label: 'STR', color: 'var(--accent-gold)' },
+                            { key: 'spd', label: 'SPD', color: 'var(--accent-sky)' },
+                            { key: 'end', label: 'END', color: '#fca5a5' },
+                            { key: 'ki', label: 'KI', color: 'var(--accent-emerald-bright)' },
+                          ] as const).map(({ key, label, color }) => {
+                            const attr = fighter.attributes[key];
+                            const needed = xpRequiredForAttributeLevel(attr.level);
+                            const pct = Math.min(100, Math.round((attr.currentXp / needed) * 100));
+                            const aff =
+                              lineageDef.buffAttr === key
+                                ? '+25% XP / +15% Stat'
+                                : lineageDef.nerfAttr === key
+                                ? '-15% XP / -10% Stat'
+                                : 'Neutral';
+                            return (
+                              <div key={key}>
+                                <div className="hg-between hg-text-xs" style={{ marginBottom: 3 }}>
+                                  <span className="font-mono" style={{ fontWeight: 700, color }}>
+                                    {label} Lv {attr.level}
+                                    {attr.level < attr.peakLevel && (
+                                      <span style={{ color: 'var(--accent-gold)', marginLeft: 6 }}>
+                                        (Peak {attr.peakLevel} · 2× Zenkai)
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span className="font-mono hg-muted">
+                                    {Math.round(attr.currentXp)}/{needed} XP · {aff}
+                                  </span>
+                                </div>
+                                <div className="hg-bar-track" style={{ height: 7 }}>
+                                  <div
+                                    className="hg-bar-fill xp"
+                                    style={{ width: `${pct}%`, background: color }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div
+                          className="stat-grid-4"
+                          style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border-steel)' }}
+                        >
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">MAX HP</div>
+                            <div className="stat-tile-val">{derived.maxHp}</div>
+                          </div>
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">MAX KI</div>
+                            <div className="stat-tile-val">{derived.maxKi}</div>
+                          </div>
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">MELEE</div>
+                            <div className="stat-tile-val">{Math.round(derived.baseMeleeDmg)}</div>
+                          </div>
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">HITS/T</div>
+                            <div className="stat-tile-val">{derived.maxAttacks}×</div>
+                          </div>
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">DODGE</div>
+                            <div className="stat-tile-val">{Math.round(derived.dodgeChance * 100)}%</div>
+                          </div>
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">CRIT</div>
+                            <div className="stat-tile-val">{Math.round(derived.critChance * 100)}%</div>
+                          </div>
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">DR</div>
+                            <div className="stat-tile-val">{Math.round(derived.passiveDr * 100)}%</div>
+                          </div>
+                          <div className="stat-tile">
+                            <div className="stat-tile-label">BLOCK</div>
+                            <div className="stat-tile-val">{Math.round(derived.maxBlockPct * 100)}%</div>
+                          </div>
+                        </div>
+
+                        <div
+                          style={{
+                            marginTop: 12,
+                            paddingTop: 10,
+                            borderTop: '1px solid var(--border-steel)',
+                          }}
+                        >
+                          <div className="hg-between" style={{ marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+                            <span className="hg-section-kicker" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              <Sparkles size={13} /> Combat Transformations (30 BP in fight)
+                            </span>
+                            <span className="hg-badge hg-badge-muted">
+                              <Lock size={11} /> Next: Lv {nextMilestone.level} {nextMilestone.name}
+                            </span>
+                          </div>
+                          <div className="hg-row-wrap" style={{ gap: 5 }}>
+                            {unlockedForms.map((form) => (
+                              <span key={form.index} className="hg-badge hg-badge-amber">
+                                {form.shortTag} ({form.powerMult.toFixed(2).replace(/\.00$/, '')}×)
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </section>
                     </div>
-                  </section>
+                  </div>
+
+                  <DeckLoadoutPanel
+                    fighter={fighter}
+                    onEquipEquipment={handleEquipEquipment}
+                    onToggleEquipMove={handleToggleEquipMove}
+                    onEquipCosmetic={handleEquipCosmetic}
+                  />
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {activeTab === 'gym' && (
               <WorkoutHub
@@ -1442,6 +1594,7 @@ export default function App() {
               initialAppearance={fighter.appearance}
               initialWeeklyTarget={fighter.weeklyTarget}
               onSubmit={handleEditFighter}
+              onSwitchLineage={handleSwitchLineage}
               isSaving={isSavingFighter}
               submitLabel="Save Profile"
               onCancel={() => setIsEditingFighter(false)}
