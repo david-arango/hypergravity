@@ -85,6 +85,7 @@ import { WorkoutPowerUpModal } from './components/workout/WorkoutPowerUpModal';
 import { ScouterAnalytics } from './components/analytics/ScouterAnalytics';
 import { SagaArena } from './components/battle/SagaArena';
 import { BossDuelStage } from './components/battle/BossDuelStage';
+import { hydrateTemplateExercises } from './utils/workoutHydration';
 
 interface ActiveWorkoutDraft {
   routineName: string;
@@ -95,34 +96,6 @@ interface ActiveWorkoutDraft {
 interface ActiveDuel {
   boss: SagaBoss;
   isReplay: boolean;
-}
-
-function makeSetId(): string {
-  return `set_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-}
-
-function hydrateTemplateExercises(
-  templates: RoutineExerciseTemplate[]
-): LoggedExercise[] {
-  return templates.map((t) => ({
-    exerciseId: t.exerciseId,
-    name: t.name,
-    category: t.category,
-    format: t.format,
-    modality: t.modality,
-    isLegExercise: t.isLegExercise,
-    restSeconds: t.restSeconds,
-    sets: Array.from({ length: Math.max(1, t.targetSets || 3) }, () => ({
-      id: makeSetId(),
-      tag: 'working' as const,
-      completed: false,
-      weightLbs: 0,
-      reps: t.targetReps || 10,
-      durationSec: t.targetDurationSec || 60,
-      distanceMiles: t.targetDistanceMiles || 1,
-      rpe: 7,
-    })),
-  }));
 }
 
 export default function App() {
@@ -522,7 +495,7 @@ export default function App() {
   ) => {
     setActiveDraft({
       routineName: name,
-      exercises: hydrateTemplateExercises(exercises),
+      exercises: hydrateTemplateExercises(exercises, workouts),
       startedAtMs: Date.now(),
     });
     setShowActiveSession(true);
@@ -1417,6 +1390,7 @@ export default function App() {
                 onStartFromTemplate={handleStartFromTemplate}
                 onStartFreestyle={handleStartFreestyle}
                 onResumeDraft={() => setShowActiveSession(true)}
+                onOpenRadar={() => setActiveTab('radar')}
                 onSaveRoutine={handleSaveRoutine}
                 onDeleteRoutine={handleDeleteRoutine}
               />
@@ -1481,6 +1455,7 @@ export default function App() {
           fighter={powerUpReward.updatedFighter}
           reward={powerUpReward}
           onClose={() => setPowerUpReward(null)}
+          onOpenRadar={() => setActiveTab('radar')}
         />
       )}
 
