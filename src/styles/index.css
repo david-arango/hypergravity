@@ -764,6 +764,92 @@ a {
   overflow: hidden;
 }
 
+.creator-evo-box {
+  width: 100%;
+  margin-top: 8px;
+  padding: 9px 11px;
+  background: rgba(10, 14, 20, 0.85);
+  border: 2px solid #040609;
+  border-radius: 8px;
+}
+
+.creator-evo-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.creator-preview-avatar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+@media (max-width: 899px) {
+  .hg-modal:has(.creator-split) {
+    padding-top: 0;
+  }
+
+  .creator-split > .creator-preview-card {
+    position: sticky;
+    top: calc(var(--topbar-height) + env(safe-area-inset-top, 0px));
+    z-index: 25;
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    padding: 8px 10px 9px;
+    gap: 2px;
+    background:
+      radial-gradient(ellipse 65% 55% at 50% 60%, rgba(245, 158, 11, 0.16), transparent 72%),
+      linear-gradient(180deg, #101722 0%, #0b1017 100%);
+    background-color: #0b1017;
+  }
+
+  .hg-modal .creator-split > .creator-preview-card {
+    top: 0;
+  }
+
+  .creator-preview-card .hg-avatar-stage-svg svg {
+    width: 185px;
+  }
+
+  .creator-preview-card .fighter-stage-ground {
+    width: 66%;
+    height: 10px;
+    margin-top: -10px;
+  }
+
+  .creator-preview-card .power-readout-box {
+    padding: 5px 9px;
+    margin-bottom: 2px;
+  }
+
+  .creator-preview-card .power-readout-value {
+    font-size: 1.28rem;
+  }
+
+  .creator-preview-badges {
+    margin-bottom: 0 !important;
+    gap: 4px;
+  }
+
+  .creator-preview-badges .hg-badge {
+    font-size: 0.62rem;
+    padding: 2px 6px;
+  }
+
+  .creator-evo-box {
+    margin-top: 0;
+    padding: 6px 9px;
+  }
+
+  .creator-split > .shop-preview-card {
+    padding: 6px 10px 8px;
+  }
+
+  .shop-preview-card .hg-avatar-stage-svg svg {
+    width: 126px;
+  }
+}
+
 @media (min-width: 900px) {
   .fighter-stage {
     padding: 18px;
@@ -771,6 +857,15 @@ a {
   .fighter-stage-sticky {
     position: sticky;
     top: calc(var(--topbar-height) + env(safe-area-inset-top, 0px) + 16px);
+  }
+  .hg-modal .fighter-stage-sticky {
+    top: 0;
+  }
+  .shop-preview-card {
+    padding: 12px 14px;
+  }
+  .shop-preview-card .hg-avatar-stage-svg svg {
+    width: 176px;
   }
 }
 
@@ -1120,6 +1215,13 @@ a {
   to { opacity: 1; }
 }
 
+@keyframes hgPopupRise {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.88); }
+  12% { opacity: 1; transform: translate(-50%, -2px) scale(1.06); }
+  78% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -38px) scale(0.95); }
+}
+
 .anim-aura { animation: hgAuraPulse 1.4s ease-in-out infinite; transform-origin: center bottom; }
 .anim-float { animation: hgFloat 2.8s ease-in-out infinite; }
 .anim-flicker { animation: hgFlicker 2.2s linear infinite; }
@@ -1127,7 +1229,57 @@ a {
 .anim-set-pulse { animation: hgSetPulse 0.42s var(--ease-out); }
 .anim-lightning { animation: hgLightning 1.9s infinite; }
 .anim-beam { animation: hgBeamBlast 0.75s var(--ease-surface-enter) forwards; transform-origin: left center; }
+.anim-beam-reverse { animation: hgBeamBlast 0.75s var(--ease-surface-enter) forwards; transform-origin: right center; }
 .anim-slam-in { animation: hgSlamIn 240ms var(--ease-surface-enter); }
+
+.hg-combat-popup {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-weight: 800;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 0 #05070c, 0 0 8px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  z-index: 6;
+  animation: hgPopupRise 1500ms ease-out forwards;
+}
+
+.hg-turn-spotlight {
+  border-radius: 12px;
+  padding: 6px 4px 2px;
+  border: 2px solid transparent;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.hg-turn-spotlight-player {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.06);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+}
+
+.hg-turn-spotlight-enemy {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(239, 68, 68, 0.08);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.2);
+}
+
+.hg-beam-overlay {
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  top: 50%;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .anim-aura,
@@ -1137,7 +1289,10 @@ a {
     animation: none !important;
   }
   .anim-slam-in,
-  .anim-shake {
+  .anim-shake,
+  .anim-beam,
+  .anim-beam-reverse,
+  .hg-combat-popup {
     animation: hgFadeIn 150ms ease-out;
   }
   .hg-bar-fill {

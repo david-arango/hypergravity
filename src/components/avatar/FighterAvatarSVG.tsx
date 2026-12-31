@@ -4,16 +4,20 @@ import {
   getPhysiqueTier,
   getUnlockedTransformations,
 } from '../../utils/progressionMath';
+import { ActiveEquipmentLayer } from './ActiveEquipmentSVG';
 
 export interface FighterAvatarSVGProps {
   lineage: LineageId;
   appearance: FighterAppearance;
   level: number;
   activeFormIndex?: number;
+  activeEquipmentId?: string | null;
   isRusty?: boolean;
+  consistencyState?: 'prime' | 'streak' | 'zenkai' | 'rusty';
   size?: number;
   charging?: boolean;
   actionState?: 'idle' | 'attack' | 'guard' | 'hit' | 'beam';
+  bodyOutlineColor?: string;
   className?: string;
 }
 
@@ -107,7 +111,7 @@ interface PhysiqueSpec {
   jawY: number;
 }
 
-function getPhysiqueSpec(tier: 1 | 2 | 3 | 4 | 5, isFem: boolean): PhysiqueSpec {
+export function getPhysiqueSpec(tier: 1 | 2 | 3 | 4 | 5, isFem: boolean): PhysiqueSpec {
   const masc: Record<1 | 2 | 3 | 4 | 5, PhysiqueSpec> = {
     1: {
       shoulderW: 29,
@@ -287,6 +291,101 @@ function getPhysiqueSpec(tier: 1 | 2 | 3 | 4 | 5, isFem: boolean): PhysiqueSpec 
   return isFem ? fem[tier] : masc[tier];
 }
 
+export function applyLineageSilhouette(base: PhysiqueSpec, lineage: LineageId): PhysiqueSpec {
+  switch (lineage) {
+    case 'primal':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 1.12),
+        shoulderY: base.shoulderY - 4,
+        trapLift: base.trapLift + 4,
+        deltR: base.deltR + 1.5,
+        bicepR: base.bicepR + 1.5,
+        forearmR: base.forearmR + 1,
+        faceW: base.faceW + 1.2,
+        jawY: base.jawY + 1.5,
+        stanceSpread: base.stanceSpread + 4,
+      };
+    case 'cyber':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 0.92),
+        shoulderY: base.shoulderY - 4,
+        waistW: Math.round(base.waistW * 0.88),
+        hipW: Math.round(base.hipW * 0.92),
+        deltR: Math.max(8, base.deltR - 1.2),
+        bicepR: Math.max(7.5, base.bicepR - 1),
+        faceW: base.faceW - 0.6,
+        stanceSpread: base.stanceSpread + 2,
+      };
+    case 'veridian':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 0.95),
+        waistW: Math.round(base.waistW * 0.96),
+        shoulderY: base.shoulderY - 6,
+        faceW: base.faceW - 1,
+        jawY: base.jawY + 1.5,
+        stanceSpread: Math.max(17, base.stanceSpread - 3),
+      };
+    case 'frost':
+      return {
+        ...base,
+        shoulderW: Math.round(base.shoulderW * 1.14),
+        shoulderY: base.shoulderY - 4,
+        waistW: Math.round(base.waistW * 1.08),
+        hipW: Math.round(base.hipW * 1.06),
+        neckW: base.neckW + 2,
+        trapLift: base.trapLift + 5,
+        deltR: base.deltR + 1.5,
+        stanceSpread: base.stanceSpread + 3,
+      };
+  }
+}
+
+function normalizeHairStyle(style: string): string {
+  switch (style) {
+    case 'hair_primal_bald':
+      return 'hair_bald_01';
+    case 'hair_primal_spikes':
+      return 'hair_spiky_01';
+    case 'hair_primal_crest':
+      return 'hair_apex_spikes';
+    case 'hair_primal_mane':
+      return 'hair_mane_01';
+    case 'hair_primal_dreads':
+      return 'hair_dreads_01';
+    case 'hair_cyber_undercut':
+      return 'hair_swept_01';
+    case 'hair_cyber_fringe':
+      return 'hair_bob_01';
+    case 'hair_cyber_cables':
+      return 'hair_twin_bangs';
+    case 'hair_cyber_mohawk':
+      return 'hair_mohawk_01';
+    case 'hair_cyber_topknot':
+      return 'hair_cyber_topknot';
+    case 'hair_veridian_topknot':
+      return 'hair_veridian_sage';
+    case 'hair_veridian_braid':
+      return 'hair_veridian_whiskers';
+    case 'hair_veridian_wind':
+      return 'hair_veridian_lotus';
+    case 'hair_veridian_crop':
+      return 'hair_veridian_spire';
+    case 'hair_frost_crest':
+      return 'hair_frost_spires';
+    case 'hair_frost_fringe':
+      return 'hair_frost_ram';
+    case 'hair_frost_braid_crown':
+      return 'hair_frost_antlers';
+    case 'hair_frost_crop':
+      return 'hair_frost_tusks';
+    default:
+      return style;
+  }
+}
+
 function getTopPalette(topId: string): {
   primary: string;
   secondary: string;
@@ -294,6 +393,18 @@ function getTopPalette(topId: string): {
   sleeves: 'tank' | 'short' | 'long' | 'gi' | 'armor';
 } {
   switch (topId) {
+    case 'top_primal_gi':
+      return { primary: '#f97316', secondary: '#78350f', accent: '#fbbf24', sleeves: 'gi' };
+    case 'top_cyber_weave':
+      return { primary: '#1e293b', secondary: '#0f172a', accent: '#06b6d4', sleeves: 'long' };
+    case 'top_veridian_tunic':
+      return { primary: '#065f46', secondary: '#d1fae5', accent: '#34d399', sleeves: 'gi' };
+    case 'top_frost_lamellar':
+      return { primary: '#334155', secondary: '#1e293b', accent: '#bae6fd', sleeves: 'armor' };
+    case 'top_sparring_harness':
+      return { primary: '#b45309', secondary: '#451a03', accent: '#fde68a', sleeves: 'tank' };
+    case 'top_starforge_cuirass':
+      return { primary: '#f59e0b', secondary: '#1e293b', accent: '#f8fafc', sleeves: 'armor' };
     case 'top_gravity_tank':
       return { primary: '#334155', secondary: '#1e293b', accent: '#38bdf8', sleeves: 'tank' };
     case 'top_slacker_tracksuit':
@@ -318,6 +429,16 @@ function getBottomPalette(bottomId: string): {
   cyber: boolean;
 } {
   switch (bottomId) {
+    case 'bot_primal_pants':
+      return { primary: '#ea580c', accent: '#a16207', baggy: true, armored: false, cyber: false };
+    case 'bot_cyber_pants':
+      return { primary: '#0f172a', accent: '#22d3ee', baggy: false, armored: false, cyber: true };
+    case 'bot_veridian_pants':
+      return { primary: '#047857', accent: '#fef08a', baggy: true, armored: false, cyber: false };
+    case 'bot_frost_pants':
+      return { primary: '#1e293b', accent: '#93c5fd', baggy: false, armored: true, cyber: false };
+    case 'bot_sovereign_faulds':
+      return { primary: '#0f172a', accent: '#facc15', baggy: false, armored: true, cyber: false };
     case 'bot_battle_tights':
       return { primary: '#1e293b', accent: '#475569', baggy: false, armored: false, cyber: false };
     case 'bot_training_joggers':
@@ -343,6 +464,16 @@ function getBootPalette(bootsId: string): {
   isShinGuard: boolean;
 } {
   switch (bootsId) {
+    case 'boot_primal_sandals':
+      return { primary: '#92400e', trim: '#fef3c7', sole: '#451a03', isWraps: true, isHeavy: false, isShinGuard: false };
+    case 'boot_cyber_runners':
+      return { primary: '#1e293b', trim: '#06b6d4', sole: '#0f172a', isWraps: false, isHeavy: false, isShinGuard: true };
+    case 'boot_veridian_slippers':
+      return { primary: '#065f46', trim: '#e2e8f0', sole: '#022c22', isWraps: true, isHeavy: false, isShinGuard: false };
+    case 'boot_frost_greaves':
+      return { primary: '#475569', trim: '#bae6fd', sole: '#1e293b', isWraps: false, isHeavy: true, isShinGuard: false };
+    case 'boot_nova_striders':
+      return { primary: '#f97316', trim: '#fef08a', sole: '#7c2d12', isWraps: false, isHeavy: false, isShinGuard: true };
     case 'boot_wrist_wraps':
       return { primary: '#f1f5f9', trim: '#1e293b', sole: '#0f172a', isWraps: true, isHeavy: false, isShinGuard: false };
     case 'boot_heavy_sabatons':
@@ -357,7 +488,8 @@ function getBootPalette(bootsId: string): {
   }
 }
 
-function renderBackHair(style: string, color: string, shadow: string, hi: string) {
+function renderBackHair(rawStyle: string, color: string, shadow: string, hi: string) {
+  const style = normalizeHairStyle(rawStyle);
   switch (style) {
     case 'hair_ponytail_01':
       return (
@@ -429,31 +561,34 @@ function renderBackHair(style: string, color: string, shadow: string, hi: string
       return (
         <g>
           <path
-            d="M 122 58 Q 108 82 110 112 L 118 116 Q 116 88 126 66 Z"
+            d="M 122 58 Q 106 82 108 116 L 116 120 Q 115 88 126 66 Z"
             fill={color}
             stroke={INK}
             strokeWidth={2.4}
           />
           <path
-            d="M 158 58 Q 172 82 170 112 L 162 116 Q 164 88 154 66 Z"
+            d="M 158 58 Q 174 82 172 116 L 164 120 Q 165 88 154 66 Z"
             fill={shadow}
             stroke={INK}
             strokeWidth={2.4}
           />
           <path
-            d="M 131 58 Q 124 90 124 120 L 132 122 Q 134 90 138 64 Z"
+            d="M 131 58 Q 122 92 122 126 L 130 128 Q 133 92 138 64 Z"
             fill={shadow}
             stroke={INK}
-            strokeWidth={2}
+            strokeWidth={2.1}
           />
           <path
-            d="M 149 58 Q 156 90 156 120 L 148 122 Q 146 90 142 64 Z"
+            d="M 149 58 Q 158 92 158 126 L 150 128 Q 147 92 142 64 Z"
             fill={color}
             stroke={INK}
-            strokeWidth={2}
+            strokeWidth={2.1}
           />
-          <rect x={108} y={96} width={10} height={4} rx={1} fill="#fbbf24" stroke={INK} strokeWidth={1.3} />
-          <rect x={162} y={96} width={10} height={4} rx={1} fill="#fbbf24" stroke={INK} strokeWidth={1.3} />
+          {/* Gold ring at the tip of every dreadlock */}
+          <rect x={107} y={113} width={10} height={4.5} rx={1.5} fill="#fbbf24" stroke={INK} strokeWidth={1.4} />
+          <rect x={163} y={113} width={10} height={4.5} rx={1.5} fill="#fbbf24" stroke={INK} strokeWidth={1.4} />
+          <rect x={121} y={122} width={10} height={4.5} rx={1.5} fill="#fbbf24" stroke={INK} strokeWidth={1.4} />
+          <rect x={149} y={122} width={10} height={4.5} rx={1.5} fill="#fbbf24" stroke={INK} strokeWidth={1.4} />
         </g>
       );
     default:
@@ -462,13 +597,14 @@ function renderBackHair(style: string, color: string, shadow: string, hi: string
 }
 
 function renderFrontHair(
-  style: string,
+  rawStyle: string,
   color: string,
   shadow: string,
   hi: string,
   skinHi: string,
   isSuperSpike: boolean
 ) {
+  const style = normalizeHairStyle(rawStyle);
   const spikeBoost = isSuperSpike ? -5 : 0;
   switch (style) {
     case 'hair_bald_01':
@@ -685,8 +821,255 @@ function renderFrontHair(
           <path d="M 127 55 Q 140 49 152 55" fill="none" stroke={hi} strokeWidth={2} opacity={0.5} />
         </g>
       );
+    case 'hair_cyber_topknot':
+      return (
+        <g>
+          {/* Shaved cyberpunk sides */}
+          <path
+            d="M 123 76 L 123 60 Q 128 54 134 53 L 134 65 Z"
+            fill={shadow}
+            opacity={0.42}
+          />
+          <path
+            d="M 157 76 L 157 60 Q 152 54 146 53 L 146 65 Z"
+            fill={shadow}
+            opacity={0.42}
+          />
+          {/* Pulled-tight crown hair */}
+          <path
+            d="M 130 66 Q 132 50 140 48 Q 148 50 150 66 L 145 61 L 140 65 L 135 61 Z"
+            fill={color}
+            stroke={INK}
+            strokeWidth={2.6}
+            strokeLinejoin="round"
+          />
+          {/* Small sharp crown top-knot */}
+          <path
+            d="M 136 48 L 133 34 L 140 27 L 147 34 L 144 48 Z"
+            fill={color}
+            stroke={INK}
+            strokeWidth={2.5}
+            strokeLinejoin="round"
+          />
+          <path d="M 140 28 L 147 34 L 144 48 L 140 48 Z" fill={shadow} opacity={0.6} />
+          {/* Cyber tie band */}
+          <rect x={135} y={44} width={10} height={4} rx={1.5} fill="#06b6d4" stroke={INK} strokeWidth={1.5} />
+        </g>
+      );
     default:
       return null;
+  }
+}
+
+function renderVeridianAntennae(rawStyle: string, skin: string, skinShadow: string, skinHi: string) {
+  const style = normalizeHairStyle(rawStyle);
+  switch (style) {
+    case 'hair_veridian_lotus':
+      return (
+        <g>
+          {/* Swept-back leaf-tipped antennae */}
+          <path d="M 135 61 Q 120 46 106 54 Q 112 64 126 62" fill={skin} stroke={INK} strokeWidth={2.4} strokeLinejoin="round" />
+          <path d="M 145 61 Q 160 46 174 54 Q 168 64 154 62" fill={skinShadow} stroke={INK} strokeWidth={2.4} strokeLinejoin="round" />
+          <path d="M 122 54 Q 115 54 110 56" stroke={skinHi} strokeWidth={1.5} strokeLinecap="round" fill="none" />
+        </g>
+      );
+    case 'hair_veridian_whiskers':
+      return (
+        <g>
+          {/* Long trailing mystic antennae */}
+          <path d="M 135 61 Q 118 48 104 76 Q 100 92 106 104" fill="none" stroke={INK} strokeWidth={5.4} strokeLinecap="round" />
+          <path d="M 135 61 Q 118 48 104 76 Q 100 92 106 104" fill="none" stroke={skin} strokeWidth={2.6} strokeLinecap="round" />
+          <path d="M 145 61 Q 162 48 176 76 Q 180 92 174 104" fill="none" stroke={INK} strokeWidth={5.4} strokeLinecap="round" />
+          <path d="M 145 61 Q 162 48 176 76 Q 180 92 174 104" fill="none" stroke={skinShadow} strokeWidth={2.6} strokeLinecap="round" />
+        </g>
+      );
+    case 'hair_veridian_spire':
+      return (
+        <g>
+          {/* Upright twin-pronged mystic antennae */}
+          <path d="M 134 62 L 125 36 L 131 32 L 137 56" fill={skin} stroke={INK} strokeWidth={2.4} strokeLinejoin="round" />
+          <path d="M 146 62 L 155 36 L 149 32 L 143 56" fill={skinShadow} stroke={INK} strokeWidth={2.4} strokeLinejoin="round" />
+          <circle cx={128} cy={34} r={2.2} fill={skinHi} stroke={INK} strokeWidth={1.4} />
+          <circle cx={152} cy={34} r={2.2} fill={skinHi} stroke={INK} strokeWidth={1.4} />
+        </g>
+      );
+    case 'hair_veridian_sage':
+    default:
+      return (
+        <g>
+          {/* Graceful curved Sage Tendrils */}
+          <path d="M 135 62 Q 124 54 118 70" fill="none" stroke={INK} strokeWidth={5.2} strokeLinecap="round" />
+          <path d="M 135 62 Q 124 54 118 70" fill="none" stroke={skin} strokeWidth={2.5} strokeLinecap="round" />
+          <path d="M 145 62 Q 156 54 162 70" fill="none" stroke={INK} strokeWidth={5.2} strokeLinecap="round" />
+          <path d="M 145 62 Q 156 54 162 70" fill="none" stroke={skinShadow} strokeWidth={2.5} strokeLinecap="round" />
+        </g>
+      );
+  }
+}
+
+function renderFrostHorns(rawStyle: string) {
+  const style = normalizeHairStyle(rawStyle);
+  const collar = '#334155';
+
+  switch (style) {
+    case 'hair_frost_ram': {
+      const base = '#e2e8f0';
+      const shadow = '#94a3b8';
+      const hi = '#ffffff';
+      return (
+        <g>
+          {/* Compact Coiled Tundra Ram Horns (Glacial Ivory) */}
+          <path
+            d="M 122 63 C 113 56, 105 61, 107 72 C 108 78, 113 80, 118 77 C 114 76, 112 72, 113 68 C 114 65, 117 66, 121 71 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 118 77 C 114 76, 112 72, 113 68 C 114 65, 117 66, 121 71 L 121 68 C 116 64, 111 64, 110 69 C 109 74, 112 78, 118 77 Z"
+            fill={shadow}
+          />
+          <path d="M 119 63 C 113 58, 108 62, 108 70" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.85} />
+          <path d="M 114 61 Q 115 65 116 67 M 109 64 Q 111 66 112 69" fill="none" stroke={INK} strokeWidth={1.1} opacity={0.45} strokeLinecap="round" />
+          <path d="M 122 62.5 Q 119.5 67 121.5 71.5" fill="none" stroke={collar} strokeWidth={2.6} strokeLinecap="round" />
+
+          <path
+            d="M 158 63 C 167 56, 175 61, 173 72 C 172 78, 167 80, 162 77 C 166 76, 168 72, 167 68 C 166 65, 163 66, 159 71 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 162 77 C 166 76, 168 72, 167 68 C 166 65, 163 66, 159 71 L 159 68 C 164 64, 169 64, 170 69 C 171 74, 168 78, 162 77 Z"
+            fill={shadow}
+          />
+          <path d="M 161 63 C 167 58, 172 62, 172 70" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.85} />
+          <path d="M 166 61 Q 165 65 164 67 M 171 64 Q 169 66 168 69" fill="none" stroke={INK} strokeWidth={1.1} opacity={0.45} strokeLinecap="round" />
+          <path d="M 158 62.5 Q 160.5 67 158.5 71.5" fill="none" stroke={collar} strokeWidth={2.6} strokeLinecap="round" />
+        </g>
+      );
+    }
+
+    case 'hair_frost_antlers': {
+      const base = '#38bdf8';
+      const shadow = '#0284c7';
+      const hi = '#e0f2fe';
+      return (
+        <g>
+          {/* Compact Twin-Forked Monarch Antlers (Crystalline Ice Blue) */}
+          <path
+            d="M 122 63 C 115 60, 111 51, 110 40 C 113 46, 116 50, 118 52 C 120 49, 122 45, 123 41 C 123 47, 121 54, 119 58 C 119 63, 120 68, 121 71 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 119 58 C 119 63, 120 68, 121 71 L 122 68 C 120 65, 120 61, 120 57 C 122 52, 123 47, 123 41 C 121 47, 120 53, 119 58 Z"
+            fill={shadow}
+          />
+          <path d="M 119 61 C 115 57, 112 50, 111 43" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.9} />
+          <path d="M 115 58 Q 117 59 119 58" fill="none" stroke={INK} strokeWidth={1.1} opacity={0.45} strokeLinecap="round" />
+          <path d="M 122 62.5 Q 119.5 67 121.5 71.5" fill="none" stroke={collar} strokeWidth={2.6} strokeLinecap="round" />
+
+          <path
+            d="M 158 63 C 165 60, 169 51, 170 40 C 167 46, 164 50, 162 52 C 160 49, 158 45, 157 41 C 157 47, 159 54, 161 58 C 161 63, 160 68, 159 71 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 161 58 C 161 63, 160 68, 159 71 L 158 68 C 160 65, 160 61, 160 57 C 158 52, 157 47, 157 41 C 159 47, 160 53, 161 58 Z"
+            fill={shadow}
+          />
+          <path d="M 161 61 C 165 57, 168 50, 169 43" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.9} />
+          <path d="M 165 58 Q 163 59 161 58" fill="none" stroke={INK} strokeWidth={1.1} opacity={0.45} strokeLinecap="round" />
+          <path d="M 158 62.5 Q 160.5 67 158.5 71.5" fill="none" stroke={collar} strokeWidth={2.6} strokeLinecap="round" />
+        </g>
+      );
+    }
+
+    case 'hair_frost_tusks': {
+      const base = '#eab308';
+      const shadow = '#a16207';
+      const hi = '#fef08a';
+      return (
+        <g>
+          {/* Compact Bull / Sabre Shatter Tusks (Imperial Gold) */}
+          <path
+            d="M 122 65 C 114 65, 109 62, 106 52 C 104 64, 111 73, 121 73 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 106 52 C 104 64, 111 73, 121 73 L 121 70 C 113 70, 107 63, 106 52 Z"
+            fill={shadow}
+          />
+          <path d="M 119 65.5 C 113 65, 109 61, 107 55" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.9} />
+          <path d="M 116 65 Q 115 69 116.5 72 M 111 63 Q 110 67 111.5 70" fill="none" stroke={INK} strokeWidth={1.1} opacity={0.45} strokeLinecap="round" />
+          <path d="M 122 64.5 Q 119.5 69 121.5 73.5" fill="none" stroke={collar} strokeWidth={2.6} strokeLinecap="round" />
+
+          <path
+            d="M 158 65 C 166 65, 171 62, 174 52 C 176 64, 169 73, 159 73 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 174 52 C 176 64, 169 73, 159 73 L 159 70 C 167 70, 173 63, 174 52 Z"
+            fill={shadow}
+          />
+          <path d="M 161 65.5 C 167 65, 171 61, 173 55" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.9} />
+          <path d="M 164 65 Q 165 69 163.5 72 M 169 63 Q 170 67 168.5 70" fill="none" stroke={INK} strokeWidth={1.1} opacity={0.45} strokeLinecap="round" />
+          <path d="M 158 64.5 Q 160.5 69 158.5 73.5" fill="none" stroke={collar} strokeWidth={2.6} strokeLinecap="round" />
+        </g>
+      );
+    }
+
+    case 'hair_frost_spires':
+    default: {
+      const base = '#1e293b';
+      const shadow = '#0f172a';
+      const hi = '#64748b';
+      return (
+        <g>
+          {/* Captain Ginyu Iconic Short Ribbed Conical Horns (Obsidian Charcoal) */}
+          <path
+            d="M 122 64 C 116 63, 110 61, 106 61 C 106 65, 112 71, 121 72 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 106 61 C 106 65, 112 71, 121 72 L 121 69 C 114 68, 108 64, 106 61 Z"
+            fill={shadow}
+          />
+          <path d="M 120 64.5 C 115 63.5, 110 62, 108 61.8" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.85} />
+          <path d="M 117 63.5 Q 116 67.5 117.5 71 M 113 62.5 Q 112 66 113.5 69.5 M 109.5 61.8 Q 108.5 64.5 110 67" fill="none" stroke={hi} strokeWidth={1} opacity={0.5} strokeLinecap="round" />
+
+          <path
+            d="M 158 64 C 164 63, 170 61, 174 61 C 174 65, 168 71, 159 72 Z"
+            fill={base}
+            stroke={INK}
+            strokeWidth={2.3}
+            strokeLinejoin="round"
+          />
+          <path
+            d="M 174 61 C 174 65, 168 71, 159 72 L 159 69 C 166 68, 172 64, 174 61 Z"
+            fill={shadow}
+          />
+          <path d="M 160 64.5 C 165 63.5, 170 62, 172 61.8" fill="none" stroke={hi} strokeWidth={1.3} strokeLinecap="round" opacity={0.85} />
+          <path d="M 163 63.5 Q 164 67.5 162.5 71 M 167 62.5 Q 168 66 166.5 69.5 M 170.5 61.8 Q 171.5 64.5 170 67" fill="none" stroke={hi} strokeWidth={1} opacity={0.5} strokeLinecap="round" />
+        </g>
+      );
+    }
   }
 }
 
@@ -694,7 +1077,10 @@ function renderEyes(
   eyeStyle: string,
   eyeColor: string,
   isRusty: boolean,
-  browDrop: number
+  browDrop: number,
+  lineage?: LineageId,
+  browColor?: string,
+  browShadowColor?: string
 ) {
   const browY = 72 + browDrop;
   const eyeY = 79 + (isRusty ? 2 : 0);
@@ -718,13 +1104,27 @@ function renderEyes(
     eyeStyle === 'stoic' ? 1.8 : eyeStyle === 'sharp' ? 1 : eyeStyle === 'determined' ? -0.5 : 0.4;
   const pupilR = eyeStyle === 'sharp' ? 1.7 : eyeStyle === 'determined' ? 2.4 : 2.1;
 
-  // Rusty eyes look slightly tired/half-lidded with angled worried brows
+  // Rusty eyes look slightly tired/half-lidded with angled worried brows; each lineage gets distinct brows
+  const isFrostVillain = lineage === 'frost' && !isRusty;
+  const isPrimalBrow = lineage === 'primal' && !isRusty;
+  const isVeridianBrow = lineage === 'veridian' && !isRusty;
+  const browStroke = isRusty ? 2.5 : isPrimalBrow ? 3.3 : 2.7;
+  const activeBrowColor = !isRusty && browColor ? browColor : INK;
+
   const leftBrowPath = isRusty
     ? `M 126 ${browY + 2} L 137 ${browY - 1}`
-    : `M 125 ${browY - (eyeStyle === 'fierce' ? 1.5 : 0)} L 137 ${browY + (eyeStyle === 'fierce' ? 3 : 2)}`;
+    : isFrostVillain
+    ? `M 126 ${browY - 0.8} L 138 ${browY + 3}`
+    : isVeridianBrow || eyeStyle === 'fierce'
+    ? `M 126 ${browY - 0.5} L 137 ${browY + 2.2}`
+    : `M 126 ${browY} L 137 ${browY + 1.8}`;
   const rightBrowPath = isRusty
     ? `M 154 ${browY + 2} L 143 ${browY - 1}`
-    : `M 155 ${browY - (eyeStyle === 'fierce' ? 1.5 : 0)} L 143 ${browY + (eyeStyle === 'fierce' ? 3 : 2)}`;
+    : isFrostVillain
+    ? `M 154 ${browY - 0.8} L 142 ${browY + 3}`
+    : isVeridianBrow || eyeStyle === 'fierce'
+    ? `M 154 ${browY - 0.5} L 143 ${browY + 2.2}`
+    : `M 154 ${browY} L 143 ${browY + 1.8}`;
 
   const eyeH = isRusty ? 4.2 : 6 - lidOffset;
 
@@ -752,9 +1152,33 @@ function renderEyes(
       <circle cx={147} cy={eyeY + eyeH * 0.48} r={pupilR} fill={eyeColor} />
       <circle cx={146.4} cy={eyeY + eyeH * 0.36} r={0.8} fill="#ffffff" />
 
-      {/* Fierce / Weary Brows */}
-      <path d={leftBrowPath} stroke={INK} strokeWidth={2.7} strokeLinecap="round" fill="none" />
-      <path d={rightBrowPath} stroke={INK} strokeWidth={2.7} strokeLinecap="round" fill="none" />
+      {/* Lineage-Distinct / Weary Brows */}
+      {isVeridianBrow ? (
+        <g>
+          {/* Piccolo-inspired sculpted Namekian brow ridges */}
+          <path
+            d={`M 126 ${browY - 0.5} L 138 ${browY + 2.2} L 137 ${browY + 4.8} L 126.5 ${browY + 2.4} Z`}
+            fill={activeBrowColor}
+          />
+          <path d={`M 126 ${browY - 0.5} L 138 ${browY + 2.2}`} stroke={INK} strokeWidth={1.3} strokeLinecap="round" fill="none" />
+          <path d={`M 127 ${browY + 2.6} L 137 ${browY + 4.8}`} stroke={browShadowColor || INK} strokeWidth={1.4} strokeLinecap="round" fill="none" />
+
+          <path
+            d={`M 154 ${browY - 0.5} L 142 ${browY + 2.2} L 143 ${browY + 4.8} L 153.5 ${browY + 2.4} Z`}
+            fill={activeBrowColor}
+          />
+          <path d={`M 154 ${browY - 0.5} L 142 ${browY + 2.2}`} stroke={INK} strokeWidth={1.3} strokeLinecap="round" fill="none" />
+          <path d={`M 153 ${browY + 2.6} L 143 ${browY + 4.8}`} stroke={browShadowColor || INK} strokeWidth={1.4} strokeLinecap="round" fill="none" />
+
+          {/* Center brow furrow */}
+          <path d={`M 140 ${browY + 4} L 140 ${browY + 7.5}`} stroke={INK} strokeWidth={1.2} opacity={0.7} strokeLinecap="round" fill="none" />
+        </g>
+      ) : (
+        <>
+          <path d={leftBrowPath} stroke={activeBrowColor} strokeWidth={browStroke} strokeLinecap="round" fill="none" />
+          <path d={rightBrowPath} stroke={activeBrowColor} strokeWidth={browStroke} strokeLinecap="round" fill="none" />
+        </>
+      )}
     </g>
   );
 }
@@ -824,25 +1248,36 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   appearance,
   level,
   activeFormIndex = 0,
+  activeEquipmentId = null,
   isRusty = false,
+  consistencyState,
   size = 280,
   charging = false,
   actionState = 'idle',
+  bodyOutlineColor,
   className = '',
 }) => {
+  const bodyInk = bodyOutlineColor ?? INK;
   const rawUid = useId();
   const uid = rawUid.replace(/:/g, '');
 
+  const effectiveState = consistencyState ?? (isRusty ? 'rusty' : 'prime');
+  const effRusty = isRusty || effectiveState === 'rusty';
+  const isHighEnergy = !effRusty && (effectiveState === 'streak' || effectiveState === 'zenkai');
+
   const physiqueTier = getPhysiqueTier(level);
-  const spec = getPhysiqueSpec(physiqueTier.tier, appearance.bodyFrame === 'fem');
+  const spec = applyLineageSilhouette(
+    getPhysiqueSpec(physiqueTier.tier, appearance.bodyFrame === 'fem'),
+    lineage
+  );
   const forms = getUnlockedTransformations(lineage, level);
-  const safeFormIdx = isRusty ? 0 : Math.max(0, Math.min(activeFormIndex, forms.length - 1));
+  const safeFormIdx = effRusty ? 0 : Math.max(0, Math.min(activeFormIndex, forms.length - 1));
   const activeForm = forms[safeFormIdx] || forms[0];
 
-  const isTransformed = !isRusty && activeForm.index > 0;
+  const isTransformed = !effRusty && activeForm.index > 0;
   const isOverdrive = isTransformed && activeForm.overdriveGrade > 0;
-  const showAura = !isRusty && (isTransformed || charging || physiqueTier.tier >= 4);
-  const showLightning = !isRusty && (activeForm.lightning || charging);
+  const showAura = !effRusty && (isTransformed || charging || physiqueTier.tier >= 4 || isHighEnergy);
+  const showLightning = !effRusty && (activeForm.lightning || charging || effectiveState === 'zenkai');
 
   const skin = appearance.skinColor || '#f2c4a2';
   const skinShadow = shadeHex(skin, -22);
@@ -870,13 +1305,10 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   const bootPal = getBootPalette(appearance.bootsId);
   const bootShadow = shadeHex(bootPal.primary, -24);
 
-  // Tail tint turns gold in golden transformations for Primal lineage
   const tailColor =
-    lineage === 'frost'
-      ? shadeHex(skin, -14)
-      : isTransformed && activeForm.hairColor && activeForm.hairColor.toLowerCase().includes('f')
-        ? shadeHex(hairColor, -10)
-        : '#6b4226';
+    isTransformed && activeForm.hairColor && activeForm.hairColor.toLowerCase().includes('f')
+      ? shadeHex(hairColor, -10)
+      : '#6b4226';
   const tailShadow = shadeHex(tailColor, -28);
 
   // Coordinates anchored cleanly inside viewBox 280x340
@@ -885,6 +1317,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   const waistY = 188;
   const shY = spec.shoulderY;
   const shX = spec.shoulderW;
+  const trapY = 112.5 - spec.trapLift * 0.45;
 
   // Dynamic torso/head transforms for Rusty slump & Combat Action states
   let sceneTransform = '';
@@ -919,8 +1352,8 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   const rShin = limbPath(rKnee, rAnkle, spec.calfW * thighBaggy, spec.calfW * 1.12 * (botPal.baggy ? 1.18 : 1), spec.calfW * 0.72);
 
   // Arm joint geometry
-  const lShoulder: Pt = { x: CX - shX * 0.94, y: shY + 6 };
-  const rShoulder: Pt = { x: CX + shX * 0.94, y: shY + 6 };
+  const lShoulder: Pt = { x: CX - shX * 0.94, y: shY + 4 };
+  const rShoulder: Pt = { x: CX + shX * 0.94, y: shY + 4 };
 
   const lElbow: Pt =
     actionState === 'guard'
@@ -956,6 +1389,22 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   const lForearm = limbPath(lElbow, lWrist, spec.forearmR * 1.06, spec.forearmR * 1.14, spec.forearmR * 0.76);
   const rUpperArm = limbPath(rShoulder, rElbow, spec.bicepR * 1.02, spec.bicepR * 1.12, spec.forearmR * 1.02);
   const rForearm = limbPath(rElbow, rWrist, spec.forearmR * 1.06, spec.forearmR * 1.14, spec.forearmR * 0.76);
+  const equipmentAnchors = {
+    cx: CX,
+    shY,
+    shX,
+    waistY,
+    faceW: spec.faceW,
+    forearmR: spec.forearmR,
+    fistR: spec.fistR,
+    calfW: spec.calfW,
+    lElbow,
+    rElbow,
+    lWrist,
+    rWrist,
+    lAnkle,
+    rAnkle,
+  };
 
   // Scouter appearance
   const hasScouter =
@@ -1166,58 +1615,39 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           </g>
         )}
 
-        {/* Primal Monkey Tail / Frost Armored Tail */}
-        {appearance.tailEnabled && (lineage === 'primal' || lineage === 'frost') && (
+        {/* Primal Monkey Tail (adopts sweeping tail curve, Primal only; Frost has no tail) */}
+        {appearance.tailEnabled && lineage === 'primal' && (
           <g>
-            {lineage === 'primal' ? (
-              <>
-                <path
-                  d={`M ${CX - spec.hipW * 0.6} 204 C ${CX - 76} 214, ${CX - 94} 174, ${CX - 76} 148 C ${CX - 66} 134, ${CX - 54} 142, ${CX - 64} 156 C ${CX - 74} 170, ${CX - 64} 198, ${CX - spec.hipW * 0.5} 195`}
-                  fill="none"
-                  stroke={INK}
-                  strokeWidth={14}
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${CX - spec.hipW * 0.6} 204 C ${CX - 76} 214, ${CX - 94} 174, ${CX - 76} 148 C ${CX - 66} 134, ${CX - 54} 142, ${CX - 64} 156 C ${CX - 74} 170, ${CX - 64} 198, ${CX - spec.hipW * 0.5} 195`}
-                  fill="none"
-                  stroke={tailColor}
-                  strokeWidth={8.5}
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${CX - 82} 194 C ${CX - 90} 178, ${CX - 82} 156, ${CX - 74} 149`}
-                  fill="none"
-                  stroke={tailShadow}
-                  strokeWidth={3}
-                  strokeLinecap="round"
-                />
-              </>
-            ) : (
-              <>
-                <path
-                  d={`M ${CX + spec.hipW * 0.4} 204 C ${CX + 86} 218, ${CX + 106} 190, ${CX + 96} 162 C ${CX + 92} 150, ${CX + 84} 148, ${CX + 88} 164`}
-                  fill="none"
-                  stroke={INK}
-                  strokeWidth={15}
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${CX + spec.hipW * 0.4} 204 C ${CX + 86} 218, ${CX + 106} 190, ${CX + 96} 162 C ${CX + 92} 150, ${CX + 84} 148, ${CX + 88} 164`}
-                  fill="none"
-                  stroke={tailColor}
-                  strokeWidth={9.5}
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${CX + 56} 206 C ${CX + 86} 210, ${CX + 98} 190, ${CX + 94} 166`}
-                  fill="none"
-                  stroke={skinHi}
-                  strokeWidth={2.8}
-                  strokeLinecap="round"
-                />
-              </>
-            )}
+            <path
+              d={`M ${CX + spec.hipW * 0.4} 204 C ${CX + 86} 218, ${CX + 106} 190, ${CX + 96} 162 C ${CX + 92} 150, ${CX + 84} 148, ${CX + 88} 164`}
+              fill="none"
+              stroke={INK}
+              strokeWidth={15}
+              strokeLinecap="round"
+            />
+            <path
+              d={`M ${CX + spec.hipW * 0.4} 204 C ${CX + 86} 218, ${CX + 106} 190, ${CX + 96} 162 C ${CX + 92} 150, ${CX + 84} 148, ${CX + 88} 164`}
+              fill="none"
+              stroke={tailColor}
+              strokeWidth={9.5}
+              strokeLinecap="round"
+            />
+            <path
+              d={`M ${CX + 56} 206 C ${CX + 86} 210, ${CX + 98} 190, ${CX + 94} 166`}
+              fill="none"
+              stroke={tailShadow}
+              strokeWidth={2.8}
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+
+        {/* Back hair layer rendered strictly behind torso, shoulders, and arms */}
+        {(lineage === 'primal' || lineage === 'cyber') && (
+          <g transform={upperTransform}>
+            <g transform={headTransform}>
+              {renderBackHair(appearance.hairStyle, hairColor, hairShadow, hairHi)}
+            </g>
           </g>
         )}
 
@@ -1366,15 +1796,23 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           );
         })}
 
+        <ActiveEquipmentLayer
+          equipmentId={activeEquipmentId}
+          layer="legs"
+          anchors={equipmentAnchors}
+          actionState={actionState}
+          uid={uid}
+        />
+
         {/* =========================
             UPPER BODY (Slumps when Rusty)
            ========================= */}
         <g transform={upperTransform}>
           {/* Torso Base / Neck / Traps */}
           <path
-            d={`M ${CX - spec.neckW} 96 L ${CX + spec.neckW} 96 L ${CX + spec.neckW + 2} ${116 - spec.trapLift * 0.45} L ${CX + shX} ${shY} L ${CX + spec.waistW} ${waistY} L ${CX + spec.hipW} ${hipY} L ${CX - spec.hipW} ${hipY} L ${CX - spec.waistW} ${waistY} L ${CX - shX} ${shY} L ${CX - spec.neckW - 2} ${116 - spec.trapLift * 0.45} Z`}
+            d={`M ${CX - spec.neckW} 96 L ${CX + spec.neckW} 96 L ${CX + spec.neckW + 2} ${trapY} L ${CX + shX} ${shY} L ${CX + spec.waistW} ${waistY} L ${CX + spec.hipW} ${hipY} L ${CX - spec.hipW} ${hipY} L ${CX - spec.waistW} ${waistY} L ${CX - shX} ${shY} L ${CX - spec.neckW - 2} ${trapY} Z`}
             fill={skin}
-            stroke={INK}
+            stroke={bodyInk}
             strokeWidth={3}
             strokeLinejoin="round"
           />
@@ -1405,14 +1843,14 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           {appearance.topId === 'top_gravity_tank' && (
             <g>
               <path
-                d={`M ${CX - shX * 0.56} ${shY - 2} Q ${CX} ${shY + 19} ${CX + shX * 0.56} ${shY - 2} L ${CX + shX * 0.66} ${shY + 22} Q ${CX + spec.waistW * 1.1} 158 ${CX + spec.waistW} ${waistY + 4} L ${CX - spec.waistW} ${waistY + 4} Q ${CX - spec.waistW * 1.1} 158 ${CX - shX * 0.66} ${shY + 22} Z`}
+                d={`M ${CX - shX * 0.85 - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX - spec.neckW * 0.55} ${trapY} Q ${CX} ${shY + 14} ${CX + spec.neckW * 0.55} ${trapY} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX * 0.85 + 1} ${shY - 1.5} L ${CX + shX * 0.7} ${shY + 22} Q ${CX + spec.waistW * 1.1} 158 ${CX + spec.waistW} ${waistY + 4} L ${CX - spec.waistW} ${waistY + 4} Q ${CX - spec.waistW * 1.1} 158 ${CX - shX * 0.7} ${shY + 22} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={2.8}
                 strokeLinejoin="round"
               />
               <path
-                d={`M ${CX + 4} ${shY + 12} L ${CX + shX * 0.56} ${shY - 2} L ${CX + shX * 0.66} ${shY + 22} L ${CX + spec.waistW} ${waistY + 4} L ${CX + 4} ${waistY + 4} Z`}
+                d={`M ${CX + 4} ${shY + 8} L ${CX + spec.neckW + 2} ${trapY - 1} L ${CX + shX * 0.85} ${shY} L ${CX + shX * 0.7} ${shY + 22} L ${CX + spec.waistW} ${waistY + 4} L ${CX + 4} ${waistY + 4} Z`}
                 fill={topShadow}
                 opacity={0.7}
               />
@@ -1445,18 +1883,27 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             </g>
           )}
 
-          {(appearance.topId === 'top_dojo_gi' || appearance.topId === 'top_weighted_gi') && (
+          {(appearance.topId === 'top_dojo_gi' ||
+            appearance.topId === 'top_weighted_gi' ||
+            appearance.topId === 'top_primal_gi' ||
+            appearance.topId === 'top_veridian_tunic') && (
             <g>
-              {/* Inner navy undershirt / V-neck */}
+              {/* Inner undershirt / V-neck */}
               <path
-                d={`M ${CX - shX * 0.65} ${shY - 2} Q ${CX} ${shY + 14} ${CX + shX * 0.65} ${shY - 2} L ${CX + shX * 0.72} ${shY + 36} L ${CX - shX * 0.72} ${shY + 36} Z`}
-                fill={appearance.topId === 'top_weighted_gi' ? '#0f172a' : topPal.secondary}
+                d={`M ${CX - spec.neckW - 2} ${trapY - 1.5} L ${CX - spec.neckW * 0.5} ${trapY} Q ${CX} ${shY + 12} ${CX + spec.neckW * 0.5} ${trapY} L ${CX + spec.neckW + 2} ${trapY - 1.5} L ${CX + shX * 0.72} ${shY + 36} L ${CX - shX * 0.72} ${shY + 36} Z`}
+                fill={
+                  appearance.topId === 'top_weighted_gi'
+                    ? '#0f172a'
+                    : appearance.topId === 'top_primal_gi'
+                      ? '#1e293b'
+                      : topPal.secondary
+                }
                 stroke={INK}
                 strokeWidth={2.6}
               />
-              {/* Main overlapping gi tunic */}
+              {/* Main overlapping gi / tunic */}
               <path
-                d={`M ${CX - shX * 0.96} ${shY - 1} L ${CX - shX * 0.42} ${shY - 4} L ${CX + 3} ${shY + 38} L ${CX + shX * 0.42} ${shY - 4} L ${CX + shX * 0.96} ${shY - 1} L ${CX + spec.waistW + 6} ${waistY + 6} L ${CX - spec.waistW - 6} ${waistY + 6} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + 3} ${shY + 38} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 6} ${waistY + 6} L ${CX - spec.waistW - 6} ${waistY + 6} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={3}
@@ -1464,15 +1911,15 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
               />
               {/* Cel shadow side */}
               <path
-                d={`M ${CX + 2} ${shY + 38} L ${CX + shX * 0.42} ${shY - 4} L ${CX + shX * 0.96} ${shY - 1} L ${CX + spec.waistW + 6} ${waistY + 6} L ${CX + 2} ${waistY + 6} Z`}
+                d={`M ${CX + 2} ${shY + 38} L ${CX + spec.neckW + 3} ${trapY - 1.5} L ${CX + shX} ${shY} L ${CX + spec.waistW + 6} ${waistY + 6} L ${CX + 2} ${waistY + 6} Z`}
                 fill={topShadow}
                 opacity={0.72}
               />
               {/* Overlapping lapel line */}
               <path
-                d={`M ${CX - shX * 0.42} ${shY - 3} L ${CX + 5} ${shY + 42} L ${CX + shX * 0.42} ${shY - 3}`}
+                d={`M ${CX - spec.neckW - 3} ${trapY} L ${CX + 5} ${shY + 42} L ${CX + spec.neckW + 3} ${trapY}`}
                 fill="none"
-                stroke={INK}
+                stroke={appearance.topId === 'top_veridian_tunic' ? topPal.secondary : INK}
                 strokeWidth={2.8}
               />
               {/* Weighted gi shoulder mantle pads */}
@@ -1495,7 +1942,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                 </g>
               )}
               {/* Small martial emblem patch on chest */}
-              {appearance.topId === 'top_dojo_gi' && (
+              {(appearance.topId === 'top_dojo_gi' || appearance.topId === 'top_primal_gi') && (
                 <circle cx={CX - spec.waistW * 0.65} cy={shY + 26} r={5.5} fill="#fef08a" stroke={INK} strokeWidth={1.8} />
               )}
               {/* Gi highlight wedge */}
@@ -1507,10 +1954,97 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             </g>
           )}
 
+          {appearance.topId === 'top_cyber_weave' && (
+            <g>
+              <path
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 2} ${waistY + 6} L ${CX - spec.waistW - 2} ${waistY + 6} Z`}
+                fill={topPal.primary}
+                stroke={INK}
+                strokeWidth={3}
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${CX + 2} ${trapY} L ${CX + shX} ${shY + 1} L ${CX + spec.waistW + 2} ${waistY + 6} L ${CX + 2} ${waistY + 6} Z`}
+                fill={topShadow}
+                opacity={0.68}
+              />
+              {/* Glowing cyan telemetry seams & chest reactor */}
+              <path
+                d={`M ${CX - shX * 0.72} ${shY + 8} L ${CX - spec.waistW * 0.65} ${waistY} M ${CX + shX * 0.72} ${shY + 8} L ${CX + spec.waistW * 0.65} ${waistY}`}
+                stroke={topPal.accent}
+                strokeWidth={2.2}
+                opacity={0.9}
+              />
+              <polygon
+                points={`${CX},${shY + 14} ${CX + 8},${shY + 23} ${CX},${shY + 32} ${CX - 8},${shY + 23}`}
+                fill="#0e141d"
+                stroke={topPal.accent}
+                strokeWidth={2.2}
+              />
+            </g>
+          )}
+
+          {appearance.topId === 'top_sparring_harness' && (
+            <g>
+              {/* Dark base compression tee */}
+              <path
+                d={`M ${CX - shX * 0.88 - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} Q ${CX} ${shY + 12} ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX * 0.88 + 1} ${shY - 1.5} L ${CX + shX * 0.72} ${shY + 22} L ${CX + spec.waistW} ${waistY + 4} L ${CX - spec.waistW} ${waistY + 4} L ${CX - shX * 0.72} ${shY + 22} Z`}
+                fill={topPal.secondary}
+                stroke={INK}
+                strokeWidth={2.6}
+                strokeLinejoin="round"
+              />
+              {/* Padded sparring vest plates */}
+              <path
+                d={`M ${CX - shX * 0.76} ${shY + 1} L ${CX - spec.neckW - 2} ${trapY + 1} L ${CX - 4} ${shY + 14} L ${CX + 4} ${shY + 14} L ${CX + spec.neckW + 2} ${trapY + 1} L ${CX + shX * 0.76} ${shY + 1} L ${CX + spec.waistW + 2} ${waistY} L ${CX - spec.waistW - 2} ${waistY} Z`}
+                fill={topPal.primary}
+                stroke={INK}
+                strokeWidth={2.8}
+                strokeLinejoin="round"
+              />
+              <line x1={CX} y1={shY + 14} x2={CX} y2={waistY} stroke={topPal.accent} strokeWidth={2.5} />
+              <line x1={CX - spec.waistW * 0.7} y1={shY + 30} x2={CX + spec.waistW * 0.7} y2={shY + 30} stroke={INK} strokeWidth={2} />
+            </g>
+          )}
+
+          {(appearance.topId === 'top_frost_lamellar' || appearance.topId === 'top_starforge_cuirass') && (
+            <g>
+              <path
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 2} ${waistY + 6} L ${CX - spec.waistW - 2} ${waistY + 6} Z`}
+                fill={topPal.secondary}
+                stroke={INK}
+                strokeWidth={3}
+                strokeLinejoin="round"
+              />
+              {/* Segmented breastplate */}
+              <path
+                d={`M ${CX - shX * 0.88} ${shY + 2} L ${CX + shX * 0.88} ${shY + 2} L ${CX + spec.waistW + 3} ${waistY - 1} L ${CX - spec.waistW - 3} ${waistY - 1} Z`}
+                fill={topPal.primary}
+                stroke={INK}
+                strokeWidth={2.8}
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${CX + 2} ${shY + 3} L ${CX + shX * 0.88} ${shY + 2} L ${CX + spec.waistW + 3} ${waistY - 1} L ${CX + 2} ${waistY - 1} Z`}
+                fill={topShadow}
+                opacity={0.62}
+              />
+              {/* Lamellar / Starforge chest ribs & crest */}
+              <line x1={CX - spec.waistW + 2} y1={shY + 30} x2={CX + spec.waistW - 2} y2={shY + 30} stroke={topPal.accent} strokeWidth={2.2} />
+              <line x1={CX - spec.waistW + 2} y1={shY + 44} x2={CX + spec.waistW - 2} y2={shY + 44} stroke={topPal.accent} strokeWidth={2.2} />
+              <polygon
+                points={`${CX},${shY + 10} ${CX + 7},${shY + 19} ${CX},${shY + 27} ${CX - 7},${shY + 19}`}
+                fill={topPal.accent}
+                stroke={INK}
+                strokeWidth={1.8}
+              />
+            </g>
+          )}
+
           {appearance.topId === 'top_slacker_tracksuit' && (
             <g>
               <path
-                d={`M ${CX - shX} ${shY + 2} L ${CX - spec.neckW - 4} ${shY - 6} L ${CX + spec.neckW + 4} ${shY - 6} L ${CX + shX} ${shY + 2} L ${CX + spec.waistW + 3} ${waistY + 6} L ${CX - spec.waistW - 3} ${waistY + 6} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 4} ${trapY - 2} L ${CX + spec.neckW + 4} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 3} ${waistY + 6} L ${CX - spec.waistW - 3} ${waistY + 6} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={3}
@@ -1527,8 +2061,8 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                 strokeWidth={2}
               />
               {/* Zipper line */}
-              <line x1={CX} y1={shY - 5} x2={CX} y2={waistY + 5} stroke={INK} strokeWidth={2.5} />
-              <line x1={CX + 3} y1={shY - 5} x2={CX + 3} y2={waistY + 5} stroke="#f59e0b" strokeWidth={1.2} />
+              <line x1={CX} y1={trapY} x2={CX} y2={waistY + 5} stroke={INK} strokeWidth={2.5} />
+              <line x1={CX + 3} y1={trapY} x2={CX + 3} y2={waistY + 5} stroke="#f59e0b" strokeWidth={1.2} />
             </g>
           )}
 
@@ -1536,7 +2070,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             <g>
               {/* Dark undersuit base */}
               <path
-                d={`M ${CX - shX} ${shY} L ${CX - spec.neckW - 2} ${shY - 8} L ${CX + spec.neckW + 2} ${shY - 8} L ${CX + shX} ${shY} L ${CX + spec.waistW} ${waistY + 8} L ${CX - spec.waistW} ${waistY + 8} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW} ${waistY + 8} L ${CX - spec.waistW} ${waistY + 8} Z`}
                 fill={appearance.topId === 'top_royal_suit' ? topPal.primary : topPal.secondary}
                 stroke={INK}
                 strokeWidth={3}
@@ -1571,35 +2105,6 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                 <line x1={CX - spec.waistW + 3} y1={shY + 45} x2={CX + spec.waistW - 3} y2={shY + 45} />
                 <line x1={CX - spec.waistW + 3} y1={shY + 55} x2={CX + spec.waistW - 3} y2={shY + 55} />
               </g>
-              {/* Flared Shoulder Pauldrons for Vanguard Armor */}
-              {appearance.topId === 'top_vanguard_armor' && (
-                <g>
-                  <path
-                    d={`M ${CX - shX - 18} ${shY + 12} L ${CX - shX * 0.58} ${shY - 12} L ${CX - shX * 0.45} ${shY + 16} Z`}
-                    fill={topPal.primary}
-                    stroke={INK}
-                    strokeWidth={2.8}
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d={`M ${CX + shX + 18} ${shY + 12} L ${CX + shX * 0.58} ${shY - 12} L ${CX + shX * 0.45} ${shY + 16} Z`}
-                    fill="#cbd5e1"
-                    stroke={INK}
-                    strokeWidth={2.8}
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d={`M ${CX - shX - 16} ${shY + 12} L ${CX - shX * 0.56} ${shY - 9}`}
-                    stroke={topPal.accent}
-                    strokeWidth={3.5}
-                  />
-                  <path
-                    d={`M ${CX + shX + 16} ${shY + 12} L ${CX + shX * 0.56} ${shY - 9}`}
-                    stroke={topPal.accent}
-                    strokeWidth={3.5}
-                  />
-                </g>
-              )}
               {/* Hip armor plates for Vanguard */}
               {appearance.topId === 'top_vanguard_armor' && (
                 <g>
@@ -1631,6 +2136,37 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             </g>
           )}
 
+          {/* Safe fallback so no character ever renders shirtless */}
+          {![
+            'top_gravity_tank',
+            'top_dojo_gi',
+            'top_weighted_gi',
+            'top_primal_gi',
+            'top_veridian_tunic',
+            'top_cyber_weave',
+            'top_sparring_harness',
+            'top_frost_lamellar',
+            'top_starforge_cuirass',
+            'top_slacker_tracksuit',
+            'top_vanguard_armor',
+            'top_royal_suit',
+          ].includes(appearance.topId) && (
+            <g>
+              <path
+                d={`M ${CX - shX * 0.94} ${shY} L ${CX - spec.neckW - 2} ${trapY - 1} L ${CX + spec.neckW + 2} ${trapY - 1} L ${CX + shX * 0.94} ${shY} L ${CX + spec.waistW + 4} ${waistY + 6} L ${CX - spec.waistW - 4} ${waistY + 6} Z`}
+                fill={topPal.primary}
+                stroke={INK}
+                strokeWidth={3}
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${CX + 2} ${trapY} L ${CX + shX * 0.94} ${shY} L ${CX + spec.waistW + 4} ${waistY + 6} L ${CX + 2} ${waistY + 6} Z`}
+                fill={topShadow}
+                opacity={0.68}
+              />
+            </g>
+          )}
+
           {/* Belt / Martial Sash */}
           <g>
             <rect
@@ -1642,18 +2178,23 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
               fill={
                 appearance.topId === 'top_weighted_gi'
                   ? '#dc2626'
-                  : appearance.topId === 'top_vanguard_armor'
+                  : appearance.topId === 'top_vanguard_armor' || appearance.topId === 'top_cyber_weave'
                     ? '#1e293b'
-                    : appearance.topId === 'top_royal_suit'
+                    : appearance.topId === 'top_royal_suit' || appearance.topId === 'top_starforge_cuirass'
                       ? '#facc15'
                       : appearance.topId === 'top_slacker_tracksuit'
                         ? '#f1f5f9'
-                        : topPal.secondary
+                        : appearance.topId === 'top_frost_lamellar'
+                          ? '#bae6fd'
+                          : topPal.secondary
               }
               stroke={INK}
               strokeWidth={2.6}
             />
-            {(appearance.topId === 'top_dojo_gi' || appearance.topId === 'top_weighted_gi') && (
+            {(appearance.topId === 'top_dojo_gi' ||
+              appearance.topId === 'top_weighted_gi' ||
+              appearance.topId === 'top_primal_gi' ||
+              appearance.topId === 'top_veridian_tunic') && (
               <g>
                 <path
                   d={`M ${CX - 3} ${waistY + 8} L ${CX - 13} ${waistY + 34} L ${CX - 4} ${waistY + 31} L ${CX + 2} ${waistY + 10} Z`}
@@ -1674,76 +2215,103 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             )}
           </g>
 
+          <ActiveEquipmentLayer
+            equipmentId={activeEquipmentId}
+            layer="torso"
+            anchors={equipmentAnchors}
+            actionState={actionState}
+            uid={uid}
+          />
+
           {/* =========================
               ARMS (Dynamic Muscular Limbs)
              ========================= */}
           {(['left', 'right'] as const).map((side) => {
             const isLeft = side === 'left';
             const sh = isLeft ? lShoulder : rShoulder;
+            const el = isLeft ? lElbow : rElbow;
             const wr = isLeft ? lWrist : rWrist;
             const upper = isLeft ? lUpperArm : rUpperArm;
             const fore = isLeft ? lForearm : rForearm;
-            const isLongSleeve = appearance.topId === 'top_slacker_tracksuit';
+            const isLongSleeve =
+              appearance.topId === 'top_slacker_tracksuit' ||
+              appearance.topId === 'top_cyber_weave' ||
+              appearance.topId === 'top_royal_suit';
+            const isPauldronTop =
+              appearance.topId === 'top_frost_lamellar' ||
+              appearance.topId === 'top_starforge_cuirass' ||
+              appearance.topId === 'top_vanguard_armor';
             const isRoyalGlove = appearance.topId === 'top_royal_suit';
+            const isGiSleeve =
+              appearance.topId === 'top_dojo_gi' ||
+              appearance.topId === 'top_weighted_gi' ||
+              appearance.topId === 'top_veridian_tunic';
             const armFill = isLongSleeve
               ? topPal.primary
               : appearance.topId === 'top_royal_suit'
                 ? '#1d4ed8'
-                : appearance.topId === 'top_vanguard_armor'
-                  ? skin
-                  : skin;
+                : skin;
             const armShadow = shadeHex(armFill, -22);
             const hasWristband =
-              appearance.topId === 'top_dojo_gi' ||
-              appearance.topId === 'top_weighted_gi' ||
+              isGiSleeve ||
+              appearance.topId === 'top_primal_gi' ||
+              appearance.topId === 'top_sparring_harness' ||
               appearance.bootsId === 'boot_wrist_wraps';
             const wbColor =
               appearance.bootsId === 'boot_wrist_wraps'
                 ? '#f1f5f9'
                 : appearance.topId === 'top_weighted_gi'
                   ? '#dc2626'
-                  : '#1e3a8a';
+                  : appearance.topId === 'top_primal_gi'
+                    ? '#78350f'
+                    : appearance.topId === 'top_veridian_tunic'
+                      ? '#d1fae5'
+                      : '#1e3a8a';
+
+            const shoulderFill = isLongSleeve ? topPal.primary : skin;
+            const armInk = isLongSleeve ? INK : bodyInk;
+
+            const elbowBumpX = el.x + (isLeft ? -spec.forearmR * 0.72 : spec.forearmR * 0.72);
+            const elbowBumpR = spec.forearmR * 0.38;
 
             return (
               <g key={side}>
-                {/* Deltoid cap */}
-                <circle
-                  cx={sh.x}
-                  cy={sh.y}
-                  r={spec.deltR}
-                  fill={isLongSleeve || appearance.topId === 'top_royal_suit' ? topPal.primary : skin}
-                  stroke={INK}
-                  strokeWidth={3}
-                />
-                {/* Upper arm */}
-                <path d={upper.hull} fill={armFill} stroke={INK} strokeWidth={3} strokeLinejoin="round" />
+                {/* Seamless Arm Ink Outline Pass (eliminates elbow/shoulder seam lines) */}
+                <circle cx={sh.x} cy={sh.y} r={spec.deltR} fill={armInk} stroke={armInk} strokeWidth={6} />
+                <path d={upper.hull} fill={armInk} stroke={armInk} strokeWidth={6} strokeLinejoin="round" />
+                <path d={fore.hull} fill={armInk} stroke={armInk} strokeWidth={6} strokeLinejoin="round" />
+                <circle cx={elbowBumpX} cy={el.y} r={elbowBumpR} fill={armInk} stroke={armInk} strokeWidth={6} />
+
+                {/* Seamless Arm Fill Pass */}
+                <circle cx={sh.x} cy={sh.y} r={spec.deltR} fill={shoulderFill} stroke="none" />
+                <path d={upper.hull} fill={armFill} stroke="none" />
+                <path d={fore.hull} fill={armFill} stroke="none" />
+                <circle cx={elbowBumpX} cy={el.y} r={elbowBumpR} fill={armFill} stroke="none" />
                 <path d={upper.shadow} fill={armShadow} opacity={0.7} />
-                {/* Forearm */}
-                <path d={fore.hull} fill={armFill} stroke={INK} strokeWidth={3} strokeLinejoin="round" />
                 <path d={fore.shadow} fill={armShadow} opacity={0.7} />
 
-                {/* Muscle definition creases on Tier 3+ */}
-                {physiqueTier.tier >= 3 && !isLongSleeve && (
-                  <path
-                    d={`M ${sh.x + (isLeft ? -3 : 3)} ${sh.y + spec.deltR * 0.65} L ${sh.x + (isLeft ? -5 : 5)} ${sh.y + 22}`}
-                    stroke={INK}
-                    strokeWidth={1.6}
-                    opacity={0.58}
-                    strokeLinecap="round"
-                  />
-                )}
+                {/* Inner elbow crease connected to inner elbow outline, curving upward */}
+                <path
+                  d={`M ${el.x + (isLeft ? spec.forearmR * 1.04 : -spec.forearmR * 1.04)} ${el.y} Q ${el.x + (isLeft ? spec.forearmR * 0.55 : -spec.forearmR * 0.55)} ${el.y - 1.2} ${el.x + (isLeft ? 1 : -1)} ${el.y - 3}`}
+                  fill="none"
+                  stroke={INK}
+                  strokeWidth={2.5}
+                  strokeLinecap="round"
+                />
                 {/* Cyber panel lines on forearms */}
-                {lineage === 'cyber' && !isLongSleeve && (
+                {lineage === 'cyber' && (
                   <circle cx={wr.x + (isLeft ? -4 : 4)} cy={wr.y - 12} r={2.2} fill="#22d3ee" stroke={INK} strokeWidth={1.2} />
                 )}
 
-                {/* Short gi sleeve cuff */}
-                {(appearance.topId === 'top_dojo_gi' || appearance.topId === 'top_weighted_gi') && (
+                {/* Short gi sleeve cuff (aligned perpendicular to upper arm) */}
+                {isGiSleeve && (
                   <path
-                    d={`M ${sh.x - spec.deltR * 0.9} ${sh.y - spec.deltR * 0.55} Q ${sh.x} ${sh.y - spec.deltR * 1.15} ${sh.x + spec.deltR * 0.9} ${sh.y - spec.deltR * 0.55} L ${sh.x + spec.deltR * 0.98} ${sh.y + 10} L ${sh.x - spec.deltR * 0.98} ${sh.y + 10} Z`}
+                    d={`M ${sh.x - spec.deltR - 4.5} ${sh.y - spec.deltR * 0.35} Q ${sh.x} ${sh.y - spec.deltR * 2.2 - 3} ${sh.x + spec.deltR + 4.5} ${sh.y - spec.deltR * 0.35} L ${sh.x + spec.deltR + 4.8} ${sh.y + spec.deltR + 4.2} L ${sh.x - spec.deltR - 4.8} ${sh.y + spec.deltR + 4.2} Z`}
+                    transform={`rotate(${((Math.atan2(el.y - sh.y, el.x - sh.x) * 180) / Math.PI - 90).toFixed(2)} ${sh.x} ${sh.y})`}
                     fill={topPal.primary}
                     stroke={INK}
                     strokeWidth={2.7}
+                    strokeLinejoin="round"
                   />
                 )}
 
@@ -1779,6 +2347,66 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             );
           })}
 
+          <ActiveEquipmentLayer
+            equipmentId={activeEquipmentId}
+            layer="arms"
+            anchors={equipmentAnchors}
+            actionState={actionState}
+            uid={uid}
+          />
+
+          {/* Armored shoulder pauldrons (rendered in front of arms, anchored to lShoulder/rShoulder & deltR) */}
+          {(appearance.topId === 'top_frost_lamellar' || appearance.topId === 'top_starforge_cuirass') && (
+            <g>
+              <path
+                d={`M ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x - spec.deltR - 9} ${lShoulder.y - spec.deltR - 9} ${lShoulder.x + spec.deltR * 0.35} ${lShoulder.y - spec.deltR - 5.5} L ${CX - shX * 0.44} ${lShoulder.y - spec.deltR - 2} L ${CX - shX * 0.5} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x} ${lShoulder.y + spec.deltR + 6} ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Z`}
+                fill={topPal.primary}
+                stroke={INK}
+                strokeWidth={2.6}
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x + spec.deltR + 9} ${rShoulder.y - spec.deltR - 9} ${rShoulder.x - spec.deltR * 0.35} ${rShoulder.y - spec.deltR - 5.5} L ${CX + shX * 0.44} ${rShoulder.y - spec.deltR - 2} L ${CX + shX * 0.5} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x} ${rShoulder.y + spec.deltR + 6} ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Z`}
+                fill={topShadow}
+                stroke={INK}
+                strokeWidth={2.6}
+                strokeLinejoin="round"
+              />
+            </g>
+          )}
+          {appearance.topId === 'top_vanguard_armor' && (
+            <g>
+              <path
+                d={`M ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x - spec.deltR - 8} ${lShoulder.y - spec.deltR - 8} ${lShoulder.x + spec.deltR * 0.45} ${lShoulder.y - spec.deltR - 6} L ${CX - shX * 0.42} ${lShoulder.y - spec.deltR - 2} L ${CX - shX * 0.44} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x} ${lShoulder.y + spec.deltR + 6} ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Z`}
+                fill={topPal.primary}
+                stroke={INK}
+                strokeWidth={2.8}
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x + spec.deltR + 8} ${rShoulder.y - spec.deltR - 8} ${rShoulder.x - spec.deltR * 0.45} ${rShoulder.y - spec.deltR - 6} L ${CX + shX * 0.42} ${rShoulder.y - spec.deltR - 2} L ${CX + shX * 0.44} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x} ${rShoulder.y + spec.deltR + 6} ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Z`}
+                fill="#cbd5e1"
+                stroke={INK}
+                strokeWidth={2.8}
+                strokeLinejoin="round"
+              />
+              <path
+                d={`M ${lShoulder.x - spec.deltR - 2} ${lShoulder.y + spec.deltR - 1} Q ${lShoulder.x - spec.deltR} ${lShoulder.y - spec.deltR - 2} ${lShoulder.x + spec.deltR * 0.45} ${lShoulder.y - spec.deltR - 4}`}
+                stroke={topPal.accent}
+                strokeWidth={3.2}
+                strokeLinecap="round"
+                fill="none"
+              />
+              <path
+                d={`M ${rShoulder.x + spec.deltR + 2} ${rShoulder.y + spec.deltR - 1} Q ${rShoulder.x + spec.deltR} ${rShoulder.y - spec.deltR - 2} ${rShoulder.x - spec.deltR * 0.45} ${rShoulder.y - spec.deltR - 4}`}
+                stroke={topPal.accent}
+                strokeWidth={3.2}
+                strokeLinecap="round"
+                fill="none"
+              />
+            </g>
+          )}
+
           {/* Weighted Cape Shoulder Mantle Collar */}
           {appearance.accessoryId === 'acc_weighted_cape' && (
             <path
@@ -1794,9 +2422,6 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
               HEAD, FACE, HAIR & ACCESSORIES
              ========================= */}
           <g transform={headTransform}>
-            {/* Back hair layer behind head */}
-            {renderBackHair(appearance.hairStyle, hairColor, hairShadow, hairHi)}
-
             {/* Halo hovering behind/above crown */}
             {appearance.accessoryId === 'acc_halo' && (
               <g>
@@ -1835,14 +2460,14 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             {lineage === 'veridian' ? (
               <g>
                 <path
-                  d={`M ${CX - spec.faceW} 81 L ${CX - spec.faceW - 14} 70 L ${CX - spec.faceW - 6} 88 Z`}
+                  d={`M ${CX - spec.faceW + 1} 76 L ${CX - spec.faceW - 13} 62 L ${CX - spec.faceW - 7} 85 L ${CX - spec.faceW + 2.5} 87 Z`}
                   fill={skin}
                   stroke={INK}
                   strokeWidth={2.5}
                   strokeLinejoin="round"
                 />
                 <path
-                  d={`M ${CX + spec.faceW} 81 L ${CX + spec.faceW + 14} 70 L ${CX + spec.faceW + 6} 88 Z`}
+                  d={`M ${CX + spec.faceW - 1} 76 L ${CX + spec.faceW + 13} 62 L ${CX + spec.faceW + 7} 85 L ${CX + spec.faceW - 2.5} 87 Z`}
                   fill={skinShadow}
                   stroke={INK}
                   strokeWidth={2.5}
@@ -1856,22 +2481,51 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
               </g>
             )}
 
-            {/* Sculpted Anime Head / Jaw Silhouette */}
-            <path
-              d={`M ${CX - spec.faceW} 71 Q ${CX - spec.faceW} 53 ${CX} 53 Q ${CX + spec.faceW} 53 ${CX + spec.faceW} 71 L ${CX + spec.faceW - 1} 88 L ${CX + 5} ${spec.jawY - 1} Q ${CX} ${spec.jawY + 2} ${CX - 5} ${spec.jawY - 1} L ${CX - spec.faceW + 1} 88 Z`}
-              fill={skin}
-              stroke={INK}
-              strokeWidth={2.9}
-              strokeLinejoin="round"
-            />
+            {/* Sculpted Lineage-Specific Head / Jaw Silhouette */}
+            {lineage === 'primal' && (
+              <path
+                d={`M ${CX - spec.faceW} 70 Q ${CX - spec.faceW} 53 ${CX} 53 Q ${CX + spec.faceW} 53 ${CX + spec.faceW} 70 L ${CX + spec.faceW} 89 L ${CX + 9} ${spec.jawY - 1} L ${CX - 9} ${spec.jawY - 1} L ${CX - spec.faceW} 89 Z`}
+                fill={skin}
+                stroke={INK}
+                strokeWidth={2.9}
+                strokeLinejoin="round"
+              />
+            )}
+            {lineage === 'cyber' && (
+              <path
+                d={`M ${CX - spec.faceW} 68 L ${CX - spec.faceW * 0.72} 53 L ${CX + spec.faceW * 0.72} 53 L ${CX + spec.faceW} 68 L ${CX + spec.faceW - 2} 86 L ${CX + 4} ${spec.jawY} L ${CX - 4} ${spec.jawY} L ${CX - spec.faceW + 2} 86 Z`}
+                fill={skin}
+                stroke={INK}
+                strokeWidth={2.9}
+                strokeLinejoin="round"
+              />
+            )}
+            {lineage === 'veridian' && (
+              <path
+                d={`M ${CX - spec.faceW} 72 Q ${CX - spec.faceW} 52 ${CX} 52 Q ${CX + spec.faceW} 52 ${CX + spec.faceW} 72 L ${CX + spec.faceW - 2} 86 L ${CX + 5} ${spec.jawY - 1.5} L ${CX} ${spec.jawY + 2} L ${CX - 5} ${spec.jawY - 1.5} L ${CX - spec.faceW + 2} 86 Z`}
+                fill={skin}
+                stroke={INK}
+                strokeWidth={2.9}
+                strokeLinejoin="round"
+              />
+            )}
+            {lineage === 'frost' && (
+              <path
+                d={`M ${CX - spec.faceW} 70 Q ${CX - spec.faceW} 52 ${CX} 52 Q ${CX + spec.faceW} 52 ${CX + spec.faceW} 70 L ${CX + spec.faceW - 3} 86 L ${CX + 6} ${spec.jawY} Q ${CX} ${spec.jawY + 2} ${CX - 6} ${spec.jawY} L ${CX - spec.faceW + 3} 86 Z`}
+                fill={skin}
+                stroke={INK}
+                strokeWidth={2.9}
+                strokeLinejoin="round"
+              />
+            )}
             {/* Cheek / jaw right-side cel shadow */}
             <path
-              d={`M ${CX + 4} 54 Q ${CX + spec.faceW} 55 ${CX + spec.faceW} 72 L ${CX + spec.faceW - 1} 88 L ${CX + 4} ${spec.jawY} Q ${CX + 10} 86 ${CX + 8} 68 Z`}
+              d={`M ${CX + 4} 54 Q ${CX + spec.faceW} 55 ${CX + spec.faceW} 72 L ${CX + spec.faceW - 2} 88 L ${CX + 4} ${spec.jawY} Q ${CX + 10} 86 ${CX + 8} 68 Z`}
               fill={skinShadow}
               opacity={0.42}
             />
 
-            {/* Frost Bio-Crown Dome Plate & Side Crest Ridges */}
+            {/* Frost Smooth Forehead Bio-Gem Dome (old hardcoded side horn ridges removed) */}
             {lineage === 'frost' && (
               <g>
                 <path
@@ -1889,55 +2543,6 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                   strokeWidth={2.1}
                 />
                 <ellipse cx={CX - 3} cy={58} rx={4} ry={2} fill="#ffffff" opacity={0.55} />
-                {/* Crown side horn ridges */}
-                <path
-                  d={`M ${CX - spec.faceW + 2} 66 L ${CX - spec.faceW - 7} 56 L ${CX - spec.faceW + 7} 57 Z`}
-                  fill={skinShadow}
-                  stroke={INK}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                />
-                <path
-                  d={`M ${CX + spec.faceW - 2} 66 L ${CX + spec.faceW + 7} 56 L ${CX + spec.faceW - 7} 57 Z`}
-                  fill={skinShadow}
-                  stroke={INK}
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                />
-              </g>
-            )}
-
-            {/* Veridian Curved Forehead Antennae */}
-            {lineage === 'veridian' && (
-              <g>
-                <path
-                  d={`M ${CX - 5} 62 Q ${CX - 14} 58 ${CX - 18} 72`}
-                  fill="none"
-                  stroke={INK}
-                  strokeWidth={4.8}
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${CX - 5} 62 Q ${CX - 14} 58 ${CX - 18} 72`}
-                  fill="none"
-                  stroke={skin}
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${CX + 5} 62 Q ${CX + 14} 58 ${CX + 18} 72`}
-                  fill="none"
-                  stroke={INK}
-                  strokeWidth={4.8}
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M ${CX + 5} 62 Q ${CX + 14} 58 ${CX + 18} 72`}
-                  fill="none"
-                  stroke={skin}
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                />
               </g>
             )}
 
@@ -1950,19 +2555,58 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             )}
 
             {/* Face features */}
-            {renderEyes(appearance.eyeStyle, eyeColor, isRusty, isRusty ? 2 : 0)}
+            {renderEyes(
+              appearance.eyeStyle,
+              eyeColor,
+              isRusty,
+              isRusty ? 2 : 0,
+              lineage,
+              lineage === 'veridian' ? skinHi : undefined,
+              lineage === 'veridian' ? skinShadow : undefined
+            )}
             {renderScars(appearance.scarStyle)}
 
-            {/* Sharp Anime Nose */}
-            <path
-              d={`M ${CX - 1} 85 L ${CX + 2} 90 L ${CX - 1.5} 90.5`}
-              fill="none"
-              stroke={INK}
-              strokeWidth={1.7}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            {/* Mouth */}
+            {/* Lineage-Distinct Nose */}
+            {lineage === 'cyber' ? (
+              <path
+                d={`M ${CX} 84.5 L ${CX + 2} 89.5 L ${CX - 1} 90`}
+                fill="none"
+                stroke={INK}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : lineage === 'veridian' ? (
+              <path
+                d={`M ${CX - 0.5} 85 Q ${CX + 1.5} 88.5 ${CX} 90.5`}
+                fill="none"
+                stroke={INK}
+                strokeWidth={1.6}
+                strokeLinecap="round"
+              />
+            ) : lineage === 'frost' ? (
+              <g fill={INK} stroke={INK} strokeLinecap="round">
+                <path
+                  d={`M ${CX} 85.2 L ${CX} 88.8`}
+                  fill="none"
+                  strokeWidth={1.3}
+                  opacity={0.75}
+                />
+                <circle cx={CX - 1.6} cy={89.8} r={0.75} stroke="none" />
+                <circle cx={CX + 1.6} cy={89.8} r={0.75} stroke="none" />
+              </g>
+            ) : (
+              <path
+                d={`M ${CX - 1} 85 L ${CX + 2.5} 90 L ${CX - 1.5} 90.5`}
+                fill="none"
+                stroke={INK}
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+
+            {/* Lineage-Distinct Mouth */}
             {isRusty ? (
               <path
                 d={`M ${CX - 5} 96.5 Q ${CX} 94.5 ${CX + 5} 96.5`}
@@ -1971,19 +2615,68 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                 strokeWidth={1.8}
                 strokeLinecap="round"
               />
-            ) : (
+            ) : actionState === 'attack' || actionState === 'beam' ? (
               <path
-                d={
-                  actionState === 'attack' || actionState === 'beam'
-                    ? `M ${CX - 5.5} 94.5 L ${CX + 5.5} 94.5 L ${CX + 4} 99 L ${CX - 4} 99 Z`
-                    : `M ${CX - 5} 95.5 Q ${CX + 1} 96.5 ${CX + 5.5} 94.8`
-                }
-                fill={actionState === 'attack' || actionState === 'beam' ? '#f8fafc' : 'none'}
+                d={`M ${CX - 5.5} 94.5 L ${CX + 5.5} 94.5 L ${CX + 4} 99 L ${CX - 4} 99 Z`}
+                fill="#f8fafc"
                 stroke={INK}
                 strokeWidth={1.8}
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
+            ) : lineage === 'cyber' ? (
+              <path
+                d={`M ${CX - 3.8} 96 L ${CX - 2.4} 95.3 L ${CX + 2.4} 95.3 L ${CX + 3.8} 96`}
+                fill="none"
+                stroke={INK}
+                strokeWidth={1.7}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : lineage === 'veridian' ? (
+              <path
+                d={`M ${CX - 4.5} 95.5 Q ${CX} 96.6 ${CX + 4.5} 95.5`}
+                fill="none"
+                stroke={INK}
+                strokeWidth={1.7}
+                strokeLinecap="round"
+              />
+            ) : lineage === 'frost' ? (
+              <g>
+                <path
+                  d={`M ${CX - 5.2} 95.8 L ${CX + 0.5} 95.8 Q ${CX + 3.5} 95.8 ${CX + 5.5} 93.8`}
+                  fill="none"
+                  stroke={INK}
+                  strokeWidth={1.7}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={`M ${CX - 1.5} 98 Q ${CX} 98.4 ${CX + 1.5} 98`}
+                  fill="none"
+                  stroke={skinShadow}
+                  strokeWidth={1.1}
+                  strokeLinecap="round"
+                />
+              </g>
+            ) : (
+              <g>
+                <path
+                  d={`M ${CX - 5.5} 95.8 Q ${CX} 97.2 ${CX + 6} 94.2`}
+                  fill="none"
+                  stroke={INK}
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d={`M ${CX - 1.5} 98.5 L ${CX + 1.5} 98.5`}
+                  fill="none"
+                  stroke={skinShadow}
+                  strokeWidth={1.2}
+                  strokeLinecap="round"
+                />
+              </g>
             )}
 
             {/* Rusty Anime Sweat Drop */}
@@ -1999,18 +2692,22 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
               </g>
             )}
 
-            {/* Front Hair / Crown */}
-            {renderFrontHair(
-              appearance.hairStyle,
-              hairColor,
-              hairShadow,
-              hairHi,
-              skinHi,
-              isTransformed && activeForm.index >= 2
-            )}
+            {/* Front Hair / Veridian Antennae / Frost Horns */}
+            {lineage === 'veridian'
+              ? renderVeridianAntennae(appearance.hairStyle, skin, skinShadow, skinHi)
+              : lineage === 'frost'
+              ? renderFrostHorns(appearance.hairStyle)
+              : renderFrontHair(
+                  appearance.hairStyle,
+                  hairColor,
+                  hairShadow,
+                  hairHi,
+                  skinHi,
+                  isTransformed && activeForm.index >= 2
+                )}
 
             {/* Headband Accessory */}
-            {appearance.accessoryId === 'acc_headband' && (
+            {(appearance.accessoryId === 'acc_headband' || appearance.accessoryId === 'acc_dojo_wrap') && (
               <g>
                 {/* Flowing wind tails on left */}
                 <path
@@ -2099,6 +2796,13 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                 />
               </g>
             )}
+            <ActiveEquipmentLayer
+              equipmentId={activeEquipmentId}
+              layer="head"
+              anchors={equipmentAnchors}
+              actionState={actionState}
+              uid={uid}
+            />
           </g>
         </g>
 

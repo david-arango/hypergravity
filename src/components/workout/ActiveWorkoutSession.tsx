@@ -20,7 +20,7 @@ import {
   FighterProfile,
   LoggedExercise,
   SetTag,
-  StatAffinity,
+  ExerciseModality,
   WorkoutSession,
 } from '../../types/game';
 import {
@@ -30,11 +30,15 @@ import {
   getLastExerciseSessionMeta,
 } from '../../data/exerciseLibrary';
 import {
+  estimateOneRepMax,
   formatDistance,
+  formatModalityLabel,
   formatWeight,
+  getHistoricalExercisePRs,
   toDistanceMiles,
   toWeightLbs,
 } from '../../utils/progressionMath';
+import { evaluateLiveSessionGate } from '../../utils/workoutHydration';
 import { playRestCompleteChime, playSetPulse } from '../../utils/audioSynth';
 
 interface ActiveWorkoutSessionProps {
@@ -179,7 +183,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
   const [customName, setCustomName] = useState('');
   const [customFormat, setCustomFormat] = useState<ExerciseFormat>('weighted');
   const [customCategory, setCustomCategory] = useState<ExerciseCatalogItem['category']>('Chest');
-  const [customAffinity, setCustomAffinity] = useState<StatAffinity>('str');
+  const [customModality, setCustomModality] = useState<ExerciseModality>('weighted');
+  const [customIsLeg, setCustomIsLeg] = useState<boolean>(false);
 
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmLightFinish, setConfirmLightFinish] = useState(false);
@@ -262,29 +267,44 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
     setRestCompleteFlash(false);
   };
 
+  const historicalPRs = useMemo(
+    () => getHistoricalExercisePRs(pastWorkouts),
+    [pastWorkouts]
+  );
+
   const liveProgress = useMemo(() => {
-    let workingSets = 0;
-    let cardioMinutes = 0;
+    let hasAnyPr = false;
     let totalCompletedSets = 0;
     for (const ex of exercises) {
+      const prev = historicalPRs[ex.exerciseId];
       for (const s of ex.sets) {
         if (!s.completed) continue;
         totalCompletedSets += 1;
-        if (s.tag === 'warmup') continue;
-        if (ex.format === 'cardio') {
-          cardioMinutes += Math.max(0, s.durationSec / 60);
-        } else if (ex.format === 'timed') {
-          workingSets += 1;
-          cardioMinutes += Math.max(0, s.durationSec / 60);
-        } else {
-          workingSets += 1;
+        if (s.tag === 'warmup' || !prev) continue;
+        if (ex.modality === 'weighted' && s.weightLbs > 0 && s.reps > 0 && prev.best1RM > 0) {
+          if (estimateOneRepMax(s.weightLbs, s.reps) > prev.best1RM) hasAnyPr = true;
+        } else if (
+          (ex.modality === 'cardio_distance' || ex.modality === 'cardio_timed') &&
+          ((s.distanceMiles > prev.bestDistanceMiles && prev.bestDistanceMiles > 0) ||
+            (s.durationSec > prev.bestDurationSec && prev.bestDurationSec > 0))
+        ) {
+          hasAnyPr = true;
+        } else if (
+          (ex.modality === 'static_hold' ||
+            ex.modality === 'weighted_hold' ||
+            ex.modality === 'mobility_yoga') &&
+          s.durationSec > prev.bestDurationSec &&
+          prev.bestDurationSec > 0
+        ) {
+          hasAnyPr = true;
+        } else if (s.reps > prev.bestReps && prev.bestReps > 0) {
+          hasAnyPr = true;
         }
       }
     }
-    const roundedCardio = Math.round(cardioMinutes * 10) / 10;
-    const isValid = workingSets >= 3 || roundedCardio >= 15;
-    return { workingSets, cardioMinutes: roundedCardio, totalCompletedSets, isValid };
-  }, [exercises]);
+    const gate = evaluateLiveSessionGate({ exercises, elapsedSec, hasAnyPr });
+    return { ...gate, totalCompletedSets, hasAnyPr };
+  }, [exercises, elapsedSec, historicalPRs]);
 
   const prevMetaByExercise = useMemo(() => {
     const map: Record<string, ReturnType<typeof getLastExerciseSessionMeta>> = {};
@@ -345,8 +365,11 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
     if (nextCompleted) {
       triggerPulse(targetSet.id);
       playSetPulse(fighter.soundMuted);
-      const restSec = DEFAULT_REST_BY_ID[ex.exerciseId] ?? (ex.format === 'timed' ? 45 : 90);
-      startRestTimer(restSec);
+      const restSec =
+        typeof ex.restSeconds === 'number' && Number.isFinite(ex.restSeconds) && ex.restSeconds >= 0
+          ? ex.restSeconds
+          : DEFAULT_REST_BY_ID[ex.exerciseId] ?? (ex.format === 'timed' ? 45 : 90);
+      if (restSec > 0) startRestTimer(restSec);
     }
   };
 
@@ -396,7 +419,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
     name: string;
     category: string;
     format: ExerciseFormat;
-    statAffinity: StatAffinity;
+    modality: ExerciseModality;
+    isLegExercise: boolean;
     defaultReps: number;
     defaultDurationSec: number;
     defaultDistanceMiles: number;
@@ -421,7 +445,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       name: meta.name,
       category: meta.category,
       format: meta.format,
-      statAffinity: meta.statAffinity,
+      modality: meta.modality,
+      isLegExercise: meta.isLegExercise,
       sets,
     };
     onUpdateDraft([...exercises, newEx]);
@@ -436,7 +461,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       name: item.name,
       category: item.category,
       format: item.format,
-      statAffinity: item.statAffinity,
+      modality: item.modality,
+      isLegExercise: item.isLegExercise,
       defaultReps: item.defaultReps,
       defaultDurationSec: item.defaultDurationSec,
       defaultDistanceMiles: item.defaultDistanceMiles,
@@ -452,7 +478,8 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
       name: trimmed.slice(0, 50),
       category: customCategory,
       format: customFormat,
-      statAffinity: customAffinity,
+      modality: customModality,
+      isLegExercise: customIsLeg || customCategory === 'Legs',
       defaultReps: customFormat === 'weighted' || customFormat === 'bodyweight' ? 10 : 0,
       defaultDurationSec: customFormat === 'timed' ? 60 : customFormat === 'cardio' ? 1200 : 0,
       defaultDistanceMiles: customFormat === 'cardio' ? 2 : 0,
@@ -526,17 +553,22 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
               </span>
             </div>
             <div className="hg-row-wrap" style={{ gap: 5, marginTop: 4 }}>
-              {liveProgress.isValid ? (
+              {liveProgress.prPromoted ? (
+                <span className="hg-badge hg-badge-amber">
+                  <Sparkles size={11} /> PR Auto-Promotion Ready
+                </span>
+              ) : liveProgress.isValid ? (
                 <span className="hg-badge hg-badge-emerald">
-                  <CheckCircle2 size={11} /> Valid ({liveProgress.workingSets} sets
-                  {liveProgress.cardioMinutes > 0 ? ` · ${liveProgress.cardioMinutes}m` : ''})
+                  <CheckCircle2 size={11} /> Qualified ({liveProgress.workingSets} sets
+                  {liveProgress.cardioMinutes > 0 ? ` · ${liveProgress.cardioMinutes}m cardio` : ''}
+                  {liveProgress.mobilityMinutes > 0 ? ` · ${liveProgress.mobilityMinutes}m mob` : ''}
+                  {liveProgress.passesMixedGate && !liveProgress.passesSingleModality ? ' · 15m mixed' : ''})
                 </span>
               ) : (
-                <span className="hg-badge hg-badge-amber">
-                  {liveProgress.workingSets}/3 working sets
-                  {liveProgress.cardioMinutes > 0
-                    ? ` · ${Math.floor(liveProgress.cardioMinutes)}/15m cardio`
-                    : ''}
+                <span className="hg-badge hg-badge-red">
+                  No XP/BP · {liveProgress.workingSets}/3 sets · {Math.floor(elapsedSec / 60)}/15m mixed
+                  {liveProgress.cardioMinutes > 0 ? ` · ${liveProgress.cardioMinutes}/10m cardio` : ''}
+                  {liveProgress.mobilityMinutes > 0 ? ` · ${liveProgress.mobilityMinutes}/10m mob` : ''}
                 </span>
               )}
             </div>
@@ -603,7 +635,7 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
             }}
           >
             <span className="hg-text-xs" style={{ color: '#fde68a' }}>
-              Under <strong>3 working sets</strong> or <strong>15m cardio</strong> — reduced XP/Zeni and Rust stays active.
+              Below session gate (3 sets, 10m/1km cardio, 10m mobility, 15m mixed, or 1 PR) — logs as <strong>No XP/BP</strong> and Rust timer stays active.
             </span>
             <button
               type="button"
@@ -681,13 +713,25 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                 </select>
                 <select
                   className="hg-select"
-                  value={customAffinity}
-                  onChange={(e) => setCustomAffinity(e.target.value as StatAffinity)}
+                  value={customModality}
+                  onChange={(e) => setCustomModality(e.target.value as ExerciseModality)}
                 >
-                  <option value="str">STR Affinity</option>
-                  <option value="spd">SPD Affinity</option>
-                  <option value="ki">KI Affinity</option>
+                  <option value="weighted">Weighted</option>
+                  <option value="bodyweight">Bodyweight</option>
+                  <option value="static_hold">Static Hold</option>
+                  <option value="weighted_hold">Weighted Hold</option>
+                  <option value="cardio_distance">Cardio (Dist)</option>
+                  <option value="cardio_timed">Cardio (Timed)</option>
+                  <option value="mobility_yoga">Mobility / Yoga</option>
                 </select>
+                <label className="hg-row hg-text-xs" style={{ gap: 6, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={customIsLeg}
+                    onChange={(e) => setCustomIsLeg(e.target.checked)}
+                  />
+                  Leg Exercise (+50% SPD)
+                </label>
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button
@@ -837,16 +881,9 @@ export const ActiveWorkoutSession: React.FC<ActiveWorkoutSessionProps> = ({
                     <h2 className="font-display" style={{ fontSize: '1.06rem', fontWeight: 700 }}>
                       {ex.name}
                     </h2>
-                    <span
-                      className={`hg-badge ${
-                        ex.statAffinity === 'str'
-                          ? 'hg-badge-amber'
-                          : ex.statAffinity === 'spd'
-                          ? 'hg-badge-cyan'
-                          : 'hg-badge-emerald'
-                      }`}
-                    >
-                      {ex.statAffinity}
+                    <span className="hg-badge hg-badge-cyan">
+                      {formatModalityLabel(ex.modality)}
+                      {ex.isLegExercise ? ' · LEG' : ''}
                     </span>
                   </div>
                   <div className="font-mono hg-text-xs hg-muted" style={{ marginTop: 2 }}>

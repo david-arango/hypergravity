@@ -1,11 +1,28 @@
-export type LineageId = 'primal' | 'terran' | 'veridian' | 'cyber' | 'frost';
+import {
+  ActiveBattleState,
+  AttributeKey,
+  AttributeSet,
+  AttributeValues,
+  CapsuleShopSnapshot,
+  EncounterSlot,
+  EnemyArchetype,
+  EnemyTier,
+  ExerciseModality,
+  ItemRarity,
+  TacticalModifierId,
+  V2LineageId,
+  WeeklyGoalBoardState,
+} from './rpgV2';
+
+export * from './rpgV2';
+
+export type LineageId = V2LineageId;
 
 export type BodyFrame = 'masc' | 'fem';
 export type UnitWeight = 'lbs' | 'kg';
 export type UnitDistance = 'mi' | 'km';
 export type SetTag = 'warmup' | 'working' | 'drop' | 'failure';
 export type ExerciseFormat = 'weighted' | 'bodyweight' | 'timed' | 'cardio';
-export type StatAffinity = 'str' | 'spd' | 'ki';
 export type RoutineCategory =
   | 'push'
   | 'pull'
@@ -30,17 +47,12 @@ export interface FighterAppearance {
   bootsId: string;
   accessoryId: string;
   auraColor: string;
+  auraPresetId: string;
   scouterColor: string;
 }
 
-export interface FighterStats {
-  str: number;
-  spd: number;
-  ki: number;
-  maxHp: number;
-}
-
 export interface FighterProfile {
+  schemaVersion: 2;
   uid: string;
   name: string;
   lineage: LineageId;
@@ -49,20 +61,33 @@ export interface FighterProfile {
   currentXp: number;
   totalXpEarned: number;
   peakLevel: number;
+  /** Cosmetic DBZ Scouter flavor readout only; mechanical PL is `level`. */
   powerLevel: number;
-  stats: FighterStats;
+  attributes: AttributeSet;
+  activeEquipmentId: string | null;
+  unlockedEquipment: string[];
+  unlockedScars: string[];
+  unlockedAuras: string[];
   battlePoints: number;
   zeni: number;
   recoveryBeans: number;
   weeklyTarget: number;
+  pendingWeeklyTarget: number | null;
+  streakActive: boolean;
   streakWeeks: number;
   workoutsThisWeek: number;
   currentWeekKey: string;
-  bpWorkoutsToday: number;
+  cardioXpToday: number;
+  mobilityXpToday: number;
   workingSetsToday: number;
   lastWorkoutDayKey: string;
   zenkaiActive: boolean;
   activeFormIndex: number;
+  prSurgeStacks: number;
+  weeklyBoard: WeeklyGoalBoardState;
+  activeEncounters: EncounterSlot[];
+  capsuleShop: CapsuleShopSnapshot | null;
+  activeBattle: ActiveBattleState | null;
   equippedMoves: string[];
   unlockedCosmetics: string[];
   unlockedMoves: string[];
@@ -72,6 +97,7 @@ export interface FighterProfile {
   soundMuted: boolean;
   lastWorkoutAtMs: number;
   decayAppliedAtMs: number;
+  decayTicksApplied: number;
   decayFreezeUntilMs: number;
   createdAt: string;
   updatedAt: string;
@@ -83,12 +109,21 @@ export interface LineageDefinition {
   shortName: string;
   homageLabel: string;
   tagline: string;
+  silhouetteNote: string;
+  buffAttr: AttributeKey;
+  nerfAttr: AttributeKey;
   perkName: string;
   perkDescription: string;
+  starterTechniqueId: string;
   defaultSkin: string;
-  skinOptions: string[];
+  skinOptions: { name: string; hex: string }[];
+  eyeOptions: { name: string; hex: string }[];
+  hairStyleIds: string[];
+  starterOutfit: { topId: string; bottomId: string; bootsId: string };
   defaultHairColor: string;
+  defaultEyeColor: string;
   defaultAura: string;
+  defaultAuraPresetId: string;
   baseGraceHours: number;
   namedForms: {
     level: number;
@@ -120,19 +155,21 @@ export interface TransformationForm {
   eyeColor: string | null;
   powerMult: number;
   lightning: boolean;
-  overdriveGrade: number; // 0 for Base/named, 1+ for infinite Ascended Grades
+  overdriveGrade: number; // 0 for Base/named, 1+ for infinite Overdrive Grades
 }
 
 export interface DecayStateEvaluation {
-  status: 'active' | 'frozen' | 'warning' | 'early_decay' | 'heavy_decay';
+  status: 'active' | 'frozen' | 'warning' | 'decaying';
   isRusty: boolean;
   hoursIdle: number;
   graceHours: number;
+  decayCadenceHours: number;
   hoursUntilDecay: number;
-  xpDrained: number;
+  freezeStacksActive: number;
   levelsLost: number;
   streakReset: boolean;
   missedWeeklyGoal: boolean;
+  weekRolledOver: boolean;
   formDroppedToBase: boolean;
   updatedFighter: FighterProfile;
   summaryText: string;
@@ -154,7 +191,9 @@ export interface LoggedExercise {
   name: string;
   category: string;
   format: ExerciseFormat;
-  statAffinity: StatAffinity;
+  modality: ExerciseModality;
+  isLegExercise: boolean;
+  restSeconds?: number;
   sets: ExerciseSetLog[];
   notes?: string;
 }
@@ -166,6 +205,7 @@ export interface WorkoutPRHighlight {
   previousValue: number;
   newValue: number;
   label: string;
+  xpBonus?: number;
 }
 
 export interface WorkoutSession {
@@ -175,12 +215,14 @@ export interface WorkoutSession {
   durationSec: number;
   workingSetsCount: number;
   cardioMinutes: number;
+  mobilityMinutes: number;
   totalVolumeLbs: number;
   prCount: number;
   isValidSession: boolean;
+  prPromoted: boolean;
   xpEarned: number;
+  attributeXpGains: AttributeValues;
   bpEarned: number;
-  zeniEarned: number;
   streakMultiplier: number;
   zenkaiApplied: boolean;
   levelBefore: number;
@@ -197,7 +239,8 @@ export interface RoutineExerciseTemplate {
   name: string;
   category: string;
   format: ExerciseFormat;
-  statAffinity: StatAffinity;
+  modality: ExerciseModality;
+  isLegExercise: boolean;
   targetSets: number;
   targetReps: number;
   targetDurationSec: number;
@@ -220,15 +263,23 @@ export interface CustomRoutine {
 export interface BattleLog {
   id?: string;
   ownerId: string;
+  encounterType: 'saga' | 'procedural';
   bossId: string;
   bossName: string;
+  enemyTier?: EnemyTier;
+  isBandit?: boolean;
   isReplay: boolean;
-  outcome: 'victory' | 'defeat' | 'retreat';
+  outcome: 'victory' | 'defeat' | 'fled';
+  emboldenedRefund?: boolean;
   bpSpent: number;
   turnsTaken: number;
   zeniEarned: number;
+  zeniLost?: number;
+  salvageZeni?: number;
   droppedCosmeticId: string;
+  droppedEquipmentId?: string;
   droppedMoveId: string;
+  recoveryBeanAwarded?: boolean;
   fighterLevel: number;
   completedAtMs: number;
   createdAt: string;
@@ -236,20 +287,26 @@ export interface BattleLog {
 
 export interface WorkoutRewardCalculation {
   isValidSession: boolean;
+  prPromoted: boolean;
   workingSetsCount: number;
   cardioMinutes: number;
+  cardioKm: number;
+  mobilityMinutes: number;
   totalVolumeLbs: number;
   prHighlights: WorkoutPRHighlight[];
-  baseXp: number;
+  rawXpTotal: number;
+  floorScaled: boolean;
   prBonusXp: number;
+  attributeXpGains: AttributeValues;
+  attributeLevelsBefore: AttributeValues;
+  attributeLevelsAfter: AttributeValues;
+  newlyUnlockedTechIds: string[];
+  unlockedEncounter: EncounterSlot | null;
+  prStacksAdded: number;
   streakMultiplier: number;
-  zenkaiMultiplier: number;
+  zenkaiApplied: boolean;
   xpEarned: number;
   bpEarned: number;
-  bpCappedToday: boolean;
-  zeniEarned: number;
-  recoveryBeanAwarded: boolean;
-  statGains: FighterStats;
   levelBefore: number;
   levelAfter: number;
   xpIntoLevelAfter: number;
@@ -269,28 +326,13 @@ export interface CosmeticItem {
   slot: CosmeticSlot;
   name: string;
   description: string;
-  priceZeni: number; // 0 if starter or trophy
+  priceZeni: number; // 0 if starter or boss trophy
   source: 'starter' | 'shop' | 'boss';
+  lineageId?: LineageId;
   bossSourceId?: string;
   accentColor: string;
   secondaryColor?: string;
-  rarity: 'standard' | 'rare' | 'epic' | 'legendary';
-}
-
-export interface SignatureMove {
-  id: string;
-  name: string;
-  shortName: string;
-  description: string;
-  bpCost: number;
-  kiCost: number;
-  powerMultiplier: number;
-  hitCount: number;
-  beamColor: string;
-  beamCoreColor: string;
-  priceZeni: number;
-  source: 'starter' | 'shop' | 'boss';
-  bossSourceId?: string;
+  rarity: ItemRarity;
 }
 
 export interface ExerciseCatalogItem {
@@ -298,7 +340,8 @@ export interface ExerciseCatalogItem {
   name: string;
   category: 'Chest' | 'Back' | 'Shoulders' | 'Arms' | 'Legs' | 'Core' | 'Cardio' | 'Mobility';
   format: ExerciseFormat;
-  statAffinity: StatAffinity;
+  modality: ExerciseModality;
+  isLegExercise: boolean;
   equipment: string;
   defaultRestSec: number;
   defaultReps: number;
@@ -332,17 +375,18 @@ export interface SagaBoss {
   name: string;
   title: string;
   description: string;
+  archetype: EnemyArchetype;
   recommendedWorkouts: number;
-  recommendedBp: number;
   recommendedLevel: number;
+  minBpGate: number;
   powerLevelDisplay: number;
-  maxHp: number;
-  attack: number;
-  defense: number;
-  zeniReward: number;
-  replayZeniReward: number;
+  attributes: AttributeValues;
+  modifiers?: TacticalModifierId[];
+  roll1ZeniReward: number;
   droppedCosmeticId: string;
   droppedCosmeticName: string;
+  droppedEquipmentId: string;
+  droppedEquipmentName: string;
   droppedMoveId: string;
   droppedMoveName: string;
   themeColor: string;
@@ -350,4 +394,4 @@ export interface SagaBoss {
   intents: BossIntent[];
 }
 
-export type AppTab = 'deck' | 'gym' | 'sagas' | 'shop' | 'stats';
+export type AppTab = 'deck' | 'gym' | 'radar' | 'shop' | 'stats';

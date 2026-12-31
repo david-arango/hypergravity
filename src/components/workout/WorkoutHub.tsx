@@ -14,16 +14,17 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  AttributeKey,
   CustomRoutine,
   FighterProfile,
   RoutineCategory,
   RoutineExerciseTemplate,
-  StatAffinity,
   WorkoutSession,
 } from '../../types/game';
 import { STARTER_ROUTINES } from '../../data/exerciseLibrary';
-import { getDayKey, DAILY_BP_CAP } from '../../utils/progressionMath';
+import { BASE_WORKOUT_BP, getModalityAttributeSplit } from '../../utils/progressionMath';
 import { RoutineBuilderModal } from './RoutineBuilderModal';
+import { WeeklyGoalBoard } from './WeeklyGoalBoard';
 
 interface WorkoutHubProps {
   fighter: FighterProfile;
@@ -33,6 +34,7 @@ interface WorkoutHubProps {
   onStartFromTemplate: (name: string, exercises: RoutineExerciseTemplate[]) => void;
   onStartFreestyle: () => void;
   onResumeDraft: () => void;
+  onOpenRadar?: () => void;
   onSaveRoutine: (routine: {
     id?: string;
     name: string;
@@ -43,18 +45,22 @@ interface WorkoutHubProps {
   onDeleteRoutine: (routineId: string) => void;
 }
 
-const STAT_BADGE_MAP: Record<StatAffinity, { label: string; cls: string }> = {
+const STAT_BADGE_MAP: Record<AttributeKey, { label: string; cls: string }> = {
   str: { label: 'STR', cls: 'hg-badge-amber' },
   spd: { label: 'SPD', cls: 'hg-badge-cyan' },
+  end: { label: 'END', cls: 'hg-badge-muted' },
   ki: { label: 'KI', cls: 'hg-badge-emerald' },
 };
 
-function getStatFocusList(exercises: RoutineExerciseTemplate[]): StatAffinity[] {
-  const counts: Record<StatAffinity, number> = { str: 0, spd: 0, ki: 0 };
+function getStatFocusList(exercises: RoutineExerciseTemplate[]): AttributeKey[] {
+  const counts: Record<AttributeKey, number> = { str: 0, spd: 0, end: 0, ki: 0 };
   for (const ex of exercises) {
-    counts[ex.statAffinity] = (counts[ex.statAffinity] || 0) + ex.targetSets;
+    const split = getModalityAttributeSplit(ex.modality, ex.isLegExercise);
+    for (const [k, v] of Object.entries(split) as [AttributeKey, number][]) {
+      counts[k] = (counts[k] || 0) + ex.targetSets * v;
+    }
   }
-  return (Object.entries(counts) as [StatAffinity, number][])
+  return (Object.entries(counts) as [AttributeKey, number][])
     .filter(([, count]) => count > 0)
     .sort((a, b) => b[1] - a[1])
     .map(([key]) => key);
@@ -83,16 +89,13 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
   onStartFromTemplate,
   onStartFreestyle,
   onResumeDraft,
+  onOpenRadar,
   onSaveRoutine,
   onDeleteRoutine,
 }) => {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<CustomRoutine | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-
-  const todayKey = getDayKey(Date.now());
-  const bpUsedToday = fighter.lastWorkoutDayKey === todayKey ? fighter.bpWorkoutsToday : 0;
-  const bpRemainingToday = Math.max(0, DAILY_BP_CAP - bpUsedToday);
 
   const recentWorkouts = useMemo(() => {
     return [...pastWorkouts]
@@ -178,6 +181,9 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
         </div>
       )}
 
+      {/* Weekly Goal Board & Revealed Encounters */}
+      <WeeklyGoalBoard fighter={fighter} onOpenRadar={onOpenRadar} />
+
       {/* Header & Quick Actions */}
       <div className="hg-panel">
         <div className="hg-between" style={{ flexWrap: 'wrap', gap: 12 }}>
@@ -197,7 +203,7 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
           </div>
         </div>
 
-        {/* Compact Valid Session & BP Cap Bar */}
+        {/* Compact Valid Session & BP Bar */}
         <div
           style={{
             marginTop: 12,
@@ -215,17 +221,17 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
           <div className="hg-row" style={{ gap: 7 }}>
             <ShieldCheck size={15} style={{ color: 'var(--accent-emerald-bright)', flexShrink: 0 }} />
             <span className="hg-text-xs hg-secondary">
-              Valid session: <strong style={{ color: 'var(--accent-gold)' }}>3+ working sets</strong> or{' '}
-              <strong style={{ color: 'var(--accent-sky)' }}>15m+ cardio</strong> resets Rust & banks full XP/BP.
+              Valid session: <strong style={{ color: 'var(--accent-gold)' }}>3+ sets</strong>,{' '}
+              <strong style={{ color: 'var(--accent-sky)' }}>10m/1km cardio</strong>,{' '}
+              <strong style={{ color: 'var(--accent-emerald-bright)' }}>10m mobility</strong>,{' '}
+              <strong>15m mixed</strong>, or any PR.
             </span>
           </div>
           <span
-            className={`hg-badge ${
-              bpRemainingToday > 0 ? 'hg-badge-cyan' : 'hg-badge-amber'
-            }`}
-            title={`${bpRemainingToday} / ${DAILY_BP_CAP} Remaining Today`}
+            className="hg-badge hg-badge-cyan"
+            title="Every qualifying session earns 100 BP (125 BP with Streak or Zenkai)"
           >
-            Daily BP: {bpRemainingToday > 0 ? '∞' : '0'} Left
+            Workout BP: +{fighter.streakActive || fighter.zenkaiActive ? 125 : 100}
           </span>
         </div>
       </div>
@@ -502,7 +508,6 @@ export const WorkoutHub: React.FC<WorkoutHubProps> = ({
                 <div className="hg-row-wrap" style={{ gap: 5 }}>
                   <span className="hg-badge hg-badge-emerald">+{session.xpEarned} XP</span>
                   <span className="hg-badge hg-badge-cyan">+{session.bpEarned} BP</span>
-                  <span className="hg-badge hg-badge-amber">+{session.zeniEarned} Zeni</span>
                 </div>
               </div>
             ))}

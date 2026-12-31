@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentReference,
   onSnapshot,
   query,
   setDoc,
@@ -10,6 +11,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { chunkArray } from '../utils/characterReset';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import {
   BattleLog,
@@ -221,3 +223,48 @@ export async function createBattleLog(log: Omit<BattleLog, 'id'>): Promise<strin
     handleFirestoreError(err, OperationType.CREATE, COLLECTIONS.battles);
   }
 }
+
+export interface DeleteCharacterOptions {
+  wipeWorkoutHistory: boolean;
+}
+
+const FIRESTORE_DELETE_BATCH_SIZE = 450;
+
+async function commitDeleteRefsInChunks(refs: DocumentReference[]): Promise<void> {
+  const { writeBatch } = await import('firebase/firestore');
+  for (const chunk of chunkArray(refs, FIRESTORE_DELETE_BATCH_SIZE)) {
+    const batch = writeBatch(db);
+    chunk.forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+}
+
+export async function deleteCharacterData(
+  uid: string,
+  options: DeleteCharacterOptions
+): Promise<void> {
+  try {
+    const { getDocs } = await import('firebase/firestore');
+    const collectionsToWipe = options.wipeWorkoutHistory
+      ? ([COLLECTIONS.battles, COLLECTIONS.workouts, COLLECTIONS.routines] as const)
+      : ([COLLECTIONS.battles] as const);
+
+    const refsToDelete: DocumentReference[] = [];
+    for (const colName of collectionsToWipe) {
+      const snap = await getDocs(query(collection(db, colName), where('ownerId', '==', uid)));
+      snap.docs.forEach((d) => refsToDelete.push(d.ref));
+    }
+
+    // Delete the fighter profile last so live listeners do not unmount the modal mid-delete
+    // and partial failures leave the fighter intact for retry.
+    refsToDelete.push(doc(db, COLLECTIONS.fighters, uid));
+    await commitDeleteRefsInChunks(refsToDelete);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `delete-character/${uid}`);
+  }
+}
+
+export async function wipeLegacyUserData(uid: string): Promise<void> {
+  return deleteCharacterData(uid, { wipeWorkoutHistory: true });
+}
+
