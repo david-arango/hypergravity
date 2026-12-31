@@ -19,6 +19,7 @@ import {
   CombatResolutionSummary,
   DerivedCombatStats,
   EnemyArchetype,
+  EnemyModelVariant,
   EnemyTier,
   LoadoutValidationResult,
   SignatureTechnique,
@@ -178,7 +179,7 @@ export function getProceduralEnemyIntents(
     return [
       {
         type: 'barrage',
-        label: isBandit ? 'Quick-Draw Flurry' : 'Blitz Flurry',
+        label: isBandit ? 'Bandit Blitz' : 'Blitz Flurry',
         damageMultiplier: 1.12,
         telegraphText: isBandit
           ? 'Feints low and primes a rapid flurry of strikes.'
@@ -202,13 +203,13 @@ export function getProceduralEnemyIntents(
     return [
       {
         type: 'assault',
-        label: isBandit ? 'Raider Shove' : 'Iron Bash',
+        label: isBandit ? 'Bandit Bash' : 'Shield Bash',
         damageMultiplier: 0.96,
         telegraphText: 'Steps forward behind heavy plating.',
       },
       {
         type: 'fortify',
-        label: isBandit ? 'Scavenger Guard' : 'Bastion Brace',
+        label: isBandit ? 'Scavenger Guard' : 'Iron Guard',
         damageMultiplier: 0,
         guardBonus: 0.35,
         telegraphText: 'Locks into a defensive shell — prime chance to Charge or shatter guard.',
@@ -225,21 +226,21 @@ export function getProceduralEnemyIntents(
     return [
       {
         type: 'assault',
-        label: isBandit ? 'Flare Shot' : 'Ki Bolt',
+        label: isBandit ? 'Bandit Void Blast' : 'Void Blast',
         damageMultiplier: 1.02,
-        telegraphText: 'Condenses a tight orb of energy in one palm.',
+        telegraphText: 'Condenses an armor-piercing orb of void energy.',
       },
       {
         type: 'heavy',
         label: isBandit ? 'Ambush Beam' : 'Focused Beam',
         damageMultiplier: 1.26,
-        telegraphText: 'Crosses wrists as a humming beam charges up.',
+        telegraphText: 'Crosses wrists as a humming armor-piercing beam charges up.',
       },
       {
         type: 'ultimate',
         label: isBandit ? 'Lootbreaker Nova' : 'Starburst Barrage',
         damageMultiplier: 1.48,
-        telegraphText: 'Overcharges a blazing aura — bracing with Guard is advised!',
+        telegraphText: 'Overcharges a blazing void aura — bracing with Guard is advised!',
       },
     ];
   }
@@ -247,11 +248,11 @@ export function getProceduralEnemyIntents(
   return [
     {
       type: 'assault',
-      label: isBandit ? 'Bandit Haymaker' : 'Power Lunge',
-      damageMultiplier: 1.0,
+      label: isBandit ? 'Bandit Smash' : 'Heavy Smash',
+      damageMultiplier: 1.2,
       telegraphText: isBandit
-        ? 'Circles hungrily for a direct haymaker.'
-        : 'Plants both feet and drives forward with a heavy jab.',
+        ? 'Circles hungrily for a direct smashing strike.'
+        : 'Plants both feet and drives forward with a heavy smash.',
     },
     {
       type: 'heavy',
@@ -545,6 +546,7 @@ export function createInitialBattleState(params: {
   enemyPowerLevel: number;
   enemyAttributes: AttributeValues;
   enemyArchetype?: CombatantState['archetype'];
+  enemyModelVariant?: EnemyModelVariant;
   enemyModifiers?: TacticalModifierId[];
   minBpGate?: number;
   bossIntents?: EnemyIntentTemplate[];
@@ -901,6 +903,7 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): EnemyPh
   let intentType: EnemyIntentType = 'assault';
   let intentLabel = state.isBandit ? 'Bandit Strike' : 'Strike';
   let intentMult = 1;
+  let enemyArmorPiercePct = 0;
 
   if (state.bossIntentTypes.length > 0) {
     const idx = state.bossIntentIndex % state.bossIntentTypes.length;
@@ -934,6 +937,10 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): EnemyPh
       intentType === 'barrage'
         ? (Math.min(4, Math.max(2, enemyDerived.maxAttacks)) as 2 | 3 | 4)
         : 1;
+  }
+
+  if (!enemy.isBoss && enemy.archetype === 'ki_caster') {
+    enemyArmorPiercePct = 0.3;
   }
 
   let anyHitLanded = false;
@@ -1018,6 +1025,7 @@ function resolveEnemyPhase(state: ActiveBattleState, rng: () => number): EnemyPh
       rawDamage,
       isCrit,
       critMult: enemyDerived.critMultiplier,
+      armorPiercePct: enemyArmorPiercePct,
     });
 
     player.currentHp = Math.max(0, player.currentHp - finalDamage);

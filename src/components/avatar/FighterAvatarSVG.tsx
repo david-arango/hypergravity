@@ -15,6 +15,7 @@ export interface FighterAvatarSVGProps {
   size?: number;
   charging?: boolean;
   actionState?: 'idle' | 'attack' | 'guard' | 'hit' | 'beam';
+  bodyOutlineColor?: string;
   className?: string;
 }
 
@@ -1250,8 +1251,10 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   size = 280,
   charging = false,
   actionState = 'idle',
+  bodyOutlineColor,
   className = '',
 }) => {
+  const bodyInk = bodyOutlineColor ?? INK;
   const rawUid = useId();
   const uid = rawUid.replace(/:/g, '');
 
@@ -1782,7 +1785,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           <path
             d={`M ${CX - spec.neckW} 96 L ${CX + spec.neckW} 96 L ${CX + spec.neckW + 2} ${trapY} L ${CX + shX} ${shY} L ${CX + spec.waistW} ${waistY} L ${CX + spec.hipW} ${hipY} L ${CX - spec.hipW} ${hipY} L ${CX - spec.waistW} ${waistY} L ${CX - shX} ${shY} L ${CX - spec.neckW - 2} ${trapY} Z`}
             fill={skin}
-            stroke={INK}
+            stroke={bodyInk}
             strokeWidth={3}
             strokeLinejoin="round"
           />
@@ -1813,7 +1816,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           {appearance.topId === 'top_gravity_tank' && (
             <g>
               <path
-                d={`M ${CX - shX * 0.85} ${shY} L ${CX - spec.neckW - 2} ${trapY - 1.5} L ${CX - spec.neckW * 0.55} ${trapY} Q ${CX} ${shY + 14} ${CX + spec.neckW * 0.55} ${trapY} L ${CX + spec.neckW + 2} ${trapY - 1.5} L ${CX + shX * 0.85} ${shY} L ${CX + shX * 0.7} ${shY + 22} Q ${CX + spec.waistW * 1.1} 158 ${CX + spec.waistW} ${waistY + 4} L ${CX - spec.waistW} ${waistY + 4} Q ${CX - spec.waistW * 1.1} 158 ${CX - shX * 0.7} ${shY + 22} Z`}
+                d={`M ${CX - shX * 0.85 - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX - spec.neckW * 0.55} ${trapY} Q ${CX} ${shY + 14} ${CX + spec.neckW * 0.55} ${trapY} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX * 0.85 + 1} ${shY - 1.5} L ${CX + shX * 0.7} ${shY + 22} Q ${CX + spec.waistW * 1.1} 158 ${CX + spec.waistW} ${waistY + 4} L ${CX - spec.waistW} ${waistY + 4} Q ${CX - spec.waistW * 1.1} 158 ${CX - shX * 0.7} ${shY + 22} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={2.8}
@@ -1873,7 +1876,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
               />
               {/* Main overlapping gi / tunic */}
               <path
-                d={`M ${CX - shX} ${shY} L ${CX - spec.neckW - 3} ${trapY - 1.5} L ${CX + 3} ${shY + 38} L ${CX + spec.neckW + 3} ${trapY - 1.5} L ${CX + shX} ${shY} L ${CX + spec.waistW + 6} ${waistY + 6} L ${CX - spec.waistW - 6} ${waistY + 6} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + 3} ${shY + 38} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 6} ${waistY + 6} L ${CX - spec.waistW - 6} ${waistY + 6} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={3}
@@ -1927,7 +1930,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           {appearance.topId === 'top_cyber_weave' && (
             <g>
               <path
-                d={`M ${CX - shX} ${shY + 1} L ${CX - spec.neckW - 3} ${trapY - 1} L ${CX + spec.neckW + 3} ${trapY - 1} L ${CX + shX} ${shY + 1} L ${CX + spec.waistW + 2} ${waistY + 6} L ${CX - spec.waistW - 2} ${waistY + 6} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 2} ${waistY + 6} L ${CX - spec.waistW - 2} ${waistY + 6} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={3}
@@ -1958,7 +1961,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             <g>
               {/* Dark base compression tee */}
               <path
-                d={`M ${CX - shX * 0.88} ${shY} L ${CX - spec.neckW - 2} ${trapY - 1} Q ${CX} ${shY + 12} ${CX + spec.neckW + 2} ${trapY - 1} L ${CX + shX * 0.88} ${shY} L ${CX + shX * 0.72} ${shY + 22} L ${CX + spec.waistW} ${waistY + 4} L ${CX - spec.waistW} ${waistY + 4} L ${CX - shX * 0.72} ${shY + 22} Z`}
+                d={`M ${CX - shX * 0.88 - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} Q ${CX} ${shY + 12} ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX * 0.88 + 1} ${shY - 1.5} L ${CX + shX * 0.72} ${shY + 22} L ${CX + spec.waistW} ${waistY + 4} L ${CX - spec.waistW} ${waistY + 4} L ${CX - shX * 0.72} ${shY + 22} Z`}
                 fill={topPal.secondary}
                 stroke={INK}
                 strokeWidth={2.6}
@@ -1980,7 +1983,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           {(appearance.topId === 'top_frost_lamellar' || appearance.topId === 'top_starforge_cuirass') && (
             <g>
               <path
-                d={`M ${CX - shX} ${shY} L ${CX - spec.neckW - 3} ${trapY - 1} L ${CX + spec.neckW + 3} ${trapY - 1} L ${CX + shX} ${shY} L ${CX + spec.waistW + 2} ${waistY + 6} L ${CX - spec.waistW - 2} ${waistY + 6} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 2} ${waistY + 6} L ${CX - spec.waistW - 2} ${waistY + 6} Z`}
                 fill={topPal.secondary}
                 stroke={INK}
                 strokeWidth={3}
@@ -2014,7 +2017,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           {appearance.topId === 'top_slacker_tracksuit' && (
             <g>
               <path
-                d={`M ${CX - shX} ${shY + 2} L ${CX - spec.neckW - 4} ${trapY - 1} L ${CX + spec.neckW + 4} ${trapY - 1} L ${CX + shX} ${shY + 2} L ${CX + spec.waistW + 3} ${waistY + 6} L ${CX - spec.waistW - 3} ${waistY + 6} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 4} ${trapY - 2} L ${CX + spec.neckW + 4} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW + 3} ${waistY + 6} L ${CX - spec.waistW - 3} ${waistY + 6} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={3}
@@ -2040,7 +2043,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             <g>
               {/* Dark undersuit base */}
               <path
-                d={`M ${CX - shX} ${shY} L ${CX - spec.neckW - 2} ${trapY - 1} L ${CX + spec.neckW + 2} ${trapY - 1} L ${CX + shX} ${shY} L ${CX + spec.waistW} ${waistY + 8} L ${CX - spec.waistW} ${waistY + 8} Z`}
+                d={`M ${CX - shX - 1} ${shY - 1.5} L ${CX - spec.neckW - 3.5} ${trapY - 2} L ${CX + spec.neckW + 3.5} ${trapY - 2} L ${CX + shX + 1} ${shY - 1.5} L ${CX + spec.waistW} ${waistY + 8} L ${CX - spec.waistW} ${waistY + 8} Z`}
                 fill={appearance.topId === 'top_royal_suit' ? topPal.primary : topPal.secondary}
                 stroke={INK}
                 strokeWidth={3}
@@ -2230,12 +2233,8 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                       ? '#d1fae5'
                       : '#1e3a8a';
 
-            const shoulderFill =
-              isLongSleeve || isGiSleeve || isPauldronTop
-                ? isPauldronTop && appearance.topId !== 'top_frost_lamellar'
-                  ? topPal.secondary
-                  : topPal.primary
-                : skin;
+            const shoulderFill = isLongSleeve ? topPal.primary : skin;
+            const armInk = isLongSleeve ? INK : bodyInk;
 
             const elbowBumpX = el.x + (isLeft ? -spec.forearmR * 0.72 : spec.forearmR * 0.72);
             const elbowBumpR = spec.forearmR * 0.38;
@@ -2243,10 +2242,10 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             return (
               <g key={side}>
                 {/* Seamless Arm Ink Outline Pass (eliminates elbow/shoulder seam lines) */}
-                <circle cx={sh.x} cy={sh.y} r={spec.deltR} fill={INK} stroke={INK} strokeWidth={6} />
-                <path d={upper.hull} fill={INK} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-                <path d={fore.hull} fill={INK} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-                <circle cx={elbowBumpX} cy={el.y} r={elbowBumpR} fill={INK} stroke={INK} strokeWidth={6} />
+                <circle cx={sh.x} cy={sh.y} r={spec.deltR} fill={armInk} stroke={armInk} strokeWidth={6} />
+                <path d={upper.hull} fill={armInk} stroke={armInk} strokeWidth={6} strokeLinejoin="round" />
+                <path d={fore.hull} fill={armInk} stroke={armInk} strokeWidth={6} strokeLinejoin="round" />
+                <circle cx={elbowBumpX} cy={el.y} r={elbowBumpR} fill={armInk} stroke={armInk} strokeWidth={6} />
 
                 {/* Seamless Arm Fill Pass */}
                 <circle cx={sh.x} cy={sh.y} r={spec.deltR} fill={shoulderFill} stroke="none" />
@@ -2269,13 +2268,15 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                   <circle cx={wr.x + (isLeft ? -4 : 4)} cy={wr.y - 12} r={2.2} fill="#22d3ee" stroke={INK} strokeWidth={1.2} />
                 )}
 
-                {/* Short gi sleeve cuff */}
+                {/* Short gi sleeve cuff (aligned perpendicular to upper arm) */}
                 {isGiSleeve && (
                   <path
-                    d={`M ${sh.x - spec.deltR * 1.04} ${sh.y - spec.deltR * 0.45} Q ${sh.x} ${sh.y - spec.deltR * 1.2} ${sh.x + spec.deltR * 1.04} ${sh.y - spec.deltR * 0.45} L ${sh.x + spec.deltR * 1.08} ${sh.y + spec.deltR + 1} L ${sh.x - spec.deltR * 1.08} ${sh.y + spec.deltR + 1} Z`}
+                    d={`M ${sh.x - spec.deltR - 4.5} ${sh.y - spec.deltR * 0.35} Q ${sh.x} ${sh.y - spec.deltR * 2.2 - 3} ${sh.x + spec.deltR + 4.5} ${sh.y - spec.deltR * 0.35} L ${sh.x + spec.deltR + 4.8} ${sh.y + spec.deltR + 4.2} L ${sh.x - spec.deltR - 4.8} ${sh.y + spec.deltR + 4.2} Z`}
+                    transform={`rotate(${((Math.atan2(el.y - sh.y, el.x - sh.x) * 180) / Math.PI - 90).toFixed(2)} ${sh.x} ${sh.y})`}
                     fill={topPal.primary}
                     stroke={INK}
                     strokeWidth={2.7}
+                    strokeLinejoin="round"
                   />
                 )}
 
@@ -2315,14 +2316,14 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           {(appearance.topId === 'top_frost_lamellar' || appearance.topId === 'top_starforge_cuirass') && (
             <g>
               <path
-                d={`M ${lShoulder.x - spec.deltR - 4} ${lShoulder.y + spec.deltR + 2} Q ${lShoulder.x - spec.deltR - 6} ${lShoulder.y - spec.deltR - 4} ${CX - shX * 0.48} ${lShoulder.y - spec.deltR - 1} L ${CX - shX * 0.56} ${lShoulder.y + spec.deltR + 2} Q ${lShoulder.x} ${lShoulder.y + spec.deltR + 4} ${lShoulder.x - spec.deltR - 4} ${lShoulder.y + spec.deltR + 2} Z`}
+                d={`M ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x - spec.deltR - 9} ${lShoulder.y - spec.deltR - 9} ${lShoulder.x + spec.deltR * 0.35} ${lShoulder.y - spec.deltR - 5.5} L ${CX - shX * 0.44} ${lShoulder.y - spec.deltR - 2} L ${CX - shX * 0.5} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x} ${lShoulder.y + spec.deltR + 6} ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={2.6}
                 strokeLinejoin="round"
               />
               <path
-                d={`M ${rShoulder.x + spec.deltR + 4} ${rShoulder.y + spec.deltR + 2} Q ${rShoulder.x + spec.deltR + 6} ${rShoulder.y - spec.deltR - 4} ${CX + shX * 0.48} ${rShoulder.y - spec.deltR - 1} L ${CX + shX * 0.56} ${rShoulder.y + spec.deltR + 2} Q ${rShoulder.x} ${rShoulder.y + spec.deltR + 4} ${rShoulder.x + spec.deltR + 4} ${rShoulder.y + spec.deltR + 2} Z`}
+                d={`M ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x + spec.deltR + 9} ${rShoulder.y - spec.deltR - 9} ${rShoulder.x - spec.deltR * 0.35} ${rShoulder.y - spec.deltR - 5.5} L ${CX + shX * 0.44} ${rShoulder.y - spec.deltR - 2} L ${CX + shX * 0.5} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x} ${rShoulder.y + spec.deltR + 6} ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Z`}
                 fill={topShadow}
                 stroke={INK}
                 strokeWidth={2.6}
@@ -2333,28 +2334,28 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
           {appearance.topId === 'top_vanguard_armor' && (
             <g>
               <path
-                d={`M ${lShoulder.x - spec.deltR - 4} ${lShoulder.y + spec.deltR + 1} Q ${lShoulder.x - spec.deltR - 2} ${lShoulder.y - spec.deltR - 2} ${lShoulder.x + spec.deltR * 0.45} ${lShoulder.y - spec.deltR - 6} L ${CX - shX * 0.48} ${lShoulder.y + spec.deltR + 1} Q ${lShoulder.x} ${lShoulder.y + spec.deltR + 3} ${lShoulder.x - spec.deltR - 4} ${lShoulder.y + spec.deltR + 1} Z`}
+                d={`M ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x - spec.deltR - 8} ${lShoulder.y - spec.deltR - 8} ${lShoulder.x + spec.deltR * 0.45} ${lShoulder.y - spec.deltR - 6} L ${CX - shX * 0.42} ${lShoulder.y - spec.deltR - 2} L ${CX - shX * 0.44} ${lShoulder.y + spec.deltR + 4} Q ${lShoulder.x} ${lShoulder.y + spec.deltR + 6} ${lShoulder.x - spec.deltR - 5} ${lShoulder.y + spec.deltR + 4} Z`}
                 fill={topPal.primary}
                 stroke={INK}
                 strokeWidth={2.8}
                 strokeLinejoin="round"
               />
               <path
-                d={`M ${rShoulder.x + spec.deltR + 4} ${rShoulder.y + spec.deltR + 1} Q ${rShoulder.x + spec.deltR + 2} ${rShoulder.y - spec.deltR - 2} ${rShoulder.x - spec.deltR * 0.45} ${rShoulder.y - spec.deltR - 6} L ${CX + shX * 0.48} ${rShoulder.y + spec.deltR + 1} Q ${rShoulder.x} ${rShoulder.y + spec.deltR + 3} ${rShoulder.x + spec.deltR + 4} ${rShoulder.y + spec.deltR + 1} Z`}
+                d={`M ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x + spec.deltR + 8} ${rShoulder.y - spec.deltR - 8} ${rShoulder.x - spec.deltR * 0.45} ${rShoulder.y - spec.deltR - 6} L ${CX + shX * 0.42} ${rShoulder.y - spec.deltR - 2} L ${CX + shX * 0.44} ${rShoulder.y + spec.deltR + 4} Q ${rShoulder.x} ${rShoulder.y + spec.deltR + 6} ${rShoulder.x + spec.deltR + 5} ${rShoulder.y + spec.deltR + 4} Z`}
                 fill="#cbd5e1"
                 stroke={INK}
                 strokeWidth={2.8}
                 strokeLinejoin="round"
               />
               <path
-                d={`M ${lShoulder.x - spec.deltR - 2} ${lShoulder.y + spec.deltR - 1} Q ${lShoulder.x - spec.deltR} ${lShoulder.y - spec.deltR} ${lShoulder.x + spec.deltR * 0.42} ${lShoulder.y - spec.deltR - 3}`}
+                d={`M ${lShoulder.x - spec.deltR - 2} ${lShoulder.y + spec.deltR - 1} Q ${lShoulder.x - spec.deltR} ${lShoulder.y - spec.deltR - 2} ${lShoulder.x + spec.deltR * 0.45} ${lShoulder.y - spec.deltR - 4}`}
                 stroke={topPal.accent}
                 strokeWidth={3.2}
                 strokeLinecap="round"
                 fill="none"
               />
               <path
-                d={`M ${rShoulder.x + spec.deltR + 2} ${rShoulder.y + spec.deltR - 1} Q ${rShoulder.x + spec.deltR} ${rShoulder.y - spec.deltR} ${rShoulder.x - spec.deltR * 0.42} ${rShoulder.y - spec.deltR - 3}`}
+                d={`M ${rShoulder.x + spec.deltR + 2} ${rShoulder.y + spec.deltR - 1} Q ${rShoulder.x + spec.deltR} ${rShoulder.y - spec.deltR - 2} ${rShoulder.x - spec.deltR * 0.45} ${rShoulder.y - spec.deltR - 4}`}
                 stroke={topPal.accent}
                 strokeWidth={3.2}
                 strokeLinecap="round"

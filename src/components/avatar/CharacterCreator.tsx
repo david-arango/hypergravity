@@ -48,6 +48,7 @@ export interface CharacterCreatorProps {
     lineage: LineageId;
     appearance: FighterAppearance;
     weeklyTarget: number;
+    selectedLevel?: number;
   }) => Promise<void> | void;
   onSwitchLineage?: (nextLineage: LineageId) => Promise<void> | void;
   isSaving?: boolean;
@@ -208,6 +209,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
       lineage,
       appearance,
       weeklyTarget,
+      selectedLevel: previewLevel,
     });
   };
 
