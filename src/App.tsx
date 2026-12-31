@@ -98,6 +98,7 @@ import {
 } from './utils/characterReset';
 import { hasActionableEncounter, openLootCache } from './utils/encounterEngine';
 import { isLegacyFighterProfile, purchaseCapsuleShopOffer } from './utils/shopPurchase';
+import { assertValidFighterCreatePayload } from './utils/fighterForgeGuard';
 import { getDiscountedPrice, SALVAGE_RATE } from './data/equipmentCatalog';
 import { COSMETIC_ARMOR_POOL, getCosmeticById, parseScarShopId } from './data/cosmeticsCatalog';
 import { getBossById } from './data/sagaBosses';
@@ -191,6 +192,7 @@ export default function App() {
   const decaySyncedForKey = useRef<string | null>(null);
   const legacyWipedUidRef = useRef<string | null>(null);
   const hasAutoResumedBattleRef = useRef(false);
+  const forgeInFlightRef = useRef(false);
   const toastTimer = useRef<number | null>(null);
   const settingsWrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -571,6 +573,8 @@ export default function App() {
     weeklyTarget: number;
     selectedLevel?: number;
   }) => {
+    if (forgeInFlightRef.current) return;
+    forgeInFlightRef.current = true;
     setIsSavingFighter(true);
     setAuthErrorBanner(null);
     try {
@@ -631,6 +635,10 @@ export default function App() {
         };
       }
 
+      if (!isDevBypass) {
+        freshFighter = assertValidFighterCreatePayload(freshFighter);
+      }
+
       await saveFighterProfile(freshFighter);
       clearCarryoverPreferences(activeUser.uid);
       setCarryoverPrefs(null);
@@ -645,6 +653,7 @@ export default function App() {
       console.error(err);
       showToast('Failed to forge fighter. Please try again.');
     } finally {
+      forgeInFlightRef.current = false;
       setIsSavingFighter(false);
     }
   };
