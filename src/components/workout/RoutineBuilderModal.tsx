@@ -12,9 +12,9 @@ import {
   CustomRoutine,
   ExerciseCatalogItem,
   ExerciseFormat,
+  ExerciseModality,
   RoutineCategory,
   RoutineExerciseTemplate,
-  StatAffinity,
   UnitDistance,
 } from '../../types/game';
 import {
@@ -22,7 +22,7 @@ import {
   EXERCISE_LIBRARY,
   buildRoutineExerciseFromCatalog,
 } from '../../data/exerciseLibrary';
-import { formatDistance, toDistanceMiles } from '../../utils/progressionMath';
+import { formatDistance, formatModalityLabel, toDistanceMiles } from '../../utils/progressionMath';
 
 interface RoutineBuilderModalProps {
   isOpen: boolean;
@@ -56,12 +56,6 @@ const FORMAT_OPTIONS: { value: ExerciseFormat; label: string }[] = [
   { value: 'cardio', label: 'Cardio (min + distance)' },
 ];
 
-const STAT_BADGE_CLASS: Record<StatAffinity, string> = {
-  str: 'hg-badge-amber',
-  spd: 'hg-badge-cyan',
-  ki: 'hg-badge-emerald',
-};
-
 function makeCustomExerciseId(name: string): string {
   const slug = name
     .toLowerCase()
@@ -89,7 +83,8 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
   const [customName, setCustomName] = useState('');
   const [customFormat, setCustomFormat] = useState<ExerciseFormat>('weighted');
   const [customCategory, setCustomCategory] = useState<ExerciseCatalogItem['category']>('Chest');
-  const [customAffinity, setCustomAffinity] = useState<StatAffinity>('str');
+  const [customModality, setCustomModality] = useState<ExerciseModality>('weighted');
+  const [customIsLeg, setCustomIsLeg] = useState<boolean>(false);
 
   const [errorMsg, setErrorMsg] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -110,7 +105,8 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
     setCustomName('');
     setCustomFormat('weighted');
     setCustomCategory('Chest');
-    setCustomAffinity('str');
+    setCustomModality('weighted');
+    setCustomIsLeg(false);
     setErrorMsg('');
     setIsSaving(false);
   }, [isOpen, initialRoutine]);
@@ -148,7 +144,8 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
       name: trimmed.slice(0, 50),
       category: customCategory,
       format: customFormat,
-      statAffinity: customAffinity,
+      modality: customModality,
+      isLegExercise: customIsLeg || customCategory === 'Legs',
       targetSets: customFormat === 'cardio' ? 1 : 3,
       targetReps: customFormat === 'weighted' || customFormat === 'bodyweight' ? 10 : 0,
       targetDurationSec: customFormat === 'timed' ? 60 : customFormat === 'cardio' ? 1200 : 0,
@@ -344,8 +341,8 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                         <div className="hg-row-wrap" style={{ gap: 6 }}>
                           <span className="font-mono hg-text-xs hg-muted">#{idx + 1}</span>
                           <strong style={{ fontSize: '0.92rem' }}>{ex.name}</strong>
-                          <span className={`hg-badge ${STAT_BADGE_CLASS[ex.statAffinity]}`}>
-                            {ex.statAffinity}
+                          <span className="hg-badge hg-badge-cyan">
+                            {formatModalityLabel(ex.modality)}
                           </span>
                           <span className="hg-badge hg-badge-muted">{ex.format}</span>
                         </div>
@@ -593,15 +590,19 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                     </select>
                   </label>
                   <label className="hg-col" style={{ gap: 4 }}>
-                    <span className="font-mono hg-text-xs hg-muted">STAT AFFINITY</span>
+                    <span className="font-mono hg-text-xs hg-muted">MODALITY</span>
                     <select
                       className="hg-select"
-                      value={customAffinity}
-                      onChange={(e) => setCustomAffinity(e.target.value as StatAffinity)}
+                      value={customModality}
+                      onChange={(e) => setCustomModality(e.target.value as ExerciseModality)}
                     >
-                      <option value="str">STR (Strength / Power)</option>
-                      <option value="spd">SPD (Speed / Stamina)</option>
-                      <option value="ki">KI (Control / Precision)</option>
+                      <option value="weighted">Weighted</option>
+                      <option value="bodyweight">Bodyweight</option>
+                      <option value="static_hold">Static Hold</option>
+                      <option value="weighted_hold">Weighted Hold</option>
+                      <option value="cardio_distance">Cardio (Dist)</option>
+                      <option value="cardio_timed">Cardio (Timed)</option>
+                      <option value="mobility_yoga">Mobility / Yoga</option>
                     </select>
                   </label>
                 </div>
@@ -701,8 +702,8 @@ export const RoutineBuilderModal: React.FC<RoutineBuilderModalProps> = ({
                           <span className="font-mono hg-text-xs hg-muted">
                             {item.category} · {item.format}
                           </span>
-                          <span className={`hg-badge ${STAT_BADGE_CLASS[item.statAffinity]}`}>
-                            {item.statAffinity}
+                          <span className="hg-badge hg-badge-cyan">
+                            {formatModalityLabel(item.modality)}
                           </span>
                         </div>
                       </div>

@@ -318,6 +318,7 @@ export interface ActiveBattleState {
   turn: number;
   turnStarted: boolean;
   turnOwner: 'player' | 'enemy';
+  enemyActedThisTurn: boolean;
   attacksUsedThisTurn: number;
   tookActionThisTurn: boolean;
   playerCurrentBp: number;

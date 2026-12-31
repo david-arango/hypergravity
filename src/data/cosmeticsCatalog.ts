@@ -1,9 +1,11 @@
-import { CosmeticItem, CosmeticSlot, SignatureMove } from '../types/game';
+import { CosmeticItem, CosmeticSlot, ItemRarity } from '../types/game';
+import { RARITY_BASE_PRICES } from './equipmentCatalog';
 
 export interface StyleOption {
   id: string;
   label: string;
   description: string;
+  priceZeni?: number;
 }
 
 export interface ColorSwatch {
@@ -11,6 +13,11 @@ export interface ColorSwatch {
   name: string;
   hex: string;
 }
+
+export const SCAR_UNLOCK_PRICE_ZENI = 250;
+export const AURA_UNLOCK_PRICE_ZENI = 400;
+export const RESTYLE_SESSION_FEE_ZENI = 300;
+export const LINEAGE_SWITCH_FEE_ZENI = 3000;
 
 export const BOSS_SOURCE_LABELS: Record<string, string> = {
   boss_radok: 'Radok',
@@ -30,12 +37,12 @@ export const EYE_STYLES: StyleOption[] = [
 ];
 
 export const SCAR_STYLES: StyleOption[] = [
-  { id: 'none', label: 'None', description: 'Clean unmarked battle visage.' },
-  { id: 'cheek_cross', label: 'Cheek Cross', description: 'Classic X-shaped scar across the cheek.' },
-  { id: 'brow_slash', label: 'Brow Slash', description: 'Vertical blade mark slicing one brow.' },
-  { id: 'x_scar', label: 'Jaw Clash', description: 'Rugged diagonal duel scar along the jaw.' },
-  { id: 'cyber_lines', label: 'Cyber Seams', description: 'Precision chassis panel lines along cheeks.' },
-  { id: 'battle_band', label: 'Warp Tape', description: 'Adhesive fighter bandage over the nose bridge.' },
+  { id: 'none', label: 'None', description: 'Clean unmarked battle visage.', priceZeni: 0 },
+  { id: 'cheek_cross', label: 'Cheek Cross', description: 'Classic X-shaped scar across the cheek.', priceZeni: SCAR_UNLOCK_PRICE_ZENI },
+  { id: 'brow_slash', label: 'Brow Slash', description: 'Vertical blade mark slicing one brow.', priceZeni: SCAR_UNLOCK_PRICE_ZENI },
+  { id: 'x_scar', label: 'Jaw Clash', description: 'Rugged diagonal duel scar along the jaw.', priceZeni: SCAR_UNLOCK_PRICE_ZENI },
+  { id: 'cyber_lines', label: 'Cyber Seams', description: 'Precision chassis panel lines along cheeks.', priceZeni: SCAR_UNLOCK_PRICE_ZENI },
+  { id: 'battle_band', label: 'Warp Tape', description: 'Adhesive fighter bandage over the nose bridge.', priceZeni: SCAR_UNLOCK_PRICE_ZENI },
 ];
 
 export const HAIR_COLOR_SWATCHES: ColorSwatch[] = [
@@ -51,15 +58,6 @@ export const HAIR_COLOR_SWATCHES: ColorSwatch[] = [
   { id: 'sage_green', name: 'Sage Emerald', hex: '#2d6a4f' },
 ];
 
-export const EYE_COLOR_SWATCHES: ColorSwatch[] = [
-  { id: 'obsidian', name: 'Obsidian', hex: '#0f172a' },
-  { id: 'emerald', name: 'Emerald', hex: '#10b981' },
-  { id: 'sky', name: 'Cyan Optic', hex: '#0284c7' },
-  { id: 'amber', name: 'Amber Gold', hex: '#d97706' },
-  { id: 'crimson', name: 'Crimson', hex: '#dc2626' },
-  { id: 'silver', name: 'Frost Silver', hex: '#94a3b8' },
-];
-
 export const SCOUTER_COLORS: ColorSwatch[] = [
   { id: 'emerald', name: 'Emerald', hex: '#10b981' },
   { id: 'crimson', name: 'Crimson', hex: '#ef4444' },
@@ -69,615 +67,99 @@ export const SCOUTER_COLORS: ColorSwatch[] = [
 ];
 
 export const COSMETIC_CATALOG: CosmeticItem[] = [
-  // =========================
-  // HAIR (12: 7 starters, 5 shop)
-  // =========================
-  {
-    id: 'hair_spiky_01',
-    slot: 'hair',
-    name: 'Rising Spikes',
-    description: 'Signature radial star-burst spikes built for blazing transformations.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#1f2937',
-    secondaryColor: '#4b5563',
-    rarity: 'standard',
-  },
-  {
-    id: 'hair_spiky_02',
-    slot: 'hair',
-    name: 'Wild Crown',
-    description: 'Tall flame-swept spikes rising straight off the brow.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#111827',
-    secondaryColor: '#374151',
-    rarity: 'standard',
-  },
-  {
-    id: 'hair_swept_01',
-    slot: 'hair',
-    name: 'Swept Edge',
-    description: 'Razor-angled swept locks with a defiant rebel bang.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#334155',
-    secondaryColor: '#64748b',
-    rarity: 'standard',
-  },
-  {
-    id: 'hair_flat_01',
-    slot: 'hair',
-    name: 'Classic Crop',
-    description: 'Disciplined martial crop kept tight for high-G sprints.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#1f2937',
-    secondaryColor: '#475569',
-    rarity: 'standard',
-  },
-  {
-    id: 'hair_ponytail_01',
-    slot: 'hair',
-    name: 'Dojo Tail',
-    description: 'High tied martial ponytail streaming behind the crown.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#0f172a',
-    secondaryColor: '#f59e0b',
-    rarity: 'standard',
-  },
-  {
-    id: 'hair_bob_01',
-    slot: 'hair',
-    name: 'Cyber Bob',
-    description: 'Sleek angled 90s capsule bob framing the jawline.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#f97316',
-    secondaryColor: '#fb923c',
-    rarity: 'standard',
-  },
-  {
-    id: 'hair_bald_01',
-    slot: 'hair',
-    name: 'Monk Clean',
-    description: 'Polished chrome-dome shine for monks, sages, and bio-emperors.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#cbd5e1',
-    secondaryColor: '#f8fafc',
-    rarity: 'standard',
-  },
-  {
-    id: 'hair_apex_spikes',
-    slot: 'hair',
-    name: 'Apex Spikes',
-    description: 'Colossal wide-flared crest spikes built to channel storm voltage.',
-    priceZeni: 220,
-    source: 'shop',
-    accentColor: '#facc15',
-    secondaryColor: '#fef08a',
-    rarity: 'rare',
-  },
-  {
-    id: 'hair_mohawk_01',
-    slot: 'hair',
-    name: 'Capsule Mohawk',
-    description: 'Razor-edged shock crest with tight shadowed temple fades.',
-    priceZeni: 180,
-    source: 'shop',
-    accentColor: '#ef4444',
-    secondaryColor: '#374151',
-    rarity: 'rare',
-  },
-  {
-    id: 'hair_twin_bangs',
-    slot: 'hair',
-    name: 'Twin Bangs',
-    description: 'Dual cheek-framing blades paired with windswept back spikes.',
-    priceZeni: 200,
-    source: 'shop',
-    accentColor: '#38bdf8',
-    secondaryColor: '#bae6fd',
-    rarity: 'rare',
-  },
-  {
-    id: 'hair_mane_01',
-    slot: 'hair',
-    name: 'Primal Mane',
-    description: 'Untamed cascading lion-mane tumbling past the shoulders.',
-    priceZeni: 320,
-    source: 'shop',
-    accentColor: '#f59e0b',
-    secondaryColor: '#78350f',
-    rarity: 'epic',
-  },
-  {
-    id: 'hair_dreads_01',
-    slot: 'hair',
-    name: 'Battle Locs',
-    description: 'Swept heavyweight warrior locs bound with brass combat rings.',
-    priceZeni: 260,
-    source: 'shop',
-    accentColor: '#334155',
-    secondaryColor: '#fbbf24',
-    rarity: 'rare',
-  },
+  // =====================================
+  // LINEAGE CURATED HAIRSTYLES (16 = 4 per lineage, freely swappable)
+  // =====================================
+  // Primal (4)
+  { id: 'hair_primal_spikes', slot: 'hair', lineageId: 'primal', name: 'Feral Spikes', description: 'Radial battle spikes bristling with raw Primal force.', priceZeni: 0, source: 'starter', accentColor: '#111827', secondaryColor: '#374151', rarity: 'common' },
+  { id: 'hair_primal_crest', slot: 'hair', lineageId: 'primal', name: 'High Crest', description: 'Tall flame-swept crest rising sharply off the brow.', priceZeni: 0, source: 'starter', accentColor: '#1f2937', secondaryColor: '#4b5563', rarity: 'common' },
+  { id: 'hair_primal_mane', slot: 'hair', lineageId: 'primal', name: 'Swept Mane', description: 'Untamed lion-mane cascading past the shoulders.', priceZeni: 0, source: 'starter', accentColor: '#78350f', secondaryColor: '#f59e0b', rarity: 'common' },
+  { id: 'hair_primal_dreads', slot: 'hair', lineageId: 'primal', name: 'Wild Dread-Locks', description: 'Heavy warrior locs bound with rugged combat wraps.', priceZeni: 0, source: 'starter', accentColor: '#334155', secondaryColor: '#fbbf24', rarity: 'common' },
 
-  // =========================
-  // TOPS (6: 3 starters, 2 boss, 1 shop)
-  // =========================
-  {
-    id: 'top_dojo_gi',
-    slot: 'top',
-    name: 'Dojo Martial Gi',
-    description: 'Iconic saffron-orange heavy cotton gi layered over a navy undershirt.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#f97316',
-    secondaryColor: '#1e3a8a',
-    rarity: 'standard',
-  },
-  {
-    id: 'top_gravity_tank',
-    slot: 'top',
-    name: 'Gravity Tank',
-    description: 'Form-fitting compression tank highlighting every physique tier.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#334155',
-    secondaryColor: '#38bdf8',
-    rarity: 'standard',
-  },
-  {
-    id: 'top_slacker_tracksuit',
-    slot: 'top',
-    name: 'Slacker Tracksuit',
-    description: 'Retro zip-up training jacket worn during warm-up sagas.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#0f766e',
-    secondaryColor: '#f1f5f9',
-    rarity: 'standard',
-  },
-  {
-    id: 'top_weighted_gi',
-    slot: 'top',
-    name: 'Weighted Mantle Gi',
-    description: 'Dense gravity-forged indigo tunic fitted with heavy shoulder pads.',
-    priceZeni: 380,
-    source: 'shop',
-    accentColor: '#1e3a8a',
-    secondaryColor: '#ef4444',
-    rarity: 'rare',
-  },
-  {
-    id: 'top_vanguard_armor',
-    slot: 'top',
-    name: 'Vanguard Armor',
-    description: 'Flared battle-plate cuirass and brass shoulder guards seized from Nappor.',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_nappor',
-    accentColor: '#e2e8f0',
-    secondaryColor: '#b45309',
-    rarity: 'epic',
-  },
-  {
-    id: 'top_royal_suit',
-    slot: 'top',
-    name: 'Royal Battle Suit',
-    description: 'Sleek cobalt flight suit clad in gilded royal chest armor.',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_vex',
-    accentColor: '#1d4ed8',
-    secondaryColor: '#facc15',
-    rarity: 'legendary',
-  },
+  // Cyber (4)
+  { id: 'hair_cyber_undercut', slot: 'hair', lineageId: 'cyber', name: 'Swept Undercut', description: 'Razor-angled tactical undercut built for high-speed dashes.', priceZeni: 0, source: 'starter', accentColor: '#334155', secondaryColor: '#38bdf8', rarity: 'common' },
+  { id: 'hair_cyber_fringe', slot: 'hair', lineageId: 'cyber', name: 'Asymmetric Fringe', description: 'Sleek angled cyber fringe framing one optic lens.', priceZeni: 0, source: 'starter', accentColor: '#0f172a', secondaryColor: '#06b6d4', rarity: 'common' },
+  { id: 'hair_cyber_cables', slot: 'hair', lineageId: 'cyber', name: 'Twin-Tail Cables', description: 'Dual neural-weave cables streaming behind the temples.', priceZeni: 0, source: 'starter', accentColor: '#0284c7', secondaryColor: '#e0f2fe', rarity: 'common' },
+  { id: 'hair_cyber_mohawk', slot: 'hair', lineageId: 'cyber', name: 'Sleek Mohawk', description: 'Precision shock crest paired with brushed chassis fades.', priceZeni: 0, source: 'starter', accentColor: '#06b6d4', secondaryColor: '#94a3b8', rarity: 'common' },
 
-  // =========================
-  // BOTTOMS (6: 3 starters, 3 shop)
-  // =========================
-  {
-    id: 'bot_gi_pants',
-    slot: 'bottom',
-    name: 'Gi Training Pants',
-    description: 'Roomy saffron dojo trousers built for deep squat depth.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#ea580c',
-    secondaryColor: '#1e3a8a',
-    rarity: 'standard',
-  },
-  {
-    id: 'bot_battle_tights',
-    slot: 'bottom',
-    name: 'Battle Tights',
-    description: 'Matte tactical compression leggings showcasing forged quads.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#1e293b',
-    secondaryColor: '#475569',
-    rarity: 'standard',
-  },
-  {
-    id: 'bot_training_joggers',
-    slot: 'bottom',
-    name: 'Chamber Joggers',
-    description: 'Tapered dark chamber joggers striped with amber chevrons.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#334155',
-    secondaryColor: '#f59e0b',
-    rarity: 'standard',
-  },
-  {
-    id: 'bot_armored_greaves',
-    slot: 'bottom',
-    name: 'Armored Greaves',
-    description: 'Reinforced thigh plating bolted over high-tension undersuit.',
-    priceZeni: 240,
-    source: 'shop',
-    accentColor: '#cbd5e1',
-    secondaryColor: '#334155',
-    rarity: 'rare',
-  },
-  {
-    id: 'bot_crimson_gi_pants',
-    slot: 'bottom',
-    name: 'Crimson Gi Pants',
-    description: 'Bold scarlet dojo trousers paired with obsidian waist wrap.',
-    priceZeni: 210,
-    source: 'shop',
-    accentColor: '#dc2626',
-    secondaryColor: '#0f172a',
-    rarity: 'rare',
-  },
-  {
-    id: 'bot_cyber_leggings',
-    slot: 'bottom',
-    name: 'Cyber Leggings',
-    description: 'Alloy-weave greave tights piped with active cyan energy conduits.',
-    priceZeni: 320,
-    source: 'shop',
-    accentColor: '#0f172a',
-    secondaryColor: '#22d3ee',
-    rarity: 'epic',
-  },
+  // Veridian (4)
+  { id: 'hair_veridian_topknot', slot: 'hair', lineageId: 'veridian', name: 'Topknot', description: 'Disciplined temple topknot centered for meditative balance.', priceZeni: 0, source: 'starter', accentColor: '#065f46', secondaryColor: '#34d399', rarity: 'common' },
+  { id: 'hair_veridian_braid', slot: 'hair', lineageId: 'veridian', name: 'Long Flowing Braid', description: 'Weighted dojo braid trailing steadily behind the spine.', priceZeni: 0, source: 'starter', accentColor: '#047857', secondaryColor: '#6ee7b7', rarity: 'common' },
+  { id: 'hair_veridian_wind', slot: 'hair', lineageId: 'veridian', name: 'Wind-Parted Mid', description: 'Balanced mid-length locks parted cleanly across the brow.', priceZeni: 0, source: 'starter', accentColor: '#2d6a4f', secondaryColor: '#74c69d', rarity: 'common' },
+  { id: 'hair_veridian_crop', slot: 'hair', lineageId: 'veridian', name: 'Monk Crop', description: 'Clean ascetic crop honed for quiet focus.', priceZeni: 0, source: 'starter', accentColor: '#40916c', secondaryColor: '#d1fae5', rarity: 'common' },
 
-  // =========================
-  // BOOTS / WRAPS (5: 2 starters, 3 shop)
-  // =========================
-  {
-    id: 'boot_martial_boots',
-    slot: 'boots',
-    name: 'Martial Boots',
-    description: 'Classic cuffed navy tournament boots with crimson center stripe.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#1e3a8a',
-    secondaryColor: '#ef4444',
-    rarity: 'standard',
-  },
-  {
-    id: 'boot_wrist_wraps',
-    slot: 'boots',
-    name: 'Dojo Wraps',
-    description: 'Taped linen ankle and wrist wraps paired with agile slippers.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#f1f5f9',
-    secondaryColor: '#0f172a',
-    rarity: 'standard',
-  },
-  {
-    id: 'boot_heavy_sabatons',
-    slot: 'boots',
-    name: 'Heavy Sabatons',
-    description: 'Lead-lined iron chamber boots engineered for overloaded calf drive.',
-    priceZeni: 200,
-    source: 'shop',
-    accentColor: '#475569',
-    secondaryColor: '#f59e0b',
-    rarity: 'rare',
-  },
-  {
-    id: 'boot_golden_boots',
-    slot: 'boots',
-    name: 'Golden Boots',
-    description: 'Gleaming white-and-gold strike boots reserved for arena monarchs.',
-    priceZeni: 300,
-    source: 'shop',
-    accentColor: '#f8fafc',
-    secondaryColor: '#facc15',
-    rarity: 'epic',
-  },
-  {
-    id: 'boot_shin_guards',
-    slot: 'boots',
-    name: 'Shin Guards',
-    description: 'Segmented titanium plates strapped over responsive combat soles.',
-    priceZeni: 240,
-    source: 'shop',
-    accentColor: '#94a3b8',
-    secondaryColor: '#38bdf8',
-    rarity: 'rare',
-  },
+  // Frost (4)
+  { id: 'hair_frost_crest', slot: 'hair', lineageId: 'frost', name: 'Swept Back Crest', description: 'Angular glacial crest swept rigidly away from the brow.', priceZeni: 0, source: 'starter', accentColor: '#cbd5e1', secondaryColor: '#38bdf8', rarity: 'common' },
+  { id: 'hair_frost_fringe', slot: 'hair', lineageId: 'frost', name: 'Heavy Fringe', description: 'Broad layered frost bangs framing a stoic guard.', priceZeni: 0, source: 'starter', accentColor: '#94a3b8', secondaryColor: '#e2e8f0', rarity: 'common' },
+  { id: 'hair_frost_braid_crown', slot: 'hair', lineageId: 'frost', name: 'Braided Crown', description: 'Tightly woven sovereign crown wrapped around the temples.', priceZeni: 0, source: 'starter', accentColor: '#1e3a8a', secondaryColor: '#bae6fd', rarity: 'common' },
+  { id: 'hair_frost_crop', slot: 'hair', lineageId: 'frost', name: 'Short Frost-Crop', description: 'Compact armored silhouette built for zero-drag defense.', priceZeni: 0, source: 'starter', accentColor: '#0f172a', secondaryColor: '#67e8f9', rarity: 'common' },
 
-  // =========================
-  // ACCESSORIES (7: 2 starters, 3 boss, 2 shop)
-  // =========================
-  {
-    id: 'acc_none',
-    slot: 'accessory',
-    name: 'None',
-    description: 'Zero extra gear. Pure unobstructed silhouette.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#64748b',
-    rarity: 'standard',
-  },
-  {
-    id: 'acc_headband',
-    slot: 'accessory',
-    name: 'Tactical Headband',
-    description: 'Flowing crimson combat band with twin wind-whipped tails.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#ef4444',
-    secondaryColor: '#fbbf24',
-    rarity: 'standard',
-  },
-  {
-    id: 'acc_back_sword',
-    slot: 'accessory',
-    name: 'Capsule Back Sword',
-    description: 'Forged broadsword slung diagonally behind the shoulder blades.',
-    priceZeni: 420,
-    source: 'shop',
-    accentColor: '#e2e8f0',
-    secondaryColor: '#f59e0b',
-    rarity: 'epic',
-  },
-  {
-    id: 'acc_halo',
-    slot: 'accessory',
-    name: 'Otherworld Halo',
-    description: 'Luminous golden training ring floating silently above the crown.',
-    priceZeni: 500,
-    source: 'shop',
-    accentColor: '#fde047',
-    secondaryColor: '#f59e0b',
-    rarity: 'legendary',
-  },
-  {
-    id: 'acc_scouter_emerald',
-    slot: 'accessory',
-    name: 'Emerald Scouter',
-    description: 'Single-eye tactical rangefinder trophy reclaimed from Radok.',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_radok',
-    accentColor: '#10b981',
-    secondaryColor: '#e2e8f0',
-    rarity: 'rare',
-  },
-  {
-    id: 'acc_scouter_elite',
-    slot: 'accessory',
-    name: 'Elite Scouter',
-    description: 'High-capacity crimson optic unit won from Captain Ginyar.',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_ginyar',
-    accentColor: '#ef4444',
-    secondaryColor: '#f8fafc',
-    rarity: 'epic',
-  },
-  {
-    id: 'acc_weighted_cape',
-    slot: 'accessory',
-    name: 'Weighted Cape',
-    description: 'Heavy padded sovereign mantle and cape dropped by Lord Zeroth.',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_zeroth',
-    accentColor: '#f8fafc',
-    secondaryColor: '#94a3b8',
-    rarity: 'legendary',
-  },
+  // =====================================
+  // CHEST ARMOR / TOPS (Slot 1 of 4 Cosmetic Armor)
+  // =====================================
+  // 4 Fixed Lineage Starters
+  { id: 'top_primal_gi', slot: 'top', lineageId: 'primal', name: 'Heavy Sleeveless Gi', description: 'Weathered sleeveless martial gi built for raw strength sessions.', priceZeni: 0, source: 'starter', accentColor: '#f97316', secondaryColor: '#78350f', rarity: 'common' },
+  { id: 'top_cyber_weave', slot: 'top', lineageId: 'cyber', name: 'Tech-Weave Bodysuit', description: 'Fitted alloy-fiber compression suit with glowing telemetry seams.', priceZeni: 0, source: 'starter', accentColor: '#1e293b', secondaryColor: '#06b6d4', rarity: 'common' },
+  { id: 'top_veridian_tunic', slot: 'top', lineageId: 'veridian', name: 'Loose Martial Tunic', description: 'Breathable ascetic dojo tunic paired with a wide meditation sash.', priceZeni: 0, source: 'starter', accentColor: '#065f46', secondaryColor: '#d1fae5', rarity: 'common' },
+  { id: 'top_frost_lamellar', slot: 'top', lineageId: 'frost', name: 'Reinforced Lamellar Vest', description: 'Thermal-sleeved lamellar breastplate braced for impact.', priceZeni: 0, source: 'starter', accentColor: '#334155', secondaryColor: '#bae6fd', rarity: 'common' },
+  // General 5-tier Cosmetic Tops
+  { id: 'top_gravity_tank', slot: 'top', name: 'Chamber Training Tank', description: 'Low-drag compression tank accentuating physique tiers.', priceZeni: RARITY_BASE_PRICES.common, source: 'shop', accentColor: '#334155', secondaryColor: '#38bdf8', rarity: 'common' },
+  { id: 'top_slacker_tracksuit', slot: 'top', name: 'Retro Track Jacket', description: 'Zip-up high-G warm-up jacket.', priceZeni: RARITY_BASE_PRICES.common, source: 'shop', accentColor: '#0f766e', secondaryColor: '#f1f5f9', rarity: 'common' },
+  { id: 'top_sparring_harness', slot: 'top', name: 'Dojo Sparring Vest', description: 'Padded chest harness worn by orbital academy initiates.', priceZeni: RARITY_BASE_PRICES.uncommon, source: 'shop', accentColor: '#b45309', secondaryColor: '#fde68a', rarity: 'uncommon' },
+  { id: 'top_weighted_gi', slot: 'top', name: 'Weighted Mantle Gi', description: 'Dense indigo tunic fitted with heavy gravity shoulder pads.', priceZeni: RARITY_BASE_PRICES.rare, source: 'shop', accentColor: '#1e3a8a', secondaryColor: '#ef4444', rarity: 'rare' },
+  { id: 'top_starforge_cuirass', slot: 'top', name: 'Starforge Cuirass', description: 'Sculpted chrome-and-gold chest armor shimmering under load.', priceZeni: RARITY_BASE_PRICES.epic, source: 'shop', accentColor: '#f59e0b', secondaryColor: '#f8fafc', rarity: 'epic' },
+  { id: 'top_vanguard_armor', slot: 'top', name: 'Vanguard Armor', description: 'Flared battle-plate cuirass and brass pauldrons from Nappor.', priceZeni: RARITY_BASE_PRICES.epic, source: 'boss', bossSourceId: 'boss_nappor', accentColor: '#e2e8f0', secondaryColor: '#b45309', rarity: 'epic' },
+  { id: 'top_royal_suit', slot: 'top', name: 'Royal Battle Suit', description: 'Sleek cobalt flight suit clad in gilded royal chest armor.', priceZeni: RARITY_BASE_PRICES.legendary, source: 'boss', bossSourceId: 'boss_vex', accentColor: '#1d4ed8', secondaryColor: '#facc15', rarity: 'legendary' },
 
-  // =========================
-  // AURAS (6: 4 starters, 2 shop)
-  // =========================
-  {
-    id: 'aura_amber',
-    slot: 'aura',
-    name: 'Solar Amber',
-    description: 'Fierce golden-amber fighting spirit flaring upward.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#f59e0b',
-    secondaryColor: '#fef08a',
-    rarity: 'standard',
-  },
-  {
-    id: 'aura_cyan',
-    slot: 'aura',
-    name: 'Capsule Cyan',
-    description: 'High-pressure electric sky flare radiating crisp precision.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#38bdf8',
-    secondaryColor: '#e0f2fe',
-    rarity: 'standard',
-  },
-  {
-    id: 'aura_emerald',
-    slot: 'aura',
-    name: 'Sage Emerald',
-    description: 'Steady jade harmonic aura humming with restorative focus.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#34d399',
-    secondaryColor: '#d1fae5',
-    rarity: 'standard',
-  },
-  {
-    id: 'aura_crimson',
-    slot: 'aura',
-    name: 'Kaio Crimson',
-    description: 'Volatile scarlet overdrive shroud burning at maximum output.',
-    priceZeni: 0,
-    source: 'starter',
-    accentColor: '#ef4444',
-    secondaryColor: '#fecaca',
-    rarity: 'standard',
-  },
-  {
-    id: 'aura_solar',
-    slot: 'aura',
-    name: 'Hyper Nova Gold',
-    description: 'Blinding champion gold flare honed past normal thresholds.',
-    priceZeni: 350,
-    source: 'shop',
-    accentColor: '#facc15',
-    secondaryColor: '#ffffff',
-    rarity: 'epic',
-  },
-  {
-    id: 'aura_plasma',
-    slot: 'aura',
-    name: 'White Plasma',
-    description: 'Ultra-pure frost-white plasma sheath crackling around the frame.',
-    priceZeni: 480,
-    source: 'shop',
-    accentColor: '#e0f2fe',
-    secondaryColor: '#38bdf8',
-    rarity: 'legendary',
-  },
-];
+  // =====================================
+  // PANTS / BOTTOMS (Slot 2 of 4 Cosmetic Armor)
+  // =====================================
+  { id: 'bot_primal_pants', slot: 'bottom', lineageId: 'primal', name: 'Rope-Belt Gi Pants', description: 'Roomy heavy-weave trousers bound with braided rope.', priceZeni: 0, source: 'starter', accentColor: '#ea580c', secondaryColor: '#a16207', rarity: 'common' },
+  { id: 'bot_cyber_pants', slot: 'bottom', lineageId: 'cyber', name: 'Harness Runner Tights', description: 'Matte compression leggings ringed with utility straps.', priceZeni: 0, source: 'starter', accentColor: '#0f172a', secondaryColor: '#22d3ee', rarity: 'common' },
+  { id: 'bot_veridian_pants', slot: 'bottom', lineageId: 'veridian', name: 'Wide-Sash Dojo Trousers', description: 'Flowing martial trousers knotted with an emerald waist sash.', priceZeni: 0, source: 'starter', accentColor: '#047857', secondaryColor: '#fef08a', rarity: 'common' },
+  { id: 'bot_frost_pants', slot: 'bottom', lineageId: 'frost', name: 'Thermal Plated Pants', description: 'Insulated dark greaves built for extreme cold endurance.', priceZeni: 0, source: 'starter', accentColor: '#1e293b', secondaryColor: '#93c5fd', rarity: 'common' },
+  { id: 'bot_training_joggers', slot: 'bottom', name: 'Chamber Joggers', description: 'Tapered dark chamber joggers striped with amber chevrons.', priceZeni: RARITY_BASE_PRICES.common, source: 'shop', accentColor: '#334155', secondaryColor: '#f59e0b', rarity: 'common' },
+  { id: 'bot_crimson_gi_pants', slot: 'bottom', name: 'Crimson Gi Pants', description: 'Bold scarlet dojo trousers paired with obsidian waist wrap.', priceZeni: RARITY_BASE_PRICES.uncommon, source: 'shop', accentColor: '#dc2626', secondaryColor: '#0f172a', rarity: 'uncommon' },
+  { id: 'bot_armored_greaves', slot: 'bottom', name: 'Armored Greaves', description: 'Reinforced thigh plating bolted over high-tension undersuit.', priceZeni: RARITY_BASE_PRICES.rare, source: 'shop', accentColor: '#cbd5e1', secondaryColor: '#334155', rarity: 'rare' },
+  { id: 'bot_cyber_leggings', slot: 'bottom', name: 'Plasma Conduit Leggings', description: 'Alloy-weave greaves piped with glowing cyan energy lines.', priceZeni: RARITY_BASE_PRICES.epic, source: 'shop', accentColor: '#0f172a', secondaryColor: '#22d3ee', rarity: 'epic' },
+  { id: 'bot_sovereign_faulds', slot: 'bottom', name: 'Sovereign War Faulds', description: 'Gilded battle waistplates draped over obsidian silk.', priceZeni: RARITY_BASE_PRICES.legendary, source: 'shop', accentColor: '#facc15', secondaryColor: '#0f172a', rarity: 'legendary' },
 
-export const SIGNATURE_MOVES: SignatureMove[] = [
-  {
-    id: 'move_energy_volley',
-    name: 'Rapid Energy Volley',
-    shortName: 'VOLLEY',
-    description: 'Unload a blistering 3-hit barrage of golden Ki blasts.',
-    bpCost: 34,
-    kiCost: 25,
-    powerMultiplier: 1.45,
-    hitCount: 3,
-    beamColor: '#f59e0b',
-    beamCoreColor: '#fef08a',
-    priceZeni: 0,
-    source: 'starter',
-  },
-  {
-    id: 'move_kame_beam',
-    name: 'Hyper Wave Beam',
-    shortName: 'HYPER WAVE',
-    description: 'Classic cupped-palm azure beam concentrated for heavy impact.',
-    bpCost: 42,
-    kiCost: 40,
-    powerMultiplier: 2.05,
-    hitCount: 1,
-    beamColor: '#0ea5e9',
-    beamCoreColor: '#e0f2fe',
-    priceZeni: 0,
-    source: 'starter',
-  },
-  {
-    id: 'move_solar_disk',
-    name: 'Solar Razor Disk',
-    shortName: 'SOLAR DISK',
-    description: 'Spinning golden plasma disc engineered to slice cleanly through guard.',
-    bpCost: 44,
-    kiCost: 45,
-    powerMultiplier: 2.35,
-    hitCount: 1,
-    beamColor: '#facc15',
-    beamCoreColor: '#ffffff',
-    priceZeni: 450,
-    source: 'shop',
-  },
-  {
-    id: 'move_double_sunday',
-    name: 'Twin Break Barrage',
-    shortName: 'TWIN BREAK',
-    description: 'Split-palm twin energy lances reclaimed from Radok.',
-    bpCost: 39,
-    kiCost: 35,
-    powerMultiplier: 2.15,
-    hitCount: 2,
-    beamColor: '#fb923c',
-    beamCoreColor: '#fef08a',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_radok',
-  },
-  {
-    id: 'move_seismic_wave',
-    name: 'Seismic Crater Wave',
-    shortName: 'SEISMIC',
-    description: 'Ground-shattering amber eruption seized from Nappor.',
-    bpCost: 46,
-    kiCost: 50,
-    powerMultiplier: 2.55,
-    hitCount: 1,
-    beamColor: '#f59e0b',
-    beamCoreColor: '#fffbeb',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_nappor',
-  },
-  {
-    id: 'move_milky_cannon',
-    name: 'Elite Squadron Cannon',
-    shortName: 'SQD CANNON',
-    description: 'Multi-pulse crimson-gold volley dropped by Captain Ginyar.',
-    bpCost: 48,
-    kiCost: 55,
-    powerMultiplier: 2.75,
-    hitCount: 3,
-    beamColor: '#f43f5e',
-    beamCoreColor: '#fef08a',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_ginyar',
-  },
-  {
-    id: 'move_galick_nova',
-    name: 'Royal Nova Blast',
-    shortName: 'ROYAL NOVA',
-    description: 'Overwhelming sky-shattering flare perfected by Prince Vex.',
-    bpCost: 52,
-    kiCost: 65,
-    powerMultiplier: 3.1,
-    hitCount: 1,
-    beamColor: '#ef4444',
-    beamCoreColor: '#fde047',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_vex',
-  },
-  {
-    id: 'move_supernova',
-    name: 'Collapse Supernova',
-    shortName: 'SUPERNOVA',
-    description: 'Colossal fingertip star orb dropped by Lord Zeroth.',
-    bpCost: 59,
-    kiCost: 80,
-    powerMultiplier: 3.65,
-    hitCount: 1,
-    beamColor: '#f97316',
-    beamCoreColor: '#ffffff',
-    priceZeni: 0,
-    source: 'boss',
-    bossSourceId: 'boss_zeroth',
-  },
+  // =====================================
+  // BOOTS (Slot 3 of 4 Cosmetic Armor)
+  // =====================================
+  { id: 'boot_primal_sandals', slot: 'boots', lineageId: 'primal', name: 'Rugged Sandals', description: 'Thick-soled training sandals strapped across forearm-matched wraps.', priceZeni: 0, source: 'starter', accentColor: '#92400e', secondaryColor: '#fef3c7', rarity: 'common' },
+  { id: 'boot_cyber_runners', slot: 'boots', lineageId: 'cyber', name: 'Runner Boots', description: 'Sleek shock-plated cyber boots tuned for sprint velocity.', priceZeni: 0, source: 'starter', accentColor: '#1e293b', secondaryColor: '#06b6d4', rarity: 'common' },
+  { id: 'boot_veridian_slippers', slot: 'boots', lineageId: 'veridian', name: 'Soft Dojo Slippers', description: 'Silent ankle-wrapped cloth slippers built for balance.', priceZeni: 0, source: 'starter', accentColor: '#065f46', secondaryColor: '#e2e8f0', rarity: 'common' },
+  { id: 'boot_frost_greaves', slot: 'boots', lineageId: 'frost', name: 'Armored Greaves', description: 'Heavy frost-iron boots anchoring an immovable stance.', priceZeni: 0, source: 'starter', accentColor: '#475569', secondaryColor: '#bae6fd', rarity: 'common' },
+  { id: 'boot_martial_boots', slot: 'boots', name: 'Martial Tournament Boots', description: 'Classic cuffed navy arena boots with crimson center stripe.', priceZeni: RARITY_BASE_PRICES.common, source: 'shop', accentColor: '#1e3a8a', secondaryColor: '#ef4444', rarity: 'common' },
+  { id: 'boot_heavy_sabatons', slot: 'boots', name: 'Heavy Iron Sabatons', description: 'Lead-lined chamber boots built for high-G presence.', priceZeni: RARITY_BASE_PRICES.uncommon, source: 'shop', accentColor: '#475569', secondaryColor: '#f59e0b', rarity: 'uncommon' },
+  { id: 'boot_shin_guards', slot: 'boots', name: 'Titanium Shin Guards', description: 'Segmented plates strapped over responsive combat soles.', priceZeni: RARITY_BASE_PRICES.rare, source: 'shop', accentColor: '#94a3b8', secondaryColor: '#38bdf8', rarity: 'rare' },
+  { id: 'boot_golden_boots', slot: 'boots', name: 'Gilded Arena Boots', description: 'White-and-gold strike boots reserved for champions.', priceZeni: RARITY_BASE_PRICES.epic, source: 'shop', accentColor: '#f8fafc', secondaryColor: '#facc15', rarity: 'epic' },
+  { id: 'boot_nova_striders', slot: 'boots', name: 'Nova Striders', description: 'Radiant plasma-trimmed boots leaving faint ember arcs.', priceZeni: RARITY_BASE_PRICES.legendary, source: 'shop', accentColor: '#f97316', secondaryColor: '#fef08a', rarity: 'legendary' },
+
+  // =====================================
+  // HEADGEAR / ACCESSORY (Slot 4 of 4 Cosmetic Armor)
+  // =====================================
+  { id: 'acc_none', slot: 'accessory', name: 'None', description: 'Zero extra gear. Pure unobstructed silhouette.', priceZeni: 0, source: 'starter', accentColor: '#64748b', rarity: 'common' },
+  { id: 'acc_headband', slot: 'accessory', name: 'Tactical Headband', description: 'Flowing crimson combat band with twin wind-whipped tails.', priceZeni: RARITY_BASE_PRICES.common, source: 'shop', accentColor: '#ef4444', secondaryColor: '#fbbf24', rarity: 'common' },
+  { id: 'acc_dojo_wrap', slot: 'accessory', name: 'Iron Brow Band', description: 'Reinforced slate brow guard worn by veteran brawlers.', priceZeni: RARITY_BASE_PRICES.uncommon, source: 'shop', accentColor: '#475569', secondaryColor: '#e2e8f0', rarity: 'uncommon' },
+  { id: 'acc_scouter_emerald', slot: 'accessory', name: 'Emerald Scouter', description: 'Single-eye tactical rangefinder trophy reclaimed from Radok.', priceZeni: RARITY_BASE_PRICES.rare, source: 'boss', bossSourceId: 'boss_radok', accentColor: '#10b981', secondaryColor: '#e2e8f0', rarity: 'rare' },
+  { id: 'acc_scouter_elite', slot: 'accessory', name: 'Elite Scouter', description: 'High-capacity crimson optic unit won from Captain Ginyar.', priceZeni: RARITY_BASE_PRICES.epic, source: 'boss', bossSourceId: 'boss_ginyar', accentColor: '#ef4444', secondaryColor: '#f8fafc', rarity: 'epic' },
+  { id: 'acc_back_sword', slot: 'accessory', name: 'Capsule Back Sword', description: 'Forged broadsword slung diagonally behind the shoulders.', priceZeni: RARITY_BASE_PRICES.epic, source: 'shop', accentColor: '#e2e8f0', secondaryColor: '#f59e0b', rarity: 'epic' },
+  { id: 'acc_halo', slot: 'accessory', name: 'Otherworld Halo', description: 'Luminous golden training ring floating silently above the crown.', priceZeni: RARITY_BASE_PRICES.legendary, source: 'shop', accentColor: '#fde047', secondaryColor: '#f59e0b', rarity: 'legendary' },
+  { id: 'acc_weighted_cape', slot: 'accessory', name: 'Weighted Cape', description: 'Heavy sovereign mantle and cape dropped by Lord Zeroth.', priceZeni: RARITY_BASE_PRICES.legendary, source: 'boss', bossSourceId: 'boss_zeroth', accentColor: '#f8fafc', secondaryColor: '#94a3b8', rarity: 'legendary' },
+
+  // =====================================
+  // BASE AURA PRESETS (400 Zeni each to unlock extra presets)
+  // =====================================
+  { id: 'aura_amber', slot: 'aura', name: 'Solar Amber', description: 'Golden-amber fighting spirit flaring upward.', priceZeni: 0, source: 'starter', accentColor: '#f59e0b', secondaryColor: '#fef08a', rarity: 'common' },
+  { id: 'aura_cyan', slot: 'aura', name: 'Capsule Cyan', description: 'Electric cyan shroud radiating crisp velocity.', priceZeni: 0, source: 'starter', accentColor: '#38bdf8', secondaryColor: '#e0f2fe', rarity: 'common' },
+  { id: 'aura_emerald', slot: 'aura', name: 'Sage Emerald', description: 'Harmonic jade aura humming with steady focus.', priceZeni: 0, source: 'starter', accentColor: '#34d399', secondaryColor: '#d1fae5', rarity: 'common' },
+  { id: 'aura_frost', slot: 'aura', name: 'Glacial Rim', description: 'Crisp pale-blue aura shimmering with calm resilience.', priceZeni: 0, source: 'starter', accentColor: '#67e8f9', secondaryColor: '#f8fafc', rarity: 'common' },
+  { id: 'aura_crimson', slot: 'aura', name: 'Kaio Crimson', description: 'Volatile scarlet overdrive shroud.', priceZeni: AURA_UNLOCK_PRICE_ZENI, source: 'shop', accentColor: '#ef4444', secondaryColor: '#fecaca', rarity: 'rare' },
+  { id: 'aura_violet', slot: 'aura', name: 'Void Violet', description: 'Deep indigo-violet spirit flame crackling with pressure.', priceZeni: AURA_UNLOCK_PRICE_ZENI, source: 'shop', accentColor: '#a855f7', secondaryColor: '#f3e8ff', rarity: 'epic' },
+  { id: 'aura_solar', slot: 'aura', name: 'Hyper Nova Gold', description: 'Champion gold flare honed past standard thresholds.', priceZeni: AURA_UNLOCK_PRICE_ZENI, source: 'shop', accentColor: '#facc15', secondaryColor: '#ffffff', rarity: 'epic' },
+  { id: 'aura_plasma', slot: 'aura', name: 'White Plasma', description: 'Ultra-pure frost-white plasma sheath.', priceZeni: AURA_UNLOCK_PRICE_ZENI, source: 'shop', accentColor: '#e0f2fe', secondaryColor: '#38bdf8', rarity: 'legendary' },
 ];
 
 export const COSMETICS_BY_SLOT: Record<CosmeticSlot, CosmeticItem[]> = {
@@ -689,10 +171,16 @@ export const COSMETICS_BY_SLOT: Record<CosmeticSlot, CosmeticItem[]> = {
   aura: COSMETIC_CATALOG.filter((item) => item.slot === 'aura'),
 };
 
+export const COSMETIC_ARMOR_POOL: CosmeticItem[] = COSMETIC_CATALOG.filter(
+  (item) => item.slot === 'top' || item.slot === 'bottom' || item.slot === 'boots' || item.slot === 'accessory'
+);
+
+export const RARITY_ORDER: ItemRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+
 export function getCosmeticById(id: string): CosmeticItem | undefined {
   return COSMETIC_CATALOG.find((item) => item.id === id);
 }
 
-export function getSignatureMoveById(id: string): SignatureMove | undefined {
-  return SIGNATURE_MOVES.find((move) => move.id === id);
+export function getHairStylesForLineage(lineageId: string): CosmeticItem[] {
+  return COSMETICS_BY_SLOT.hair.filter((h) => h.lineageId === lineageId);
 }

@@ -141,9 +141,9 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
           const isDefeated = defeatedSet.has(boss.id);
           const prevBoss = idx > 0 ? SAGA_BOSSES[idx - 1] : null;
           const isUnlocked = idx === 0 || (prevBoss ? defeatedSet.has(prevBoss.id) : true);
-          const bpReady = fighter.battlePoints >= boss.recommendedBp;
+          const bpReady = fighter.battlePoints >= boss.minBpGate;
           const lvReady = fighter.level >= boss.recommendedLevel;
-          const canEnter = isUnlocked && fighter.battlePoints >= MIN_ACTION_BP;
+          const canEnter = isUnlocked && fighter.battlePoints >= Math.max(MIN_ACTION_BP, boss.minBpGate);
 
           return (
             <React.Fragment key={boss.id}>
@@ -323,7 +323,7 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
 
                         <div className="hg-row-wrap" style={{ gap: 5 }}>
                           <span className={`hg-badge ${bpReady ? 'hg-badge-emerald' : 'hg-badge-amber'}`}>
-                            <Zap size={11} /> Rec {boss.recommendedBp} BP
+                            <Zap size={11} /> Min {boss.minBpGate} BP
                           </span>
                           <span className={`hg-badge ${lvReady ? 'hg-badge-emerald' : 'hg-badge-muted'}`}>
                             Rec Lv {boss.recommendedLevel}
@@ -332,7 +332,7 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                       </div>
 
                       <div className="font-mono hg-text-xs hg-muted">
-                        HP {boss.maxHp.toLocaleString()} · ATK {boss.attack} · DEF {boss.defense}
+                        HP {Math.round(120 + 14 * boss.attributes.end).toLocaleString()} · STR {boss.attributes.str} · SPD {boss.attributes.spd} · END {boss.attributes.end} · KI {boss.attributes.ki}
                       </div>
 
                       <p className="hg-secondary hg-text-sm" style={{ margin: 0 }}>
@@ -356,8 +356,8 @@ export function SagaArena({ fighter, battleLogs, onSelectBoss }: SagaArenaProps)
                         <span className="hg-badge hg-badge-amber">
                           <Coins size={11} />{' '}
                           {isDefeated
-                            ? `${boss.replayZeniReward} Zeni / Replay`
-                            : `${boss.zeniReward} Zeni`}
+                            ? '0 Zeni / Replay'
+                            : `${boss.roll1ZeniReward} Zeni (85%)`}
                         </span>
                         <span
                           className={`hg-badge ${isDefeated ? 'hg-badge-emerald' : 'hg-badge-cyan'}`}

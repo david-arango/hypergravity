@@ -1,5 +1,7 @@
 import { SagaBoss } from '../types/game';
-import { getCosmeticById, getSignatureMoveById } from './cosmeticsCatalog';
+import { getCosmeticById } from './cosmeticsCatalog';
+import { getBossSignatureEquipment } from './equipmentCatalog';
+import { getTechniqueById } from './techniquesCatalog';
 
 export const SAGA_NAME = 'The Orbital Vanguard Saga';
 
@@ -7,8 +9,16 @@ function cosmeticName(id: string, fallback: string): string {
   return getCosmeticById(id)?.name ?? fallback;
 }
 
-function moveName(id: string, fallback: string): string {
-  return getSignatureMoveById(id)?.name ?? fallback;
+function techName(id: string, fallback: string): string {
+  return getTechniqueById(id)?.name ?? fallback;
+}
+
+function equipName(bossId: string, fallback: string): string {
+  return getBossSignatureEquipment(bossId)?.name ?? fallback;
+}
+
+function equipId(bossId: string, fallback: string): string {
+  return getBossSignatureEquipment(bossId)?.id ?? fallback;
 }
 
 export const SAGA_BOSSES: SagaBoss[] = [
@@ -20,19 +30,19 @@ export const SAGA_BOSSES: SagaBoss[] = [
     title: 'Scout Enforcer',
     description:
       'Long-maned vanguard scout tracking high energy spikes from orbit. Relies on reckless twin-palm blasts and arrogant rushes.',
-    recommendedWorkouts: 3,
-    recommendedBp: 300,
+    archetype: 'speedster',
+    recommendedWorkouts: 2,
     recommendedLevel: 2,
+    minBpGate: 200,
     powerLevelDisplay: 1200,
-    maxHp: 460,
-    attack: 26,
-    defense: 6,
-    zeniReward: 180,
-    replayZeniReward: 75,
+    attributes: { str: 3, spd: 4, end: 2, ki: 2 },
+    roll1ZeniReward: 200,
     droppedCosmeticId: 'acc_scouter_emerald',
     droppedCosmeticName: cosmeticName('acc_scouter_emerald', 'Emerald Scouter'),
-    droppedMoveId: 'move_double_sunday',
-    droppedMoveName: moveName('move_double_sunday', 'Twin Break Barrage'),
+    droppedEquipmentId: equipId('boss_radok', 'eq_boss_radok_thrusters'),
+    droppedEquipmentName: equipName('boss_radok', 'Radok Scout Thrusters'),
+    droppedMoveId: 'tech_twin_breaker_barrage',
+    droppedMoveName: techName('tech_twin_breaker_barrage', 'Twin Breaker Barrage'),
     themeColor: '#10b981',
     accentColor: '#34d399',
     intents: [
@@ -45,7 +55,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'barrage',
         label: 'Scatter Knuckle',
-        damageMultiplier: 1.18,
+        damageMultiplier: 1.15,
         telegraphText: 'Flares rapid emerald sparks from both gauntlets.',
       },
       {
@@ -58,14 +68,14 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'heavy',
         label: 'Crater Slam',
-        damageMultiplier: 1.45,
-        telegraphText: 'Winds up a heavy haymaker—brace to deflect it back.',
+        damageMultiplier: 1.38,
+        telegraphText: 'Winds up a heavy haymaker—use Active Guard to blunt it.',
       },
       {
         type: 'ultimate',
         label: 'Double Sunday',
-        damageMultiplier: 1.85,
-        telegraphText: 'Splitting twin emerald beams charge at his hips. Guard now.',
+        damageMultiplier: 1.72,
+        telegraphText: 'Splitting twin emerald beams charge at his hips. Brace now.',
       },
     ],
   },
@@ -77,26 +87,27 @@ export const SAGA_BOSSES: SagaBoss[] = [
     title: 'Shock Siegebreaker',
     description:
       'Towering armored juggernaut built to shatter fortresses with seismic shockwaves and crushing overhead slams.',
-    recommendedWorkouts: 4,
-    recommendedBp: 400,
+    archetype: 'bruiser',
+    recommendedWorkouts: 3,
     recommendedLevel: 6,
+    minBpGate: 300,
     powerLevelDisplay: 4000,
-    maxHp: 780,
-    attack: 38,
-    defense: 11,
-    zeniReward: 260,
-    replayZeniReward: 100,
+    attributes: { str: 9, spd: 5, end: 8, ki: 5 },
+    modifiers: ['iron_shell'],
+    roll1ZeniReward: 350,
     droppedCosmeticId: 'top_vanguard_armor',
     droppedCosmeticName: cosmeticName('top_vanguard_armor', 'Vanguard Armor'),
-    droppedMoveId: 'move_seismic_wave',
-    droppedMoveName: moveName('move_seismic_wave', 'Seismic Crater Wave'),
+    droppedEquipmentId: equipId('boss_nappor', 'eq_boss_nappor_gauntlets'),
+    droppedEquipmentName: equipName('boss_nappor', 'Nappor Siege Gauntlets'),
+    droppedMoveId: 'tech_seismic_crater_wave',
+    droppedMoveName: techName('tech_seismic_crater_wave', 'Seismic Crater Wave'),
     themeColor: '#f97316',
     accentColor: '#fbbf24',
     intents: [
       {
         type: 'heavy',
         label: 'Armored Clothesline',
-        damageMultiplier: 1.38,
+        damageMultiplier: 1.32,
         telegraphText: 'Nappor lowers his brass pauldrons to plow straight through.',
       },
       {
@@ -115,13 +126,13 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'barrage',
         label: 'Rubble Storm',
-        damageMultiplier: 1.24,
+        damageMultiplier: 1.2,
         telegraphText: 'Rips jagged stone slabs from the floor in a violent volley.',
       },
       {
         type: 'ultimate',
         label: 'Seismic Breaker',
-        damageMultiplier: 1.9,
+        damageMultiplier: 1.78,
         telegraphText: 'Raises two blazing fingers—arena floor ignites amber. Guard now.',
       },
     ],
@@ -134,19 +145,20 @@ export const SAGA_BOSSES: SagaBoss[] = [
     title: 'Spec-Ops Commander',
     description:
       'Decorated elite captain with horned bio-plating, disciplined strike choreography, and searing crimson cannon fire.',
+    archetype: 'speedster',
     recommendedWorkouts: 4,
-    recommendedBp: 400,
     recommendedLevel: 12,
+    minBpGate: 400,
     powerLevelDisplay: 12000,
-    maxHp: 1050,
-    attack: 50,
-    defense: 16,
-    zeniReward: 340,
-    replayZeniReward: 130,
+    attributes: { str: 12, spd: 16, end: 11, ki: 13 },
+    modifiers: ['overclocked_reflexes'],
+    roll1ZeniReward: 500,
     droppedCosmeticId: 'acc_scouter_elite',
     droppedCosmeticName: cosmeticName('acc_scouter_elite', 'Elite Scouter'),
-    droppedMoveId: 'move_milky_cannon',
-    droppedMoveName: moveName('move_milky_cannon', 'Elite Squadron Cannon'),
+    droppedEquipmentId: equipId('boss_ginyar', 'eq_boss_ginyar_core'),
+    droppedEquipmentName: equipName('boss_ginyar', 'Ginyar Scouter Core'),
+    droppedMoveId: 'tech_elite_squadron_cannon',
+    droppedMoveName: techName('tech_elite_squadron_cannon', 'Elite Squadron Cannon'),
     themeColor: '#ef4444',
     accentColor: '#fb923c',
     intents: [
@@ -166,19 +178,19 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'barrage',
         label: 'Crimson Flurry',
-        damageMultiplier: 1.26,
-        telegraphText: 'Feints left and right, priming a triple-hit combo.',
+        damageMultiplier: 1.24,
+        telegraphText: 'Feints left and right, priming a multi-hit combo.',
       },
       {
         type: 'heavy',
         label: 'Horned Blitz',
-        damageMultiplier: 1.44,
+        damageMultiplier: 1.4,
         telegraphText: 'Scouter locks target velocity for a piercing drive kick.',
       },
       {
         type: 'ultimate',
         label: 'Milky Cannon',
-        damageMultiplier: 1.92,
+        damageMultiplier: 1.85,
         telegraphText: 'A blinding molten-crimson orb spirals above Ginyar’s palm. Guard now.',
       },
     ],
@@ -191,26 +203,27 @@ export const SAGA_BOSSES: SagaBoss[] = [
     title: 'Exiled Aristocrat',
     description:
       'Relentless royal prodigy wielding razor-sharp combo pressure and devastating high-angle artillery beams.',
+    archetype: 'ki_caster',
     recommendedWorkouts: 5,
-    recommendedBp: 500,
     recommendedLevel: 18,
+    minBpGate: 500,
     powerLevelDisplay: 22000,
-    maxHp: 1420,
-    attack: 64,
-    defense: 22,
-    zeniReward: 460,
-    replayZeniReward: 175,
+    attributes: { str: 20, spd: 18, end: 17, ki: 21 },
+    modifiers: ['ruthless_precision'],
+    roll1ZeniReward: 750,
     droppedCosmeticId: 'top_royal_suit',
     droppedCosmeticName: cosmeticName('top_royal_suit', 'Royal Battle Suit'),
-    droppedMoveId: 'move_galick_nova',
-    droppedMoveName: moveName('move_galick_nova', 'Royal Nova Blast'),
+    droppedEquipmentId: equipId('boss_vex', 'eq_boss_vex_bracers'),
+    droppedEquipmentName: equipName('boss_vex', 'Vex Royal Overdrive Bracers'),
+    droppedMoveId: 'tech_royal_nova_blast',
+    droppedMoveName: techName('tech_royal_nova_blast', 'Royal Nova Blast'),
     themeColor: '#0284c7',
     accentColor: '#fbbf24',
     intents: [
       {
         type: 'barrage',
         label: 'Royal Volley',
-        damageMultiplier: 1.25,
+        damageMultiplier: 1.22,
         telegraphText: 'Vex sneers and unleashes crackling sky-blue darts.',
       },
       {
@@ -222,7 +235,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'heavy',
         label: 'Sovereign Knee',
-        damageMultiplier: 1.48,
+        damageMultiplier: 1.44,
         telegraphText: 'Soars upward to dive with crushing royal momentum.',
       },
       {
@@ -235,7 +248,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'ultimate',
         label: 'Galick Nova',
-        damageMultiplier: 1.98,
+        damageMultiplier: 1.9,
         telegraphText: 'Arches back in full overdrive—massive cobalt-gold beam incoming.',
       },
     ],
@@ -248,19 +261,20 @@ export const SAGA_BOSSES: SagaBoss[] = [
     title: 'Orbital Tyrant',
     description:
       'Supreme fleet ruler hovering aboard a brass war-pod. Calm, ruthless, and armed with star-crushing solar spheres.',
-    recommendedWorkouts: 5,
-    recommendedBp: 550,
+    archetype: 'tank',
+    recommendedWorkouts: 6,
     recommendedLevel: 26,
+    minBpGate: 600,
     powerLevelDisplay: 53000,
-    maxHp: 1950,
-    attack: 80,
-    defense: 28,
-    zeniReward: 700,
-    replayZeniReward: 250,
+    attributes: { str: 26, spd: 24, end: 30, ki: 29 },
+    modifiers: ['iron_shell', 'berserker_tempo'],
+    roll1ZeniReward: 1000,
     droppedCosmeticId: 'acc_weighted_cape',
     droppedCosmeticName: cosmeticName('acc_weighted_cape', 'Weighted Cape'),
-    droppedMoveId: 'move_supernova',
-    droppedMoveName: moveName('move_supernova', 'Collapse Supernova'),
+    droppedEquipmentId: equipId('boss_zeroth', 'eq_boss_zeroth_singularity'),
+    droppedEquipmentName: equipName('boss_zeroth', 'Zeroth Singularity Core'),
+    droppedMoveId: 'tech_collapse_supernova',
+    droppedMoveName: techName('tech_collapse_supernova', 'Collapse Supernova'),
     themeColor: '#eab308',
     accentColor: '#ef4444',
     intents: [
@@ -273,7 +287,7 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'heavy',
         label: 'Piercing Beam',
-        damageMultiplier: 1.5,
+        damageMultiplier: 1.46,
         telegraphText: 'Raises a single glowing fingertip directly at your chest.',
       },
       {
@@ -286,13 +300,13 @@ export const SAGA_BOSSES: SagaBoss[] = [
       {
         type: 'barrage',
         label: 'Starfall Salvo',
-        damageMultiplier: 1.3,
+        damageMultiplier: 1.28,
         telegraphText: 'Crimson micro-bolts erupt from every angle around his throne.',
       },
       {
         type: 'ultimate',
         label: 'Supernova Sphere',
-        damageMultiplier: 2.08,
+        damageMultiplier: 1.98,
         telegraphText: 'A miniature roaring sun blooms above Zeroth’s finger. Guard now.',
       },
     ],

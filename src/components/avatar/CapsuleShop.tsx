@@ -16,15 +16,19 @@ import {
   CosmeticSlot,
   FighterAppearance,
   FighterProfile,
-  SignatureMove,
+  SignatureTechnique,
 } from '../../types/game';
 import {
   BOSS_SOURCE_LABELS,
   COSMETICS_BY_SLOT,
-  SIGNATURE_MOVES,
-  getSignatureMoveById,
 } from '../../data/cosmeticsCatalog';
+import {
+  TECHNIQUES_CATALOG as SIGNATURE_MOVES,
+  getTechniqueById as getSignatureMoveById,
+} from '../../data/techniquesCatalog';
 import { FighterAvatarSVG } from './FighterAvatarSVG';
+
+type SignatureMove = SignatureTechnique;
 
 export interface CapsuleShopProps {
   fighter: FighterProfile;
@@ -47,7 +51,8 @@ const SHOP_TABS: { id: ShopCategory; label: string }[] = [
 ];
 
 const RARITY_BADGE_MAP: Record<CosmeticItem['rarity'], { label: string; cls: string }> = {
-  standard: { label: 'Standard', cls: 'hg-badge hg-badge-muted' },
+  common: { label: 'Common', cls: 'hg-badge hg-badge-muted' },
+  uncommon: { label: 'Uncommon', cls: 'hg-badge hg-badge-emerald' },
   rare: { label: 'Rare', cls: 'hg-badge hg-badge-cyan' },
   epic: { label: 'Epic', cls: 'hg-badge hg-badge-amber' },
   legendary: { label: 'Legendary', cls: 'hg-badge hg-badge-red' },
@@ -124,7 +129,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
   const getTabOwnedCount = (tabId: ShopCategory): { owned: number; total: number } => {
     if (tabId === 'moves') {
       const owned = SIGNATURE_MOVES.filter(
-        (m) => m.source === 'starter' || fighter.unlockedMoves.includes(m.id)
+        (m) => m.source === 'lineage' || fighter.unlockedMoves.includes(m.id)
       ).length;
       return { owned, total: SIGNATURE_MOVES.length };
     }
@@ -539,10 +544,9 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
             <div className="hg-grid-2" style={{ gap: 10 }}>
               {SIGNATURE_MOVES.map((move) => {
                 const owned =
-                  move.source === 'starter' || fighter.unlockedMoves.includes(move.id);
+                  move.source === 'lineage' || fighter.unlockedMoves.includes(move.id);
                 const equipped = fighter.equippedMoves.includes(move.id);
                 const isBossDrop = move.source === 'boss';
-                const canAfford = fighter.zeni >= move.priceZeni;
                 const loadoutFull = fighter.equippedMoves.length >= 3 && !equipped;
 
                 return (
@@ -579,7 +583,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                           </span>
                         ) : (
                           <span className="hg-badge hg-badge-amber">
-                            {move.priceZeni} Zeni
+                            Milestone
                           </span>
                         )}
                       </div>
@@ -660,15 +664,13 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
                       ) : (
                         <button
                           type="button"
-                          disabled={!canAfford}
+                          disabled
                           onClick={() => onBuyMove(move)}
-                          className="hg-btn hg-btn-sm hg-btn-primary"
+                          className="hg-btn hg-btn-sm hg-btn-ghost"
                           style={{ width: '100%' }}
                         >
-                          <Coins size={13} />
-                          {canAfford
-                            ? `Buy · ${move.priceZeni} Zeni`
-                            : `Need ${(move.priceZeni - fighter.zeni).toLocaleString()} More`}
+                          <Lock size={13} />
+                          Unlock via Attribute Milestone
                         </button>
                       )}
                     </div>

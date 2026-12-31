@@ -23,13 +23,13 @@ import {
   LINEAGE_LIST,
   STARTER_APPEARANCE,
   computePowerLevel,
+  getAttributeLevels,
   getPhysiqueTier,
   getUnlockedTransformations,
 } from '../../utils/progressionMath';
 import {
   BOSS_SOURCE_LABELS,
   COSMETICS_BY_SLOT,
-  EYE_COLOR_SWATCHES,
   EYE_STYLES,
   HAIR_COLOR_SWATCHES,
   SCAR_STYLES,
@@ -117,16 +117,16 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
 
   const estimatedPowerLevel = useMemo(() => {
     if (mode === 'edit' && !showSimTools && fighter && !previewRust) {
-      return computePowerLevel(fighter.level, fighter.stats, activeForm.powerMult);
+      return computePowerLevel(fighter.level, getAttributeLevels(fighter.attributes), activeForm.powerMult);
     }
-    const simulatedStats = {
-      str: Math.round(10 + (previewLevel - 1) * 1.9),
-      spd: Math.round(10 + (previewLevel - 1) * 1.5),
-      ki: Math.round(10 + (previewLevel - 1) * 1.7),
-      maxHp: Math.round(140 + (previewLevel - 1) * 14),
+    const simulatedAttrs = {
+      str: Math.round(1 + (previewLevel - 1) * 0.9),
+      spd: Math.round(1 + (previewLevel - 1) * 0.9),
+      end: Math.round(1 + (previewLevel - 1) * 0.9),
+      ki: Math.round(1 + (previewLevel - 1) * 0.9),
     };
     const mult = previewRust ? 0.85 : activeForm.powerMult;
-    return computePowerLevel(previewLevel, simulatedStats, mult);
+    return computePowerLevel(previewLevel, simulatedAttrs, mult);
   }, [mode, showSimTools, fighter, previewLevel, activeForm.powerMult, previewRust]);
 
   const isCosmeticUnlocked = (item: CosmeticItem): boolean => {
@@ -768,19 +768,19 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                   Skin / Chassis Tone
                 </span>
                 <div className="hg-row-wrap" style={{ gap: 8 }}>
-                  {lineageDef.skinOptions.map((hex) => {
-                    const active = appearance.skinColor.toLowerCase() === hex.toLowerCase();
+                  {lineageDef.skinOptions.map((sw) => {
+                    const active = appearance.skinColor.toLowerCase() === sw.hex.toLowerCase();
                     return (
                       <button
-                        key={hex}
+                        key={sw.hex}
                         type="button"
-                        onClick={() => updateAppearance('skinColor', hex)}
-                        aria-label={`Select skin tone ${hex}`}
+                        onClick={() => updateAppearance('skinColor', sw.hex)}
+                        aria-label={`Select skin tone ${sw.name}`}
                         style={{
                           width: 38,
                           height: 38,
                           borderRadius: 8,
-                          background: hex,
+                          background: sw.hex,
                           border: active ? '3px solid #fbbf24' : '2px solid #040609',
                           boxShadow: active ? '0 0 0 2px #040609' : '0 2px 0 #040609',
                         }}
@@ -820,11 +820,11 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                   Eye Color
                 </span>
                 <div className="hg-row-wrap" style={{ gap: 8 }}>
-                  {EYE_COLOR_SWATCHES.map((sw) => {
+                  {lineageDef.eyeOptions.map((sw) => {
                     const active = appearance.eyeColor.toLowerCase() === sw.hex.toLowerCase();
                     return (
                       <button
-                        key={sw.id}
+                        key={sw.hex}
                         type="button"
                         onClick={() => updateAppearance('eyeColor', sw.hex)}
                         title={sw.name}

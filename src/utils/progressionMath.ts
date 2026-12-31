@@ -1,32 +1,99 @@
 import {
+  AttributeKey,
+  AttributeSet,
+  AttributeValues,
+  DecayStateEvaluation,
+  ExerciseModality,
   FighterAppearance,
   FighterProfile,
-  FighterStats,
   LineageDefinition,
   LineageId,
   LoggedExercise,
   PhysiqueTierInfo,
   TransformationForm,
-  DecayStateEvaluation,
   WorkoutPRHighlight,
   WorkoutRewardCalculation,
   WorkoutSession,
 } from '../types/game';
+import {
+  COSMETIC_ARMOR_POOL,
+  COSMETIC_CATALOG,
+  getHairStylesForLineage,
+  LINEAGE_SWITCH_FEE_ZENI,
+} from '../data/cosmeticsCatalog';
+import {
+  getLineageStarterTechnique,
+  getMilestoneTechniquesForAttributes,
+  LINEAGE_STARTER_TECH_ID,
+} from '../data/techniquesCatalog';
+import {
+  generateEncounterSlot,
+  generateWeeklyCapsuleShop,
+} from './encounterEngine';
+
+export const ATTRIBUTE_KEYS: AttributeKey[] = ['str', 'spd', 'end', 'ki'];
+
+export const BASE_REST_BUFFER_HOURS = 72;
+export const DECAY_TICK_HOURS = 24;
+export const VERIDIAN_DECAY_TICK_HOURS = 48;
+export const MAX_FREEZE_STACKS = 3; // +72h max active freeze
+export const FREEZE_HOURS_PER_BEAN = 24;
+export const BASE_WORKOUT_BP = 100;
+export const STREAK_BP_MULTIPLIER = 1.25;
+export const STREAK_XP_MULTIPLIER = 1.25;
+export const ZENKAI_XP_MULTIPLIER = 2.0;
+export const PR_XP_BONUS_BASE = 15;
+export const PR_XP_BONUS_PRIMAL = 30;
+export const QUALIFYING_FLOOR_XP = 100;
+export const DAILY_CARDIO_XP_CAP = 120;
+export const DAILY_MOBILITY_XP_CAP = 100;
 
 export const LINEAGES: Record<LineageId, LineageDefinition> = {
   primal: {
     id: 'primal',
     name: 'Primal Warrior',
     shortName: 'Primal',
-    homageLabel: 'Tail Lineage',
-    tagline: 'Fierce battle-born fighter whose limits shatter after every setback.',
-    perkName: 'Limit Breaker',
-    perkDescription: '+15% PR bonus XP & +15% extra Zenkai comeback XP (2.15× total).',
-    defaultSkin: '#f2c4a2',
-    skinOptions: ['#f7d7be', '#f2c4a2', '#e0a97f', '#c68652', '#8d5524', '#5c3a21'],
+    homageLabel: 'STR + / KI -',
+    tagline: 'Broad-shouldered battle-born fighter turning Personal Records into explosive growth.',
+    silhouetteNote: 'Broad shoulders, heavy jaw/brow ridge, rooted low-center combat stance',
+    buffAttr: 'str',
+    nerfAttr: 'ki',
+    perkName: 'Limitless Drive',
+    perkDescription: 'Doubles PR bonus XP from +15 to +30 XP per PR (uncapped, fed 1:1 to Overall Level).',
+    starterTechniqueId: LINEAGE_STARTER_TECH_ID.primal,
+    defaultSkin: '#e0a97f',
+    skinOptions: [
+      { name: 'Fair Ivory', hex: '#f7decb' },
+      { name: 'Warm Peach', hex: '#f2c4a2' },
+      { name: 'Golden Tan', hex: '#e0a97f' },
+      { name: 'Olive Bronze', hex: '#b88454' },
+      { name: 'Deep Mahogany', hex: '#7a4928' },
+      { name: 'Obsidian Black', hex: '#3d281e' },
+    ],
+    eyeOptions: [
+      { name: 'Amber', hex: '#d97706' },
+      { name: 'Molten Gold', hex: '#facc15' },
+      { name: 'Copper', hex: '#b45309' },
+      { name: 'Ember Orange', hex: '#f97316' },
+      { name: 'Burnt Sienna', hex: '#9a3412' },
+      { name: 'Crimson', hex: '#dc2626' },
+    ],
+    hairStyleIds: [
+      'hair_primal_spikes',
+      'hair_primal_crest',
+      'hair_primal_mane',
+      'hair_primal_dreads',
+    ],
+    starterOutfit: {
+      topId: 'top_primal_gi',
+      bottomId: 'bot_primal_pants',
+      bootsId: 'boot_primal_sandals',
+    },
     defaultHairColor: '#111827',
+    defaultEyeColor: '#d97706',
     defaultAura: '#f59e0b',
-    baseGraceHours: 72,
+    defaultAuraPresetId: 'aura_amber',
+    baseGraceHours: BASE_REST_BUFFER_HOURS,
     namedForms: [
       { level: 50, name: 'Golden Ascended', shortTag: 'ASC I', auraColor: '#facc15', hairColor: '#fde047', eyeColor: '#10b981', powerMult: 1.5, lightning: false },
       { level: 75, name: 'Voltage Ascended', shortTag: 'ASC II', auraColor: '#fbbf24', hairColor: '#fef08a', eyeColor: '#22d3ee', powerMult: 1.9, lightning: true },
@@ -34,59 +101,51 @@ export const LINEAGES: Record<LineageId, LineageDefinition> = {
       { level: 150, name: 'Primal Sovereign', shortTag: 'PRML', auraColor: '#38bdf8', hairColor: '#e2e8f0', eyeColor: '#bae6fd', powerMult: 3.1, lightning: true },
     ],
   },
-  terran: {
-    id: 'terran',
-    name: 'Terran Fighter',
-    shortName: 'Terran',
-    homageLabel: 'Earth Discipline',
-    tagline: 'Relentless martial artist honed by iron discipline and blazing spirit techniques.',
-    perkName: 'Martial Discipline',
-    perkDescription: '+10% Zeni earned & +15% faster Ki Charge inside Boss Duels.',
-    defaultSkin: '#eec19d',
-    skinOptions: ['#f9dec8', '#eec19d', '#d8a075', '#b97a4b', '#86502a', '#53311a'],
-    defaultHairColor: '#1f2937',
-    defaultAura: '#38bdf8',
-    baseGraceHours: 72,
-    namedForms: [
-      { level: 50, name: 'Kaio-Flare', shortTag: 'FLARE', auraColor: '#ef4444', hairColor: '#1f2937', eyeColor: '#ef4444', powerMult: 1.48, lightning: false },
-      { level: 75, name: 'Potential Unleashed', shortTag: 'UNLSH', auraColor: '#f8fafc', hairColor: '#0f172a', eyeColor: '#f8fafc', powerMult: 1.88, lightning: false },
-      { level: 100, name: 'Solar Fist', shortTag: 'SOLAR', auraColor: '#fb923c', hairColor: '#fff7ed', eyeColor: '#fb923c', powerMult: 2.38, lightning: true },
-      { level: 150, name: 'Astral Mystic', shortTag: 'ASTRL', auraColor: '#22d3ee', hairColor: '#e0f2fe', eyeColor: '#67e8f9', powerMult: 3.05, lightning: true },
-    ],
-  },
-  veridian: {
-    id: 'veridian',
-    name: 'Veridian Mystic',
-    shortName: 'Veridian',
-    homageLabel: 'Emerald Sage',
-    tagline: 'Ancient sage warrior boasting rapid cellular recovery and calm mental fortitude.',
-    perkName: 'Regeneration',
-    perkDescription: 'Restores 6% Max HP every battle turn & +12h grace buffer (84h before Rust).',
-    defaultSkin: '#52b788',
-    skinOptions: ['#74c69d', '#52b788', '#40916c', '#2d6a4f', '#38a3a5', '#65a30d'],
-    defaultHairColor: '#40916c',
-    defaultAura: '#34d399',
-    baseGraceHours: 84,
-    namedForms: [
-      { level: 50, name: 'Awakened Sage', shortTag: 'SAGE', auraColor: '#34d399', hairColor: '#86efac', eyeColor: '#fef08a', powerMult: 1.48, lightning: false },
-      { level: 75, name: 'Amber Colossus', shortTag: 'AMBER', auraColor: '#f59e0b', hairColor: '#f59e0b', eyeColor: '#ef4444', powerMult: 1.9, lightning: true },
-      { level: 100, name: 'Jade Catalyst', shortTag: 'JADE', auraColor: '#10b981', hairColor: '#6ee7b7', eyeColor: '#f8fafc', powerMult: 2.38, lightning: true },
-      { level: 150, name: 'Dragon Sovereign', shortTag: 'DRGN', auraColor: '#f97316', hairColor: '#fbbf24', eyeColor: '#facc15', powerMult: 3.1, lightning: true },
-    ],
-  },
   cyber: {
     id: 'cyber',
     name: 'Cyber-Construct',
     shortName: 'Cyber',
-    homageLabel: 'Infinite Core',
-    tagline: 'Engineered combatant fueled by a limitless fusion core and precision output.',
-    perkName: 'Infinite Reactor',
-    perkDescription: 'Starts Boss Battles with 40 pre-charged Ki & +10% boosted streak bonus XP.',
-    defaultSkin: '#e2e8f0',
-    skinOptions: ['#f1f5f9', '#e2e8f0', '#cbd5e1', '#f3c6a5', '#c89b7b', '#94a3b8'],
-    defaultHairColor: '#f97316',
-    defaultAura: '#22d3ee',
-    baseGraceHours: 72,
+    homageLabel: 'SPD + / END -',
+    tagline: 'Angular high-velocity construct built to strike first and scan elite loot drops.',
+    silhouetteNote: 'Leaner torso, sharp angular joints, forward-leaning sprint/dash posture',
+    buffAttr: 'spd',
+    nerfAttr: 'end',
+    perkName: 'Cache Scanner',
+    perkDescription: 'Multiplies the drop weight of the top 2 rarities in Loot Caches & enemy tables by 1.5×.',
+    starterTechniqueId: LINEAGE_STARTER_TECH_ID.cyber,
+    defaultSkin: '#cbd5e1',
+    skinOptions: [
+      { name: 'Brushed Chrome', hex: '#e2e8f0' },
+      { name: 'Gunmetal', hex: '#64748b' },
+      { name: 'Titanium Silver', hex: '#cbd5e1' },
+      { name: 'Matte Slate', hex: '#475569' },
+      { name: 'Anodized Carbon', hex: '#334155' },
+      { name: 'Copper Alloy', hex: '#b87333' },
+    ],
+    eyeOptions: [
+      { name: 'Electric Cyan', hex: '#06b6d4' },
+      { name: 'Neon Lime', hex: '#84cc16' },
+      { name: 'Violet-Blue', hex: '#6366f1' },
+      { name: 'Laser Magenta', hex: '#ec4899' },
+      { name: 'Plasma Amber', hex: '#f59e0b' },
+      { name: 'Optic White', hex: '#f8fafc' },
+    ],
+    hairStyleIds: [
+      'hair_cyber_undercut',
+      'hair_cyber_fringe',
+      'hair_cyber_cables',
+      'hair_cyber_mohawk',
+    ],
+    starterOutfit: {
+      topId: 'top_cyber_weave',
+      bottomId: 'bot_cyber_pants',
+      bootsId: 'boot_cyber_runners',
+    },
+    defaultHairColor: '#334155',
+    defaultEyeColor: '#06b6d4',
+    defaultAura: '#38bdf8',
+    defaultAuraPresetId: 'aura_cyan',
+    baseGraceHours: BASE_REST_BUFFER_HOURS,
     namedForms: [
       { level: 50, name: 'Overclock Mode', shortTag: 'OVCLK', auraColor: '#06b6d4', hairColor: '#67e8f9', eyeColor: '#22d3ee', powerMult: 1.5, lightning: true },
       { level: 75, name: 'Super Barrier Core', shortTag: 'BARR', auraColor: '#38bdf8', hairColor: '#bae6fd', eyeColor: '#38bdf8', powerMult: 1.9, lightning: true },
@@ -94,19 +153,103 @@ export const LINEAGES: Record<LineageId, LineageDefinition> = {
       { level: 150, name: 'Omega Reactor', shortTag: 'OMEGA', auraColor: '#ef4444', hairColor: '#f8fafc', eyeColor: '#ef4444', powerMult: 3.12, lightning: true },
     ],
   },
+  veridian: {
+    id: 'veridian',
+    name: 'Veridian Mystic',
+    shortName: 'Veridian',
+    homageLabel: 'KI + / STR -',
+    tagline: 'Calm sage warrior mastering Ki efficiency while shrugging off missed-session decay.',
+    silhouetteNote: 'Balanced elongated proportions, calm upright meditative guard',
+    buffAttr: 'ki',
+    nerfAttr: 'str',
+    perkName: 'Ascetic Resilience',
+    perkDescription: 'Halves Rusty decay cadence (-1 level per 48h overdue instead of 24h).',
+    starterTechniqueId: LINEAGE_STARTER_TECH_ID.veridian,
+    defaultSkin: '#52b788',
+    skinOptions: [
+      { name: 'Pale Mint', hex: '#b7e4c7' },
+      { name: 'Jade Cream', hex: '#95d5b2' },
+      { name: 'Moss Green', hex: '#74c69d' },
+      { name: 'Fern Olive', hex: '#52b788' },
+      { name: 'Canopy Emerald', hex: '#2d6a4f' },
+      { name: 'Deep Jungle Teal', hex: '#1b6e65' },
+    ],
+    eyeOptions: [
+      { name: 'Emerald', hex: '#10b981' },
+      { name: 'Chartreuse', hex: '#84cc16' },
+      { name: 'Sunlit Peridot', hex: '#a3e635' },
+      { name: 'Pale Gold', hex: '#fde047' },
+      { name: 'Spirit Jade', hex: '#34d399' },
+      { name: 'Lotus Violet', hex: '#a855f7' },
+    ],
+    hairStyleIds: [
+      'hair_veridian_topknot',
+      'hair_veridian_braid',
+      'hair_veridian_wind',
+      'hair_veridian_crop',
+    ],
+    starterOutfit: {
+      topId: 'top_veridian_tunic',
+      bottomId: 'bot_veridian_pants',
+      bootsId: 'boot_veridian_slippers',
+    },
+    defaultHairColor: '#065f46',
+    defaultEyeColor: '#10b981',
+    defaultAura: '#34d399',
+    defaultAuraPresetId: 'aura_emerald',
+    baseGraceHours: BASE_REST_BUFFER_HOURS,
+    namedForms: [
+      { level: 50, name: 'Awakened Sage', shortTag: 'SAGE', auraColor: '#34d399', hairColor: '#86efac', eyeColor: '#fef08a', powerMult: 1.48, lightning: false },
+      { level: 75, name: 'Amber Colossus', shortTag: 'AMBER', auraColor: '#f59e0b', hairColor: '#f59e0b', eyeColor: '#ef4444', powerMult: 1.9, lightning: true },
+      { level: 100, name: 'Jade Catalyst', shortTag: 'JADE', auraColor: '#10b981', hairColor: '#6ee7b7', eyeColor: '#f8fafc', powerMult: 2.38, lightning: true },
+      { level: 150, name: 'Dragon Sovereign', shortTag: 'DRGN', auraColor: '#f97316', hairColor: '#fbbf24', eyeColor: '#facc15', powerMult: 3.1, lightning: true },
+    ],
+  },
   frost: {
     id: 'frost',
     name: 'Frost Sovereign',
     shortName: 'Frost',
-    homageLabel: 'Bio-Plating',
-    tagline: 'Sleek bio-armored conqueror specializing in ruthless finishing beams.',
-    perkName: "Emperor's Cruelty",
-    perkDescription: '+10% Battle Points banked per valid workout & +20% Beam crit damage.',
-    defaultSkin: '#cbd5e1',
-    skinOptions: ['#f8fafc', '#e2e8f0', '#cbd5e1', '#94a3b8', '#bae6fd', '#fecdd3'],
-    defaultHairColor: '#0f172a',
+    homageLabel: 'END + / SPD -',
+    tagline: 'Immovable armored titan thriving in attrition fights and bargaining sharp shop discounts.',
+    silhouetteNote: 'Wide braced frame, thick collar/trapezius mass, immovable shield stance',
+    buffAttr: 'end',
+    nerfAttr: 'spd',
+    perkName: 'Cold Pragmatism',
+    perkDescription: '15% Zeni discount at both the Capsule Shop and Wandering Merchants (incl. rare Beans).',
+    starterTechniqueId: LINEAGE_STARTER_TECH_ID.frost,
+    defaultSkin: '#bae6fd',
+    skinOptions: [
+      { name: 'Snow Porcelain', hex: '#f1f5f9' },
+      { name: 'Glacial Mist', hex: '#e2e8f0' },
+      { name: 'Frost Periwinkle', hex: '#c7d2fe' },
+      { name: 'Slate Ice', hex: '#94a3b8' },
+      { name: 'Cobalt Rime', hex: '#60a5fa' },
+      { name: 'Deep Abyssal Blue', hex: '#3b82f6' },
+    ],
+    eyeOptions: [
+      { name: 'Ice Blue', hex: '#38bdf8' },
+      { name: 'Silver-White', hex: '#e2e8f0' },
+      { name: 'Glacier Teal', hex: '#2dd4bf' },
+      { name: 'Pale Indigo', hex: '#818cf8' },
+      { name: 'Frostbite Cyan', hex: '#06b6d4' },
+      { name: 'Crystal Violet', hex: '#c084fc' },
+    ],
+    hairStyleIds: [
+      'hair_frost_crest',
+      'hair_frost_fringe',
+      'hair_frost_braid_crown',
+      'hair_frost_crop',
+    ],
+    starterOutfit: {
+      topId: 'top_frost_lamellar',
+      bottomId: 'bot_frost_pants',
+      bootsId: 'boot_frost_greaves',
+    },
+    defaultHairColor: '#cbd5e1',
+    defaultEyeColor: '#38bdf8',
     defaultAura: '#67e8f9',
-    baseGraceHours: 72,
+    defaultAuraPresetId: 'aura_frost',
+    baseGraceHours: BASE_REST_BUFFER_HOURS,
     namedForms: [
       { level: 50, name: 'Hyper Form', shortTag: 'HYPR', auraColor: '#38bdf8', hairColor: '#e2e8f0', eyeColor: '#ef4444', powerMult: 1.5, lightning: false },
       { level: 75, name: 'Gilded Tyrant', shortTag: 'GOLD', auraColor: '#facc15', hairColor: '#eab308', eyeColor: '#dc2626', powerMult: 1.92, lightning: true },
@@ -118,192 +261,133 @@ export const LINEAGES: Record<LineageId, LineageDefinition> = {
 
 export const LINEAGE_LIST: LineageDefinition[] = [
   LINEAGES.primal,
-  LINEAGES.terran,
-  LINEAGES.veridian,
   LINEAGES.cyber,
+  LINEAGES.veridian,
   LINEAGES.frost,
 ];
 
-export const DEFAULT_STARTER_COSMETICS: string[] = [
-  'hair_spiky_01',
-  'hair_spiky_02',
-  'hair_swept_01',
-  'hair_flat_01',
-  'hair_ponytail_01',
-  'hair_bob_01',
-  'hair_bald_01',
-  'top_dojo_gi',
-  'top_gravity_tank',
-  'top_slacker_tracksuit',
-  'bot_gi_pants',
-  'bot_battle_tights',
-  'bot_training_joggers',
-  'boot_martial_boots',
-  'boot_wrist_wraps',
-  'acc_none',
-  'acc_headband',
+export const DEFAULT_STARTER_AURAS: string[] = [
   'aura_amber',
   'aura_cyan',
   'aura_emerald',
-  'aura_crimson',
+  'aura_frost',
 ];
 
-export const DEFAULT_STARTER_MOVES: string[] = ['move_energy_volley', 'move_kame_beam'];
-
-export const DAILY_BP_CAP = 1000;
+export function getStarterCosmeticsForLineage(lineage: LineageId): string[] {
+  const def = LINEAGES[lineage];
+  return [
+    ...def.hairStyleIds,
+    def.starterOutfit.topId,
+    def.starterOutfit.bottomId,
+    def.starterOutfit.bootsId,
+    'acc_none',
+    ...DEFAULT_STARTER_AURAS,
+  ];
+}
 
 export const STARTER_APPEARANCE: Record<LineageId, FighterAppearance> = {
   primal: {
     bodyFrame: 'masc',
     skinColor: LINEAGES.primal.defaultSkin,
-    hairStyle: 'hair_spiky_01',
-    hairColor: '#111827',
+    hairStyle: LINEAGES.primal.hairStyleIds[0],
+    hairColor: LINEAGES.primal.defaultHairColor,
     eyeStyle: 'fierce',
-    eyeColor: '#0f172a',
+    eyeColor: LINEAGES.primal.defaultEyeColor,
     scarStyle: 'none',
     tailEnabled: true,
-    topId: 'top_dojo_gi',
-    bottomId: 'bot_gi_pants',
-    bootsId: 'boot_martial_boots',
+    ...LINEAGES.primal.starterOutfit,
     accessoryId: 'acc_none',
-    auraColor: '#f59e0b',
+    auraColor: LINEAGES.primal.defaultAura,
+    auraPresetId: LINEAGES.primal.defaultAuraPresetId,
     scouterColor: '#10b981',
-  },
-  terran: {
-    bodyFrame: 'masc',
-    skinColor: LINEAGES.terran.defaultSkin,
-    hairStyle: 'hair_swept_01',
-    hairColor: '#1f2937',
-    eyeStyle: 'focused',
-    eyeColor: '#0f172a',
-    scarStyle: 'none',
-    tailEnabled: false,
-    topId: 'top_gravity_tank',
-    bottomId: 'bot_gi_pants',
-    bootsId: 'boot_wrist_wraps',
-    accessoryId: 'acc_headband',
-    auraColor: '#38bdf8',
-    scouterColor: '#10b981',
-  },
-  veridian: {
-    bodyFrame: 'masc',
-    skinColor: LINEAGES.veridian.defaultSkin,
-    hairStyle: 'hair_bald_01',
-    hairColor: '#40916c',
-    eyeStyle: 'stoic',
-    eyeColor: '#0f172a',
-    scarStyle: 'none',
-    tailEnabled: false,
-    topId: 'top_dojo_gi',
-    bottomId: 'bot_gi_pants',
-    bootsId: 'boot_martial_boots',
-    accessoryId: 'acc_none',
-    auraColor: '#34d399',
-    scouterColor: '#f59e0b',
   },
   cyber: {
     bodyFrame: 'fem',
     skinColor: LINEAGES.cyber.defaultSkin,
-    hairStyle: 'hair_bob_01',
-    hairColor: '#f97316',
+    hairStyle: LINEAGES.cyber.hairStyleIds[0],
+    hairColor: LINEAGES.cyber.defaultHairColor,
     eyeStyle: 'sharp',
-    eyeColor: '#0284c7',
-    scarStyle: 'cyber_lines',
+    eyeColor: LINEAGES.cyber.defaultEyeColor,
+    scarStyle: 'none',
     tailEnabled: false,
-    topId: 'top_gravity_tank',
-    bottomId: 'bot_battle_tights',
-    bootsId: 'boot_martial_boots',
+    ...LINEAGES.cyber.starterOutfit,
     accessoryId: 'acc_none',
-    auraColor: '#22d3ee',
-    scouterColor: '#ef4444',
+    auraColor: LINEAGES.cyber.defaultAura,
+    auraPresetId: LINEAGES.cyber.defaultAuraPresetId,
+    scouterColor: '#06b6d4',
+  },
+  veridian: {
+    bodyFrame: 'masc',
+    skinColor: LINEAGES.veridian.defaultSkin,
+    hairStyle: LINEAGES.veridian.hairStyleIds[0],
+    hairColor: LINEAGES.veridian.defaultHairColor,
+    eyeStyle: 'stoic',
+    eyeColor: LINEAGES.veridian.defaultEyeColor,
+    scarStyle: 'none',
+    tailEnabled: false,
+    ...LINEAGES.veridian.starterOutfit,
+    accessoryId: 'acc_none',
+    auraColor: LINEAGES.veridian.defaultAura,
+    auraPresetId: LINEAGES.veridian.defaultAuraPresetId,
+    scouterColor: '#10b981',
   },
   frost: {
     bodyFrame: 'masc',
     skinColor: LINEAGES.frost.defaultSkin,
-    hairStyle: 'hair_bald_01',
-    hairColor: '#0f172a',
+    hairStyle: LINEAGES.frost.hairStyleIds[0],
+    hairColor: LINEAGES.frost.defaultHairColor,
     eyeStyle: 'stoic',
-    eyeColor: '#dc2626',
+    eyeColor: LINEAGES.frost.defaultEyeColor,
     scarStyle: 'none',
     tailEnabled: true,
-    topId: 'top_gravity_tank',
-    bottomId: 'bot_battle_tights',
-    bootsId: 'boot_martial_boots',
+    ...LINEAGES.frost.starterOutfit,
     accessoryId: 'acc_none',
-    auraColor: '#67e8f9',
+    auraColor: LINEAGES.frost.defaultAura,
+    auraPresetId: LINEAGES.frost.defaultAuraPresetId,
     scouterColor: '#ef4444',
   },
 };
 
-/**
- * Classic RPG Power Curve: round(100 * L^0.54)
- * Lv 1 -> 2 = 100 XP (1 valid workout)
- * Lv 50 ~ 8.3 months at 5x/wk + 1.5x streak
- * Lv 100 ~ 2.0 years at 5x/wk + 1.5x streak
- */
 export function xpRequiredForLevel(level: number): number {
   const safeLevel = Math.max(1, Math.floor(level));
   return Math.round(100 * Math.pow(safeLevel, 0.54));
 }
 
+export function xpRequiredForAttributeLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return Math.round(25 * Math.pow(safeLevel, 0.54));
+}
+
+export function getAttributeLevels(attrs: AttributeSet): AttributeValues {
+  return {
+    str: Math.max(1, Math.floor(attrs.str.level)),
+    spd: Math.max(1, Math.floor(attrs.spd.level)),
+    end: Math.max(1, Math.floor(attrs.end.level)),
+    ki: Math.max(1, Math.floor(attrs.ki.level)),
+  };
+}
+
 export function getPhysiqueTier(level: number): PhysiqueTierInfo {
   const lv = Math.max(1, Math.floor(level));
   if (lv >= 50) {
-    return {
-      tier: 5,
-      label: 'Apex Titan',
-      minLevel: 50,
-      maxLevel: null,
-      description: 'Peak martial proportions and commanding ambient aura.',
-    };
+    return { tier: 5, label: 'Apex Titan', minLevel: 50, maxLevel: null, description: 'Peak martial proportions and commanding ambient aura.' };
   }
   if (lv >= 35) {
-    return {
-      tier: 4,
-      label: 'Shredded Warrior',
-      minLevel: 35,
-      maxLevel: 49,
-      description: 'Heavy muscle striation, broad frame, and crackling sparks.',
-    };
+    return { tier: 4, label: 'Shredded Warrior', minLevel: 35, maxLevel: 49, description: 'Heavy muscle striation, broad frame, and crackling sparks.' };
   }
   if (lv >= 20) {
-    return {
-      tier: 3,
-      label: 'Toned Martial Artist',
-      minLevel: 20,
-      maxLevel: 34,
-      description: 'Defined V-taper, muscular arms, and sharp fighting stance.',
-    };
+    return { tier: 3, label: 'Toned Martial Artist', minLevel: 20, maxLevel: 34, description: 'Defined V-taper, muscular arms, and sharp fighting stance.' };
   }
   if (lv >= 10) {
-    return {
-      tier: 2,
-      label: 'Lean Initiate',
-      minLevel: 10,
-      maxLevel: 19,
-      description: 'Athletic posture with early shoulder and arm definition.',
-    };
+    return { tier: 2, label: 'Lean Initiate', minLevel: 10, maxLevel: 19, description: 'Athletic posture with early shoulder and arm definition.' };
   }
-  return {
-    tier: 1,
-    label: 'Untrained Rookie',
-    minLevel: 1,
-    maxLevel: 9,
-    description: 'Slim starter frame ready to forge strength under gravity.',
-  };
+  return { tier: 1, label: 'Untrained Rookie', minLevel: 1, maxLevel: 9, description: 'Slim starter frame ready to forge strength under gravity.' };
 }
 
 function toRoman(num: number): string {
   const map: [number, string][] = [
-    [100, 'C'],
-    [90, 'XC'],
-    [50, 'L'],
-    [40, 'XL'],
-    [10, 'X'],
-    [9, 'IX'],
-    [5, 'V'],
-    [4, 'IV'],
-    [1, 'I'],
+    [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+    [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
   ];
   let n = Math.max(1, Math.floor(num));
   let out = '';
@@ -401,23 +485,60 @@ export function getNextTransformationMilestone(
   };
 }
 
-export function calculateStreakMultiplier(
-  streakWeeks: number,
-  lineage: LineageId
-): number {
-  const cappedWeeks = Math.max(0, Math.min(5, Math.floor(streakWeeks)));
-  const rawBonus = cappedWeeks * 0.1; // up to +0.5 (1.5x)
-  const adjustedBonus = lineage === 'cyber' ? rawBonus * 1.1 : rawBonus;
-  return Number((1 + adjustedBonus).toFixed(3));
-}
-
+/** Cosmetic DBZ Scouter display readout ONLY. Mechanical Power Level is `level`. */
 export function computePowerLevel(
   level: number,
-  stats: FighterStats,
+  attributes: AttributeValues,
   activeFormMult: number = 1
 ): number {
-  const core = level * 42 + stats.str * 11 + stats.spd * 9 + stats.ki * 10 + stats.maxHp * 0.8;
+  const core =
+    level * 42 +
+    attributes.str * 11 +
+    attributes.spd * 9 +
+    attributes.end * 10 +
+    attributes.ki * 10;
   return Math.max(100, Math.round(core * activeFormMult));
+}
+
+export function getModalityAttributeSplit(
+  modality: ExerciseModality,
+  isLegExercise: boolean
+): Partial<Record<AttributeKey, number>> {
+  switch (modality) {
+    case 'weighted':
+      return isLegExercise ? { str: 0.5, spd: 0.5 } : { str: 1 };
+    case 'bodyweight':
+      return isLegExercise ? { spd: 0.5, str: 0.25, end: 0.25 } : { str: 0.5, end: 0.5 };
+    case 'static_hold':
+      return isLegExercise ? { end: 0.5, spd: 0.5 } : { end: 1 };
+    case 'weighted_hold':
+      return isLegExercise ? { spd: 0.5, str: 0.25, end: 0.25 } : { str: 0.5, end: 0.5 };
+    case 'cardio_distance':
+      return { spd: 1 };
+    case 'cardio_timed':
+      return { spd: 0.5, end: 0.5 };
+    case 'mobility_yoga':
+      return { ki: 1 };
+  }
+}
+
+export function formatModalityLabel(modality: ExerciseModality): string {
+  switch (modality) {
+    case 'weighted':
+      return 'Weighted';
+    case 'bodyweight':
+      return 'Bodyweight';
+    case 'static_hold':
+      return 'Static Hold';
+    case 'weighted_hold':
+      return 'Weighted Hold';
+    case 'cardio_distance':
+      return 'Cardio (Dist)';
+    case 'cardio_timed':
+      return 'Cardio (Timed)';
+    case 'mobility_yoga':
+      return 'Mobility / Yoga';
+  }
 }
 
 export function getDayKey(ms: number): string {
@@ -448,6 +569,14 @@ export function getWeekDiff(oldWeekKey: string, newWeekKey: string): number {
   return (b.y - a.y) * 52 + (b.w - a.w);
 }
 
+export function getNextMondayResetMs(nowMs: number = Date.now()): number {
+  const d = new Date(nowMs);
+  const day = d.getDay(); // 0 = Sun, 1 = Mon
+  const daysUntilMon = day === 0 ? 1 : 8 - day;
+  const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + daysUntilMon, 0, 0, 0, 0);
+  return next.getTime();
+}
+
 export function createInitialFighter(params: {
   uid: string;
   name: string;
@@ -458,92 +587,270 @@ export function createInitialFighter(params: {
 }): FighterProfile {
   const nowMs = params.nowMs ?? Date.now();
   const nowIso = new Date(nowMs).toISOString();
-  const initialStats: FighterStats = { str: 10, spd: 10, ki: 10, maxHp: 140 };
+  const weekKey = getIsoWeekKey(nowMs);
+  const safeTarget = Math.max(2, Math.min(6, Math.round(params.weeklyTarget || 4)));
+  const starterTech = getLineageStarterTechnique(params.lineage);
+  const initialAttrs: AttributeSet = {
+    str: { level: 1, currentXp: 0, peakLevel: 1 },
+    spd: { level: 1, currentXp: 0, peakLevel: 1 },
+    end: { level: 1, currentXp: 0, peakLevel: 1 },
+    ki: { level: 1, currentXp: 0, peakLevel: 1 },
+  };
+  const attrLevels = getAttributeLevels(initialAttrs);
+  const starterCosmetics = getStarterCosmeticsForLineage(params.lineage);
+  const capsuleShop = generateWeeklyCapsuleShop({
+    weekKey,
+    uid: params.uid,
+    ownedEquipmentIds: [],
+    ownedCosmeticIds: starterCosmetics,
+    defeatedBossIds: [],
+    cosmeticPool: COSMETIC_ARMOR_POOL,
+  });
+
   return {
+    schemaVersion: 2,
     uid: params.uid,
     name: params.name.trim().slice(0, 40) || 'Gravity Fighter',
     lineage: params.lineage,
-    appearance: params.appearance,
+    appearance: {
+      ...params.appearance,
+      auraPresetId: params.appearance.auraPresetId || LINEAGES[params.lineage].defaultAuraPresetId,
+    },
     level: 1,
     currentXp: 0,
     totalXpEarned: 0,
     peakLevel: 1,
-    powerLevel: computePowerLevel(1, initialStats, 1),
-    stats: initialStats,
-    battlePoints: 120, // starter BP so new fighters can feel a duel quickly after 1-2 workouts
-    zeni: 250,
-    recoveryBeans: 1,
-    weeklyTarget: Math.max(2, Math.min(6, Math.round(params.weeklyTarget || 4))),
+    powerLevel: computePowerLevel(1, attrLevels, 1),
+    attributes: initialAttrs,
+    activeEquipmentId: null,
+    unlockedEquipment: [],
+    unlockedScars: ['none'],
+    unlockedAuras: [...DEFAULT_STARTER_AURAS],
+    battlePoints: 0, // Tight economy: must complete Workout #1 before fighting
+    zeni: 0,
+    recoveryBeans: 0, // Very rare: zero starting Beans
+    weeklyTarget: safeTarget,
+    pendingWeeklyTarget: null,
+    streakActive: false,
     streakWeeks: 0,
     workoutsThisWeek: 0,
-    currentWeekKey: getIsoWeekKey(nowMs),
-    bpWorkoutsToday: 0,
+    currentWeekKey: weekKey,
+    cardioXpToday: 0,
+    mobilityXpToday: 0,
     workingSetsToday: 0,
     lastWorkoutDayKey: '',
     zenkaiActive: false,
     activeFormIndex: 0,
-    equippedMoves: [...DEFAULT_STARTER_MOVES],
-    unlockedCosmetics: [...DEFAULT_STARTER_COSMETICS],
-    unlockedMoves: [...DEFAULT_STARTER_MOVES],
+    prSurgeStacks: 0,
+    weeklyBoard: {
+      weekKey,
+      targetSlots: safeTarget,
+      unlockedSlots: 0,
+    },
+    activeEncounters: [],
+    capsuleShop,
+    activeBattle: null,
+    equippedMoves: [starterTech.id],
+    unlockedMoves: [starterTech.id],
+    unlockedCosmetics: starterCosmetics,
     defeatedBossIds: [],
     unitWeight: 'lbs',
     unitDistance: 'mi',
     soundMuted: false,
     lastWorkoutAtMs: nowMs,
     decayAppliedAtMs: nowMs,
+    decayTicksApplied: 0,
     decayFreezeUntilMs: 0,
     createdAt: nowIso,
     updatedAt: nowIso,
   };
 }
 
-/**
- * Evaluates escalating Rust Decay, Recovery Bean freezes, missed weekly target penalties,
- * and Zenkai Comeback status without mutating the input fighter.
- */
+export function applyRecoveryBean(
+  fighter: FighterProfile,
+  nowMs: number = Date.now()
+): { ok: true; updatedFighter: FighterProfile; activeStacks: number } | { ok: false; error: string } {
+  if (fighter.recoveryBeans <= 0) {
+    return { ok: false, error: 'No Recovery Beans available.' };
+  }
+  const currentRemainingMs = Math.max(0, (fighter.decayFreezeUntilMs || 0) - nowMs);
+  const maxFreezeMs = MAX_FREEZE_STACKS * FREEZE_HOURS_PER_BEAN * 3600000;
+  if (currentRemainingMs >= maxFreezeMs - 60000) {
+    return { ok: false, error: 'Recovery Bean shield is already at max (3 stacks / +72h).' };
+  }
+  const nextFreezeMs = Math.min(
+    nowMs + maxFreezeMs,
+    Math.max(nowMs, fighter.decayFreezeUntilMs || 0) + FREEZE_HOURS_PER_BEAN * 3600000
+  );
+  const activeStacks = Math.min(
+    MAX_FREEZE_STACKS,
+    Math.ceil((nextFreezeMs - nowMs) / (FREEZE_HOURS_PER_BEAN * 3600000))
+  );
+  return {
+    ok: true,
+    activeStacks,
+    updatedFighter: {
+      ...fighter,
+      recoveryBeans: fighter.recoveryBeans - 1,
+      decayFreezeUntilMs: nextFreezeMs,
+      updatedAt: new Date(nowMs).toISOString(),
+    },
+  };
+}
+
+export function switchFighterLineage(
+  fighter: FighterProfile,
+  newLineage: LineageId,
+  nowMs: number = Date.now()
+): { ok: true; updatedFighter: FighterProfile } | { ok: false; error: string } {
+  if (fighter.lineage === newLineage) {
+    return { ok: false, error: 'Fighter already belongs to this lineage.' };
+  }
+  if (fighter.zeni < LINEAGE_SWITCH_FEE_ZENI) {
+    return {
+      ok: false,
+      error: `Switching lineage costs ${LINEAGE_SWITCH_FEE_ZENI.toLocaleString()} Zeni.`,
+    };
+  }
+
+  const oldStarterId = LINEAGES[fighter.lineage].starterTechniqueId;
+  const newDef = LINEAGES[newLineage];
+  const newStarterId = newDef.starterTechniqueId;
+
+  const unlockedMoves = Array.from(
+    new Set([...fighter.unlockedMoves.filter((id) => id !== oldStarterId), newStarterId])
+  );
+  let equippedMoves = fighter.equippedMoves.map((id) => (id === oldStarterId ? newStarterId : id));
+  equippedMoves = Array.from(new Set(equippedMoves)).slice(0, 3);
+  if (equippedMoves.length === 0) equippedMoves = [newStarterId];
+
+  const nextCosmetics = Array.from(
+    new Set([...fighter.unlockedCosmetics, ...getStarterCosmeticsForLineage(newLineage)])
+  );
+
+  const nextAppearance: FighterAppearance = {
+    ...fighter.appearance,
+    skinColor: newDef.defaultSkin,
+    hairStyle: newDef.hairStyleIds[0],
+    hairColor: newDef.defaultHairColor,
+    eyeColor: newDef.defaultEyeColor,
+    tailEnabled: newLineage === 'primal' || newLineage === 'frost',
+    topId: newDef.starterOutfit.topId,
+    bottomId: newDef.starterOutfit.bottomId,
+    bootsId: newDef.starterOutfit.bootsId,
+    auraColor: newDef.defaultAura,
+    auraPresetId: newDef.defaultAuraPresetId,
+  };
+
+  const unlockedForms = getUnlockedTransformations(newLineage, fighter.level);
+  const safeFormIdx = Math.min(fighter.activeFormIndex, unlockedForms.length - 1);
+
+  return {
+    ok: true,
+    updatedFighter: {
+      ...fighter,
+      lineage: newLineage,
+      zeni: fighter.zeni - LINEAGE_SWITCH_FEE_ZENI,
+      appearance: nextAppearance,
+      unlockedCosmetics: nextCosmetics,
+      unlockedMoves,
+      equippedMoves,
+      activeFormIndex: safeFormIdx,
+      powerLevel: computePowerLevel(
+        fighter.level,
+        getAttributeLevels(fighter.attributes),
+        unlockedForms[safeFormIdx]?.powerMult ?? 1
+      ),
+      updatedAt: new Date(nowMs).toISOString(),
+    },
+  };
+}
+
+function cloneAttributes(attrs: AttributeSet): AttributeSet {
+  return {
+    str: { ...attrs.str },
+    spd: { ...attrs.spd },
+    end: { ...attrs.end },
+    ki: { ...attrs.ki },
+  };
+}
+
 export function evaluateFighterDecay(
   fighter: FighterProfile,
   nowMs: number = Date.now()
 ): DecayStateEvaluation {
-  const lineageDef = LINEAGES[fighter.lineage];
-  const graceHours = lineageDef.baseGraceHours;
+  const isVeridian = fighter.lineage === 'veridian';
+  const graceHours = BASE_REST_BUFFER_HOURS;
+  const decayCadenceHours = isVeridian ? VERIDIAN_DECAY_TICK_HOURS : DECAY_TICK_HOURS;
   const referenceMs = Math.max(fighter.lastWorkoutAtMs, fighter.decayFreezeUntilMs);
   const hoursIdle = Math.max(0, (nowMs - referenceMs) / 3600000);
   const hoursUntilDecay = Math.max(0, graceHours - hoursIdle);
   const isFrozen = fighter.decayFreezeUntilMs > nowMs;
+  const freezeStacksActive = isFrozen
+    ? Math.min(
+        MAX_FREEZE_STACKS,
+        Math.ceil((fighter.decayFreezeUntilMs - nowMs) / (FREEZE_HOURS_PER_BEAN * 3600000))
+      )
+    : 0;
 
   const updated: FighterProfile = {
     ...fighter,
-    stats: { ...fighter.stats },
+    attributes: cloneAttributes(fighter.attributes),
     appearance: { ...fighter.appearance },
+    weeklyBoard: { ...fighter.weeklyBoard },
+    activeEncounters: fighter.activeEncounters.map((e) => ({ ...e })),
     equippedMoves: [...fighter.equippedMoves],
     unlockedCosmetics: [...fighter.unlockedCosmetics],
+    unlockedEquipment: [...fighter.unlockedEquipment],
+    unlockedScars: [...fighter.unlockedScars],
+    unlockedAuras: [...fighter.unlockedAuras],
     unlockedMoves: [...fighter.unlockedMoves],
     defeatedBossIds: [...fighter.defeatedBossIds],
   };
 
   let status: DecayStateEvaluation['status'] = 'active';
   let isRusty = false;
-  let xpDrained = 0;
   let levelsLost = 0;
   let streakReset = false;
   let missedWeeklyGoal = false;
+  let weekRolledOver = false;
   let formDroppedToBase = false;
 
-  // Check ISO week rollover for weekly target completion or miss
+  // ISO week rollover (Monday 00:00 local)
   const currentWeekKey = getIsoWeekKey(nowMs);
   if (fighter.currentWeekKey && fighter.currentWeekKey !== currentWeekKey) {
     const diff = getWeekDiff(fighter.currentWeekKey, currentWeekKey);
     if (diff >= 1) {
+      weekRolledOver = true;
       if (fighter.workoutsThisWeek < fighter.weeklyTarget && !isFrozen) {
         missedWeeklyGoal = true;
-        if (updated.streakWeeks > 0) {
+        if (updated.streakActive || updated.streakWeeks > 0) {
+          updated.streakActive = false;
           updated.streakWeeks = 0;
           streakReset = true;
         }
       }
+      if (updated.pendingWeeklyTarget !== null) {
+        updated.weeklyTarget = Math.max(2, Math.min(6, updated.pendingWeeklyTarget));
+        updated.pendingWeeklyTarget = null;
+      }
       updated.workoutsThisWeek = 0;
       updated.currentWeekKey = currentWeekKey;
+      updated.weeklyBoard = {
+        weekKey: currentWeekKey,
+        targetSlots: updated.weeklyTarget,
+        unlockedSlots: 0,
+      };
+      updated.activeEncounters = [];
+      updated.prSurgeStacks = 0;
+      updated.capsuleShop = generateWeeklyCapsuleShop({
+        weekKey: currentWeekKey,
+        uid: updated.uid,
+        ownedEquipmentIds: updated.unlockedEquipment,
+        ownedCosmeticIds: updated.unlockedCosmetics,
+        defeatedBossIds: updated.defeatedBossIds,
+        cosmeticPool: COSMETIC_ARMOR_POOL,
+      });
     }
   }
 
@@ -554,14 +861,16 @@ export function evaluateFighterDecay(
       isRusty: false,
       hoursIdle,
       graceHours,
+      decayCadenceHours,
       hoursUntilDecay: freezeHrsLeft + graceHours,
-      xpDrained: 0,
+      freezeStacksActive,
       levelsLost: 0,
-      streakReset: false,
-      missedWeeklyGoal: false,
+      streakReset,
+      missedWeeklyGoal,
+      weekRolledOver,
       formDroppedToBase: false,
       updatedFighter: updated,
-      summaryText: `Recovery Bean shield active (${freezeHrsLeft}h remaining). Decay paused.`,
+      summaryText: `Recovery Bean shield active (${freezeStacksActive}/${MAX_FREEZE_STACKS} stacks, ${freezeHrsLeft}h remaining). Decay paused.`,
     };
   }
 
@@ -572,82 +881,67 @@ export function evaluateFighterDecay(
       updated.activeFormIndex = 0;
       formDroppedToBase = true;
     }
+    if (updated.streakActive || updated.streakWeeks > 0) {
+      updated.streakActive = false;
+      updated.streakWeeks = 0;
+      streakReset = true;
+    }
 
-    const lastDecayRef = Math.max(fighter.decayAppliedAtMs || fighter.lastWorkoutAtMs, fighter.lastWorkoutAtMs + graceHours * 3600000);
-    const daysSinceLastDecay = Math.max(0, (nowMs - lastDecayRef) / 86400000);
+    const hoursPastGrace = hoursIdle - graceHours;
+    const totalTicksDue = Math.floor(hoursPastGrace / decayCadenceHours);
+    const alreadyApplied = Math.max(0, fighter.decayTicksApplied || 0);
+    const newTicks = Math.max(0, totalTicksDue - alreadyApplied);
 
-    if (hoursIdle >= 96 || missedWeeklyGoal) {
-      status = hoursIdle >= 144 || missedWeeklyGoal ? 'heavy_decay' : 'early_decay';
-      if (updated.streakWeeks > 0) {
-        updated.streakWeeks = 0;
-        streakReset = true;
+    if (newTicks > 0) {
+      status = 'decaying';
+      levelsLost = newTicks;
+      updated.decayTicksApplied = totalTicksDue;
+      updated.decayAppliedAtMs = nowMs;
+
+      for (const key of ATTRIBUTE_KEYS) {
+        const attr = updated.attributes[key];
+        attr.level = Math.max(1, attr.level - newTicks);
+        attr.currentXp = 0;
       }
-
-      if (daysSinceLastDecay >= 1 || missedWeeklyGoal) {
-        const wholeDays = Math.floor(daysSinceLastDecay);
-        let pendingDrain = 0;
-        if (wholeDays > 0) {
-          const idleDaysTotal = hoursIdle / 24;
-          const ratePerDay = idleDaysTotal >= 6 ? 200 : 100;
-          pendingDrain = Math.min(2000, wholeDays * ratePerDay);
-          updated.decayAppliedAtMs = nowMs;
-        }
-        if (missedWeeklyGoal) {
-          pendingDrain += 200;
-        }
-
-        if (pendingDrain > 0) {
-          xpDrained = pendingDrain;
-          let rem = pendingDrain;
-          while (rem > 0 && (updated.level > 1 || updated.currentXp > 0)) {
-            if (updated.currentXp >= rem) {
-              updated.currentXp -= rem;
-              rem = 0;
-            } else {
-              rem -= updated.currentXp;
-              if (updated.level > 1) {
-                updated.level -= 1;
-                levelsLost += 1;
-                updated.currentXp = xpRequiredForLevel(updated.level);
-              } else {
-                updated.currentXp = 0;
-                rem = 0;
-              }
-            }
-          }
-          // Scale stats gently down with level if levels were lost, never below starter 10
-          if (levelsLost > 0) {
-            updated.stats.str = Math.max(10, Math.round(updated.stats.str - levelsLost * 1.4));
-            updated.stats.spd = Math.max(10, Math.round(updated.stats.spd - levelsLost * 1.1));
-            updated.stats.ki = Math.max(10, Math.round(updated.stats.ki - levelsLost * 1.2));
-            updated.stats.maxHp = Math.max(140, Math.round(updated.stats.maxHp - levelsLost * 10));
-          }
-        }
-      }
+      updated.level = Math.max(1, updated.level - newTicks);
+      updated.currentXp = 0;
+    } else if (hoursPastGrace >= decayCadenceHours) {
+      status = 'decaying';
     }
   }
 
-  // Clamp active transformation strictly by current level
-  const unlocked = getUnlockedTransformations(updated.lineage, updated.level);
-  if (updated.activeFormIndex >= unlocked.length) {
+  const belowAnyPeak =
+    updated.level < updated.peakLevel ||
+    ATTRIBUTE_KEYS.some((k) => updated.attributes[k].level < updated.attributes[k].peakLevel);
+  if (!belowAnyPeak || isRusty || missedWeeklyGoal) {
+    // Breaking Zenkai drops the active comeback boost immediately while preserving all-time peaks.
+    updated.zenkaiActive = false;
+  } else {
+    updated.zenkaiActive = fighter.zenkaiActive;
+  }
+
+  const unlockedForms = getUnlockedTransformations(updated.lineage, updated.level);
+  if (updated.activeFormIndex >= unlockedForms.length) {
     updated.activeFormIndex = 0;
     formDroppedToBase = true;
   }
+  const activeForm = unlockedForms[updated.activeFormIndex] || unlockedForms[0];
+  updated.powerLevel = computePowerLevel(
+    updated.level,
+    getAttributeLevels(updated.attributes),
+    activeForm.powerMult
+  );
 
-  if (updated.level < updated.peakLevel) {
-    updated.zenkaiActive = true;
-  }
-
-  const activeForm = unlocked[updated.activeFormIndex] || unlocked[0];
-  updated.powerLevel = computePowerLevel(updated.level, updated.stats, activeForm.powerMult);
-
-  let summaryText = `Prime condition. ${Math.ceil(hoursUntilDecay)}h left in idle grace buffer.`;
+  let summaryText = `Prime condition. ${Math.ceil(hoursUntilDecay)}h left in 72h rest buffer.`;
   if (status === 'warning') {
-    summaryText = 'RUST WARNING: Idle buffer expired! Transformation dropped to Base. Log a workout before XP drains.';
-  } else if (status === 'early_decay') {
-    summaryText = `EARLY RUST: Losing 100 XP/day${xpDrained > 0 ? ` (-${xpDrained} XP applied)` : ''}. Next workout activates Zenkai 2× recovery.`;
-  } else if (status === 'heavy_decay') {
-    summaryText = `HEAVY RUST: Losing 200 XP/day${levelsLost > 0 ? ` (-${levelsLost} Lv)` : ''}. Hit the chamber to trigger Zenkai 2× comeback!`;
+    summaryText = `RUST WARNING: 72h buffer expired! Streak reset. Decay ticks (-1 Lv all) in ${Math.max(
+      1,
+      Math.ceil(decayCadenceHours - (hoursIdle - graceHours))
+    )}h${isVeridian ? ' (Veridian 48h cadence)' : ''}.`;
+  } else if (status === 'decaying') {
+    summaryText = `RUST DECAY: Losing -1 Lv across all 4 attributes & Overall Level every ${decayCadenceHours}h${
+      levelsLost > 0 ? ` (-${levelsLost} Lv applied)` : ''
+    }. Train now to reactivate Zenkai 2× recovery.`;
   }
 
   return {
@@ -655,11 +949,13 @@ export function evaluateFighterDecay(
     isRusty,
     hoursIdle,
     graceHours,
+    decayCadenceHours,
     hoursUntilDecay,
-    xpDrained,
+    freezeStacksActive,
     levelsLost,
     streakReset,
     missedWeeklyGoal,
+    weekRolledOver,
     formDroppedToBase,
     updatedFighter: updated,
     summaryText,
@@ -710,21 +1006,38 @@ export function calculateWorkoutRewards(params: {
   pastWorkouts: WorkoutSession[];
   durationSec: number;
   nowMs?: number;
+  rng?: () => number;
 }): WorkoutRewardCalculation {
   const nowMs = params.nowMs ?? Date.now();
+  const rng = params.rng ?? Math.random;
   const f = params.fighter;
+  const lineageDef = LINEAGES[f.lineage];
   const dayKey = getDayKey(nowMs);
   const weekKey = getIsoWeekKey(nowMs);
 
+  const isSameDay = f.lastWorkoutDayKey === dayKey;
+  let setsCursor = isSameDay ? f.workingSetsToday : 0;
+  let cardioCapLeft = Math.max(0, DAILY_CARDIO_XP_CAP - (isSameDay ? f.cardioXpToday : 0));
+  let mobilityCapLeft = Math.max(0, DAILY_MOBILITY_XP_CAP - (isSameDay ? f.mobilityXpToday : 0));
+
   let workingSetsCount = 0;
+  let resistanceMinutes = 0;
   let cardioMinutes = 0;
+  let cardioKm = 0;
+  let mobilityMinutes = 0;
   let totalVolumeLbs = 0;
-  let strSets = 0;
-  let spdSets = 0;
-  let kiSets = 0;
+  let completedAnyNonWarmup = false;
 
   const historicalPRs = getHistoricalExercisePRs(params.pastWorkouts);
   const prHighlights: WorkoutPRHighlight[] = [];
+  const prUnitBonus = f.lineage === 'primal' ? PR_XP_BONUS_PRIMAL : PR_XP_BONUS_BASE;
+
+  interface PerExXp {
+    rawXp: number;
+    prXp: number;
+    split: Partial<Record<AttributeKey, number>>;
+  }
+  const exEntries: PerExXp[] = [];
 
   for (const ex of params.exercises) {
     const prev = historicalPRs[ex.exerciseId] || {
@@ -738,14 +1051,24 @@ export function calculateWorkoutRewards(params: {
     let exBestDur = prev.bestDurationSec;
     let exBestDist = prev.bestDistanceMiles;
     let prRecordedForEx = false;
+    let exRawXp = 0;
+
+    const split = getModalityAttributeSplit(ex.modality, ex.isLegExercise);
 
     for (const s of ex.sets) {
       if (!s.completed || s.tag === 'warmup') continue;
+      completedAnyNonWarmup = true;
 
-      if (ex.format === 'cardio') {
+      if (ex.modality === 'cardio_distance' || ex.modality === 'cardio_timed') {
         const mins = Math.max(0, s.durationSec / 60);
+        const km = Math.max(0, s.distanceMiles * 1.60934);
         cardioMinutes += mins;
-        spdSets += Math.max(1, Math.round(mins / 5));
+        cardioKm += km;
+        const uncapped = Math.max(mins * 4, km * 20);
+        const granted = Math.min(cardioCapLeft, uncapped);
+        cardioCapLeft = Math.max(0, cardioCapLeft - granted);
+        exRawXp += granted;
+
         if (s.distanceMiles > exBestDist && prev.bestDistanceMiles > 0 && !prRecordedForEx) {
           prHighlights.push({
             exerciseId: ex.exerciseId,
@@ -753,7 +1076,8 @@ export function calculateWorkoutRewards(params: {
             metric: 'DISTANCE',
             previousValue: Number(prev.bestDistanceMiles.toFixed(2)),
             newValue: Number(s.distanceMiles.toFixed(2)),
-            label: `${s.distanceMiles.toFixed(2)} mi Distance PR`,
+            label: `${(s.distanceMiles * 1.60934).toFixed(2)} km Distance PR`,
+            xpBonus: prUnitBonus,
           });
           exBestDist = s.distanceMiles;
           prRecordedForEx = true;
@@ -765,14 +1089,39 @@ export function calculateWorkoutRewards(params: {
             previousValue: prev.bestDurationSec,
             newValue: s.durationSec,
             label: `${Math.round(s.durationSec / 60)}m Endurance PR`,
+            xpBonus: prUnitBonus,
           });
           exBestDur = s.durationSec;
           prRecordedForEx = true;
         }
-      } else if (ex.format === 'timed') {
+      } else if (ex.modality === 'mobility_yoga') {
+        const mins = Math.max(0, s.durationSec / 60);
+        mobilityMinutes += mins;
+        const granted = Math.min(mobilityCapLeft, mins * 4);
+        mobilityCapLeft = Math.max(0, mobilityCapLeft - granted);
+        exRawXp += granted;
+
+        if (s.durationSec > exBestDur && prev.bestDurationSec > 0 && !prRecordedForEx) {
+          prHighlights.push({
+            exerciseId: ex.exerciseId,
+            exerciseName: ex.name,
+            metric: 'TIME',
+            previousValue: prev.bestDurationSec,
+            newValue: s.durationSec,
+            label: `${s.durationSec}s Flow PR`,
+            xpBonus: prUnitBonus,
+          });
+          exBestDur = s.durationSec;
+          prRecordedForEx = true;
+        }
+      } else if (ex.modality === 'static_hold' || ex.modality === 'weighted_hold') {
         workingSetsCount += 1;
-        cardioMinutes += Math.max(0, s.durationSec / 60);
-        kiSets += 1;
+        resistanceMinutes += Math.max(0, s.durationSec / 60);
+        totalVolumeLbs += Math.max(0, s.weightLbs);
+        setsCursor += 1;
+        if (setsCursor <= 16) exRawXp += 8;
+        else if (setsCursor <= 25) exRawXp += 3;
+
         if (s.durationSec > exBestDur && prev.bestDurationSec > 0 && !prRecordedForEx) {
           prHighlights.push({
             exerciseId: ex.exerciseId,
@@ -781,18 +1130,35 @@ export function calculateWorkoutRewards(params: {
             previousValue: prev.bestDurationSec,
             newValue: s.durationSec,
             label: `${s.durationSec}s Hold PR`,
+            xpBonus: prUnitBonus,
           });
           exBestDur = s.durationSec;
           prRecordedForEx = true;
         }
-      } else if (ex.format === 'bodyweight') {
+      } else {
+        // weighted or bodyweight
         workingSetsCount += 1;
         totalVolumeLbs += Math.max(0, s.weightLbs) * Math.max(0, s.reps);
-        if (ex.statAffinity === 'str') strSets += 1;
-        else if (ex.statAffinity === 'ki') kiSets += 1;
-        else spdSets += 1;
-        if (s.reps >= 12) spdSets += 0.5;
-        if (s.reps > exBestReps && prev.bestReps > 0 && !prRecordedForEx) {
+        setsCursor += 1;
+        if (setsCursor <= 16) exRawXp += 8;
+        else if (setsCursor <= 25) exRawXp += 3;
+
+        if (ex.modality === 'weighted' && s.weightLbs > 0 && s.reps > 0) {
+          const e1rm = estimateOneRepMax(s.weightLbs, s.reps);
+          if (e1rm > exBest1RM && prev.best1RM > 0 && !prRecordedForEx) {
+            prHighlights.push({
+              exerciseId: ex.exerciseId,
+              exerciseName: ex.name,
+              metric: '1RM',
+              previousValue: prev.best1RM,
+              newValue: e1rm,
+              label: `Est. 1RM ${e1rm} lbs (+${e1rm - prev.best1RM})`,
+              xpBonus: prUnitBonus,
+            });
+            exBest1RM = e1rm;
+            prRecordedForEx = true;
+          }
+        } else if (s.reps > exBestReps && prev.bestReps > 0 && !prRecordedForEx) {
           prHighlights.push({
             exerciseId: ex.exerciseId,
             exerciseName: ex.name,
@@ -800,147 +1166,181 @@ export function calculateWorkoutRewards(params: {
             previousValue: prev.bestReps,
             newValue: s.reps,
             label: `${s.reps} Reps PR`,
+            xpBonus: prUnitBonus,
           });
           exBestReps = s.reps;
           prRecordedForEx = true;
         }
-      } else {
-        // weighted
-        workingSetsCount += 1;
-        totalVolumeLbs += Math.max(0, s.weightLbs) * Math.max(0, s.reps);
-        strSets += 1;
-        if (s.reps >= 12) spdSets += 0.5;
-        if (ex.statAffinity === 'ki') kiSets += 0.6;
-        const e1rm = estimateOneRepMax(s.weightLbs, s.reps);
-        if (e1rm > exBest1RM && prev.best1RM > 0 && !prRecordedForEx) {
-          prHighlights.push({
-            exerciseId: ex.exerciseId,
-            exerciseName: ex.name,
-            metric: '1RM',
-            previousValue: prev.best1RM,
-            newValue: e1rm,
-            label: `Est. 1RM ${e1rm} lbs (+${e1rm - prev.best1RM})`,
-          });
-          exBest1RM = e1rm;
-          prRecordedForEx = true;
-        }
       }
     }
+
+    exEntries.push({
+      rawXp: exRawXp,
+      prXp: prRecordedForEx ? prUnitBonus : 0,
+      split,
+    });
   }
 
   cardioMinutes = Math.round(cardioMinutes * 10) / 10;
+  cardioKm = Math.round(cardioKm * 100) / 100;
+  mobilityMinutes = Math.round(mobilityMinutes * 10) / 10;
   totalVolumeLbs = Math.round(totalVolumeLbs);
-  const isValidSession = workingSetsCount >= 3 || cardioMinutes >= 15;
+  const totalActiveMinutes = params.durationSec / 60;
 
-  const isSameDay = f.lastWorkoutDayKey === dayKey;
-  const bpWorkoutsTodayPrior = isSameDay ? f.bpWorkoutsToday : 0;
-  const setsTodayPrior = isSameDay ? f.workingSetsToday : 0;
+  const passesResistanceGate = workingSetsCount >= 3 || resistanceMinutes >= 15;
+  const passesCardioGate = cardioMinutes >= 10 || cardioKm >= 1.0;
+  const passesMobilityGate = mobilityMinutes >= 10;
+  const passesMixedGate = completedAnyNonWarmup && totalActiveMinutes >= 15;
+
+  const baseValid = passesResistanceGate || passesCardioGate || passesMobilityGate || passesMixedGate;
+  const prPromoted = !baseValid && prHighlights.length > 0;
+  const isValidSession = baseValid || prPromoted;
+
   const sameWeek = f.currentWeekKey === weekKey;
-
-  let workoutsThisWeek = sameWeek ? f.workoutsThisWeek : 0;
-  let streakWeeks = f.streakWeeks;
-  let recoveryBeanAwarded = false;
-
-  // Compute fair tapered working-set XP
-  let setXp = 0;
-  if (isValidSession) {
-    let cursor = setsTodayPrior;
-    for (let i = 0; i < workingSetsCount; i++) {
-      cursor += 1;
-      if (cursor <= 16) setXp += 5;
-      else if (cursor <= 25) setXp += 2;
-    }
-    const cardioBonus = Math.min(75, Math.round(cardioMinutes * 2.5));
-    // Ensure a valid Day-1 workout (3+ working sets or 15+ min cardio) gives at least 100 base XP
-    const rawBase = 65 + setXp + cardioBonus;
-    var baseXp = Math.max(100, rawBase);
-  } else {
-    var baseXp = Math.min(25, workingSetsCount * 5 + Math.round(cardioMinutes));
+  let effectiveWeeklyTarget = f.weeklyTarget;
+  let nextPendingWeeklyTarget = f.pendingWeeklyTarget;
+  if (!sameWeek && f.pendingWeeklyTarget !== null) {
+    effectiveWeeklyTarget = Math.max(2, Math.min(6, f.pendingWeeklyTarget));
+    nextPendingWeeklyTarget = null;
   }
-
-  // PR Limit Breaker bonus (capped at 4 PRs per session)
-  const rawPrXp = Math.min(4, prHighlights.length) * 12;
-  const prBonusXp = f.lineage === 'primal' ? Math.round(rawPrXp * 1.15) : rawPrXp;
+  let workoutsThisWeek = sameWeek ? f.workoutsThisWeek : 0;
+  let streakActive = f.streakActive;
+  let streakWeeks = f.streakWeeks;
 
   if (isValidSession) {
     workoutsThisWeek += 1;
-    // Award streak week increment when hitting weekly target for the first time this week
-    if (workoutsThisWeek === f.weeklyTarget) {
+    if (workoutsThisWeek === effectiveWeeklyTarget) {
+      streakActive = true;
       streakWeeks += 1;
-      if (streakWeeks % 3 === 0) {
-        recoveryBeanAwarded = true;
+    }
+  }
+
+  const belowAnyPeakBefore =
+    f.level < f.peakLevel ||
+    ATTRIBUTE_KEYS.some((k) => f.attributes[k].level < f.attributes[k].peakLevel);
+  const zenkaiActiveBefore = isValidSession && belowAnyPeakBefore;
+
+  // Qualifying session 100 XP minimum floor (preserves modality split ratios)
+  const rawXpTotal = exEntries.reduce((sum, e) => sum + e.rawXp, 0);
+  const prBonusXp = prHighlights.length * prUnitBonus;
+  let floorScaled = false;
+  let floorFactor = 1;
+  if (isValidSession && rawXpTotal > 0 && rawXpTotal < QUALIFYING_FLOOR_XP) {
+    floorFactor = QUALIFYING_FLOOR_XP / rawXpTotal;
+    floorScaled = true;
+  }
+
+  const attrRaw: AttributeValues = { str: 0, spd: 0, end: 0, ki: 0 };
+  if (isValidSession) {
+    for (const entry of exEntries) {
+      const exXp = entry.rawXp * floorFactor + entry.prXp;
+      if (exXp <= 0) continue;
+      for (const [key, share] of Object.entries(entry.split) as [AttributeKey, number][]) {
+        attrRaw[key] += exXp * share;
       }
     }
   }
 
-  const streakMultiplier = calculateStreakMultiplier(streakWeeks, f.lineage);
-  const zenkaiMultiplier =
-    f.zenkaiActive || f.level < f.peakLevel
-      ? f.lineage === 'primal'
-        ? 2.15
-        : 2.0
-      : 1.0;
+  // Apply lineage XP rate (+25% / -15%) + Streak (1.25x) / Zenkai (2.0x below peak) per attribute
+  const attributeXpGains: AttributeValues = { str: 0, spd: 0, end: 0, ki: 0 };
+  const attributeLevelsBefore = getAttributeLevels(f.attributes);
+  const nextAttrs = cloneAttributes(f.attributes);
 
-  const xpEarned = Math.max(
-    0,
-    Math.round((baseXp + prBonusXp) * streakMultiplier * zenkaiMultiplier)
-  );
+  for (const key of ATTRIBUTE_KEYS) {
+    if (!isValidSession || attrRaw[key] <= 0) continue;
+    const lineageMult =
+      lineageDef.buffAttr === key ? 1.25 : lineageDef.nerfAttr === key ? 0.85 : 1.0;
+    const consistencyMult =
+      nextAttrs[key].level < nextAttrs[key].peakLevel
+        ? ZENKAI_XP_MULTIPLIER
+        : streakActive
+        ? STREAK_XP_MULTIPLIER
+        : 1.0;
+    const gained = Math.round(attrRaw[key] * lineageMult * consistencyMult);
+    attributeXpGains[key] = gained;
 
-  // BP daily cap (max 1000 BP-awarding workouts/day)
-  let bpEarned = 0;
-  let bpCappedToday = false;
-  if (isValidSession) {
-    if (bpWorkoutsTodayPrior < DAILY_BP_CAP) {
-      const baseBp = 100 + Math.min(20, prHighlights.length * 5);
-      bpEarned = f.lineage === 'frost' ? Math.round(baseBp * 1.1) : baseBp;
-    } else {
-      bpCappedToday = true;
+    let pool = nextAttrs[key].currentXp + gained;
+    while (pool >= xpRequiredForAttributeLevel(nextAttrs[key].level)) {
+      pool -= xpRequiredForAttributeLevel(nextAttrs[key].level);
+      nextAttrs[key].level += 1;
     }
+    nextAttrs[key].currentXp = pool;
+    nextAttrs[key].peakLevel = Math.max(nextAttrs[key].peakLevel, nextAttrs[key].level);
   }
 
-  const rawZeni = isValidSession
-    ? 60 + Math.min(40, workingSetsCount * 2 + Math.round(cardioMinutes)) + prHighlights.length * 10
-    : 10;
-  const zeniEarned = f.lineage === 'terran' ? Math.round(rawZeni * 1.1) : rawZeni;
+  const attributeLevelsAfter = getAttributeLevels(nextAttrs);
 
-  // Stat gains mapped to real-world training balance
-  const statGains: FighterStats = {
-    str: isValidSession ? Math.max(1, Math.round(strSets * 0.45 + 0.5)) : 0,
-    spd: isValidSession ? Math.max(1, Math.round(spdSets * 0.45 + 0.4)) : 0,
-    ki: isValidSession ? Math.max(1, Math.round(kiSets * 0.5 + streakWeeks * 0.3 + 0.5)) : 0,
-    maxHp: isValidSession ? 12 + Math.min(18, Math.round(workingSetsCount * 0.8 + cardioMinutes * 0.4)) : 0,
-  };
-
-  // Level up loop across uncapped curve
+  // 1-for-1 linked Overall Level XP feed
+  const xpEarned = ATTRIBUTE_KEYS.reduce((sum, k) => sum + attributeXpGains[k], 0);
   const levelBefore = f.level;
   const formsBefore = getUnlockedTransformations(f.lineage, levelBefore);
   let levelAfter = f.level;
   let xpPool = f.currentXp + xpEarned;
-
   while (xpPool >= xpRequiredForLevel(levelAfter)) {
     xpPool -= xpRequiredForLevel(levelAfter);
     levelAfter += 1;
   }
 
+  // BP: 100 base (125 with streak or Zenkai); Zeni: 0 workout drip!
+  const bpMult = streakActive || zenkaiActiveBefore ? STREAK_BP_MULTIPLIER : 1.0;
+  const bpEarned = isValidSession ? Math.round(BASE_WORKOUT_BP * bpMult) : 0;
+
+  // Auto-unlock Attribute Milestone Signature Techniques
+  const milestoneTechs = getMilestoneTechniquesForAttributes(attributeLevelsAfter);
+  const newlyUnlockedTechIds: string[] = [];
+  const nextUnlockedMoves = [...f.unlockedMoves];
+  for (const tech of milestoneTechs) {
+    if (!nextUnlockedMoves.includes(tech.id)) {
+      nextUnlockedMoves.push(tech.id);
+      newlyUnlockedTechIds.push(tech.id);
+    }
+  }
+
+  // Goal Board Slot & Immediate Radar Encounter Reveal
+  const nextBoard = sameWeek
+    ? { ...f.weeklyBoard }
+    : { weekKey, targetSlots: effectiveWeeklyTarget, unlockedSlots: 0 };
+  const nextEncounters = sameWeek ? f.activeEncounters.map((e) => ({ ...e })) : [];
+  let unlockedEncounter = null;
+
+  if (isValidSession && nextBoard.unlockedSlots < nextBoard.targetSlots) {
+    const slotIndex = nextBoard.unlockedSlots;
+    nextBoard.unlockedSlots += 1;
+    unlockedEncounter = generateEncounterSlot({
+      id: `enc_${weekKey}_${slotIndex}_${nowMs}`,
+      weekKey,
+      slotIndex,
+      playerLevel: levelAfter,
+      hasPR: prHighlights.length > 0,
+      lineage: f.lineage,
+      defeatedBossIds: f.defeatedBossIds,
+      ownedEquipmentIds: f.unlockedEquipment,
+      ownedCosmeticIds: f.unlockedCosmetics,
+      cosmeticPool: COSMETIC_ARMOR_POOL,
+      nowMs,
+      rng,
+    });
+    nextEncounters.push(unlockedEncounter);
+  }
+
+  const prStacksAdded = isValidSession ? prHighlights.length : 0;
   const formsAfter = getUnlockedTransformations(f.lineage, levelAfter);
   const newlyUnlockedForms = formsAfter.filter((form) => form.index >= formsBefore.length);
   const physiqueTierBefore = getPhysiqueTier(levelBefore);
   const physiqueTierAfter = getPhysiqueTier(levelAfter);
 
-  const nextStats: FighterStats = {
-    str: f.stats.str + statGains.str,
-    spd: f.stats.spd + statGains.spd,
-    ki: f.stats.ki + statGains.ki,
-    maxHp: f.stats.maxHp + statGains.maxHp,
-  };
-
-  const newPeakReached = levelAfter >= f.peakLevel;
   const nextPeakLevel = Math.max(f.peakLevel, levelAfter);
-  const nextZenkaiActive = levelAfter < nextPeakLevel;
-
-  const currentForm = formsAfter[Math.min(f.activeFormIndex, formsAfter.length - 1)] || formsAfter[0];
+  const newPeakReached = levelAfter >= f.peakLevel && isValidSession;
+  const stillBelowAnyPeak =
+    levelAfter < nextPeakLevel ||
+    ATTRIBUTE_KEYS.some((k) => nextAttrs[k].level < nextAttrs[k].peakLevel);
+  const currentForm =
+    formsAfter[Math.min(f.activeFormIndex, formsAfter.length - 1)] || formsAfter[0];
   const powerLevelBefore = f.powerLevel;
-  const powerLevelAfter = computePowerLevel(levelAfter, nextStats, currentForm.powerMult);
+  const powerLevelAfter = computePowerLevel(levelAfter, attributeLevelsAfter, currentForm.powerMult);
+
+  const cardioXpGranted = Math.max(0, (isSameDay ? DAILY_CARDIO_XP_CAP - f.cardioXpToday : DAILY_CARDIO_XP_CAP) - cardioCapLeft);
+  const mobilityXpGranted = Math.max(0, (isSameDay ? DAILY_MOBILITY_XP_CAP - f.mobilityXpToday : DAILY_MOBILITY_XP_CAP) - mobilityCapLeft);
 
   const updatedFighter: FighterProfile = {
     ...f,
@@ -949,38 +1349,51 @@ export function calculateWorkoutRewards(params: {
     totalXpEarned: f.totalXpEarned + xpEarned,
     peakLevel: nextPeakLevel,
     powerLevel: powerLevelAfter,
-    stats: nextStats,
+    attributes: nextAttrs,
     battlePoints: f.battlePoints + bpEarned,
-    zeni: f.zeni + zeniEarned,
-    recoveryBeans: f.recoveryBeans + (recoveryBeanAwarded ? 1 : 0),
+    weeklyTarget: effectiveWeeklyTarget,
+    pendingWeeklyTarget: nextPendingWeeklyTarget,
+    streakActive,
     streakWeeks,
     workoutsThisWeek,
     currentWeekKey: weekKey,
-    bpWorkoutsToday: isValidSession ? Math.min(DAILY_BP_CAP, bpWorkoutsTodayPrior + 1) : bpWorkoutsTodayPrior,
-    workingSetsToday: setsTodayPrior + workingSetsCount,
+    cardioXpToday: (isSameDay ? f.cardioXpToday : 0) + Math.round(cardioXpGranted),
+    mobilityXpToday: (isSameDay ? f.mobilityXpToday : 0) + Math.round(mobilityXpGranted),
+    workingSetsToday: setsCursor,
     lastWorkoutDayKey: dayKey,
-    zenkaiActive: nextZenkaiActive,
+    zenkaiActive: isValidSession ? stillBelowAnyPeak : f.zenkaiActive,
+    prSurgeStacks: (f.prSurgeStacks || 0) + prStacksAdded,
+    weeklyBoard: nextBoard,
+    activeEncounters: nextEncounters,
+    unlockedMoves: nextUnlockedMoves,
     lastWorkoutAtMs: isValidSession ? nowMs : f.lastWorkoutAtMs,
     decayAppliedAtMs: isValidSession ? nowMs : f.decayAppliedAtMs,
+    decayTicksApplied: isValidSession ? 0 : f.decayTicksApplied,
     updatedAt: new Date(nowMs).toISOString(),
   };
 
   return {
     isValidSession,
+    prPromoted,
     workingSetsCount,
     cardioMinutes,
+    cardioKm,
+    mobilityMinutes,
     totalVolumeLbs,
     prHighlights,
-    baseXp,
+    rawXpTotal: Math.round(rawXpTotal),
+    floorScaled,
     prBonusXp,
-    streakMultiplier,
-    zenkaiMultiplier,
+    attributeXpGains,
+    attributeLevelsBefore,
+    attributeLevelsAfter,
+    newlyUnlockedTechIds,
+    unlockedEncounter,
+    prStacksAdded,
+    streakMultiplier: streakActive ? STREAK_XP_MULTIPLIER : 1.0,
+    zenkaiApplied: zenkaiActiveBefore,
     xpEarned,
     bpEarned,
-    bpCappedToday,
-    zeniEarned,
-    recoveryBeanAwarded,
-    statGains,
     levelBefore,
     levelAfter,
     xpIntoLevelAfter: xpPool,
@@ -1003,7 +1416,7 @@ export function formatWeight(lbs: number, unit: 'lbs' | 'kg'): string {
 
 export function toWeightLbs(displayValue: number, unit: 'lbs' | 'kg'): number {
   if (unit === 'kg') {
-    return Math.round(displayValue / 0.453592 * 2) / 2;
+    return Math.round((displayValue / 0.453592) * 2) / 2;
   }
   return displayValue;
 }

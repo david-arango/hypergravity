@@ -341,4 +341,48 @@ describe('v2 Combat Engine Actions, Loadout Lockouts & Settlement', () => {
     if (!grav.ok) return;
     expect(grav.state.bpSpent).toBe(CHARGE_BP);
   });
+
+  it('prevents fast enemies from attacking twice on Turn 1 and carries Active Guard into Turn 2 opening attack', () => {
+    const fastInit = createInitialBattleState({
+      battleId: 'b_fast_guard',
+      encounterType: 'saga',
+      bossId: 'boss_radok',
+      minBpGate: 200,
+      enemyName: 'Fast Boss',
+      enemyPowerLevel: 10,
+      enemyAttributes: { str: 10, spd: 9, end: 10, ki: 10 },
+      playerName: 'Defender',
+      playerPowerLevel: 5,
+      playerAttributes: { str: 10, spd: 5, end: 20, ki: 10 },
+      playerLineage: 'frost',
+      equippedTechIds: ['tech_cryo_carapace'],
+      unlockedForms: [],
+      playerBp: 250,
+      playerZeni: 0,
+      prSurgeStacks: 0,
+    });
+    expect(fastInit.ok).toBe(true);
+    if (!fastInit.ok) return;
+    expect(fastInit.state.turnOwner).toBe('enemy');
+
+    const afterOpen = resolveEnemyOpeningTurn(fastInit.state, FIXED_NO_DODGE_NO_CRIT);
+    expect(afterOpen.enemyActedThisTurn).toBe(true);
+    const dmgTurn1 = fastInit.state.player.maxHp - afterOpen.player.currentHp;
+    expect(dmgTurn1).toBeGreaterThan(0);
+    const enemyAttacksTurn1 = afterOpen.log.filter((l) => l.turn === 1 && l.actor === 'enemy').length;
+    expect(enemyAttacksTurn1).toBe(1);
+
+    // Player raises Active Guard after Turn 1 opening attack -> should NOT get hit again on Turn 1,
+    // and Active Guard MUST mitigate the enemy's Turn 2 opening attack, then clear.
+    const afterGuard = executePlayerAction(afterOpen, { type: 'guard' }, FIXED_NO_DODGE_NO_CRIT);
+    expect(afterGuard.ok).toBe(true);
+    if (!afterGuard.ok) return;
+    expect(afterGuard.state.turn).toBe(2);
+    expect(afterGuard.state.log.filter((l) => l.turn === 1 && l.actor === 'enemy').length).toBe(1);
+    const turn2EnemyLogs = afterGuard.state.log.filter((l) => l.turn === 2 && l.actor === 'enemy');
+    expect(turn2EnemyLogs.length).toBe(1);
+    expect(turn2EnemyLogs[0].text.toLowerCase()).toContain('block');
+    expect(afterGuard.state.player.isGuarding).toBe(false);
+    expect(afterGuard.state.enemyActedThisTurn).toBe(true);
+  });
 });

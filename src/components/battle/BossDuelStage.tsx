@@ -10,9 +10,9 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react';
-import { BossIntent, FighterProfile, SagaBoss, SignatureMove } from '../../types/game';
+import { BossIntent, FighterProfile, SagaBoss, SignatureTechnique as SignatureMove } from '../../types/game';
 import { getUnlockedTransformations, LINEAGES } from '../../utils/progressionMath';
-import { getSignatureMoveById } from '../../data/cosmeticsCatalog';
+import { getTechniqueById as getSignatureMoveById } from '../../data/techniquesCatalog';
 import {
   playBeamBlast,
   playGuardDeflect,
@@ -99,13 +99,23 @@ export function BossDuelStage({
 
   const initialKi = fighter.lineage === 'cyber' ? 40 : 15;
   const initialFormIdx = Math.min(Math.max(0, fighter.activeFormIndex || 0), maxFormIndex);
+  const fighterAttrs = {
+    str: fighter.attributes.str.level,
+    spd: fighter.attributes.spd.level,
+    end: fighter.attributes.end.level,
+    ki: fighter.attributes.ki.level,
+  };
+  const fighterMaxHp = 120 + 14 * fighterAttrs.end;
+  const bossMaxHp = 120 + 14 * boss.attributes.end;
+  const bossAttack = Math.round(18 + 2.5 * boss.attributes.str);
+  const bossDefense = Math.round(boss.attributes.end * 1.1);
 
   const [currentBp, setCurrentBp] = useState<number>(fighter.battlePoints);
   const [bpSpent, setBpSpent] = useState<number>(0);
-  const [playerHp, setPlayerHp] = useState<number>(fighter.stats.maxHp);
+  const [playerHp, setPlayerHp] = useState<number>(fighterMaxHp);
   const [playerKi, setPlayerKi] = useState<number>(initialKi);
   const [focusCharged, setFocusCharged] = useState<boolean>(false);
-  const [bossHp, setBossHp] = useState<number>(boss.maxHp);
+  const [bossHp, setBossHp] = useState<number>(bossMaxHp);
   const [bossFortified, setBossFortified] = useState<boolean>(false);
   const [bossGuardPct, setBossGuardPct] = useState<number>(0.3);
   const [turn, setTurn] = useState<number>(1);
@@ -181,29 +191,29 @@ export function BossDuelStage({
   const currentIntent = boss.intents[intentIndex % boss.intents.length];
   const intentMeta = getIntentBadgeMeta(currentIntent.type);
   const lineageDef = LINEAGES[fighter.lineage];
-  const primalActive = fighter.lineage === 'primal' && playerHp / fighter.stats.maxHp < 0.4;
+  const primalActive = fighter.lineage === 'primal' && playerHp / fighterMaxHp < 0.4;
   const muted = Boolean(fighter.soundMuted);
   const canTransform = maxFormIndex > 0 && activeFormIdx < maxFormIndex;
 
-  const playerHpPct = Math.max(0, Math.min(100, (playerHp / fighter.stats.maxHp) * 100));
-  const bossHpPct = Math.max(0, Math.min(100, (bossHp / boss.maxHp) * 100));
+  const playerHpPct = Math.max(0, Math.min(100, (playerHp / fighterMaxHp) * 100));
+  const bossHpPct = Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100));
   const playerKiPct = Math.max(0, Math.min(100, (playerKi / MAX_KI) * 100));
 
   const computePlayerDef = () =>
-    Math.round(fighter.stats.spd * 0.14 + fighter.stats.str * 0.12 + fighter.level * 0.4);
+    Math.round(fighterAttrs.spd * 0.14 + fighterAttrs.str * 0.12 + fighter.level * 0.4);
 
   const computeIncomingBossDmg = (intent: BossIntent, isGuarding: boolean): number => {
     if (intent.type === 'fortify' || intent.damageMultiplier <= 0) return 0;
-    const raw = boss.attack * intent.damageMultiplier;
+    const raw = bossAttack * intent.damageMultiplier;
     const mitigated = Math.max(8, Math.round(raw - computePlayerDef()));
     return isGuarding ? Math.max(4, Math.round(mitigated * 0.32)) : mitigated;
   };
 
   const computeReflectDamage = (intent: BossIntent): number => {
-    const raw = boss.attack * intent.damageMultiplier;
+    const raw = bossAttack * intent.damageMultiplier;
     return Math.max(
       22,
-      Math.round(raw * 0.45 + fighter.stats.str * 0.55 + fighter.level * 2.2)
+      Math.round(raw * 0.45 + fighterAttrs.str * 0.55 + fighter.level * 2.2)
     );
   };
 
@@ -216,10 +226,10 @@ export function BossDuelStage({
       outcome: 'victory',
       bpSpent: finalBpSpent,
       turnsTaken: turnsUsed,
-      zeniEarned: isReplay ? boss.replayZeniReward : boss.zeniReward,
+      zeniEarned: isReplay ? 0 : boss.roll1ZeniReward,
       droppedCosmeticId: isReplay ? '' : boss.droppedCosmeticId,
       droppedMoveId: isReplay ? '' : boss.droppedMoveId,
-      recoveryBeanAwarded: !isReplay,
+      recoveryBeanAwarded: false,
     });
   };
 
@@ -277,21 +287,21 @@ export function BossDuelStage({
 
     const formMult = activeForm.powerMult;
     const focusMult = focusCharged ? 1.25 : 1.0;
-    const primalMult = fighter.lineage === 'primal' && playerHp / fighter.stats.maxHp < 0.4 ? 1.22 : 1.0;
+    const primalMult = fighter.lineage === 'primal' && playerHp / fighterMaxHp < 0.4 ? 1.22 : 1.0;
     const guardReductMult = bossFortified ? 1 - nextBossGuardPct : 1.0;
 
     let playerBeatDelay = 520;
     const isGuarding = actionType === 'guard';
 
     if (actionType === 'strike') {
-      const kiGain = fighter.lineage === 'terran' ? 21 : 18;
+      const kiGain = 18;
       const raw =
-        (26 + fighter.stats.str * 1.05 + fighter.level * 4.2) *
+        (26 + fighterAttrs.str * 1.05 + fighter.level * 4.2) *
         formMult *
         focusMult *
         primalMult *
         guardReductMult;
-      const dmg = Math.max(18, Math.round(raw - boss.defense * 0.85));
+      const dmg = Math.max(18, Math.round(raw - bossDefense * 0.85));
       nextBossHp = Math.max(0, bossHp - dmg);
       nextPlayerKi = Math.min(MAX_KI, playerKi + kiGain);
       nextFocus = false;
@@ -316,7 +326,7 @@ export function BossDuelStage({
       pushLog(`T${turn}: Guard stance (-68% incoming DMG, +${kiGain} Ki).`);
       playerBeatDelay = 340;
     } else if (actionType === 'charge') {
-      const kiGain = fighter.lineage === 'terran' ? 51 : 44;
+      const kiGain = 44;
       nextPlayerKi = Math.min(MAX_KI, playerKi + kiGain);
       nextFocus = true;
       setPlayerState('beam');
@@ -340,10 +350,10 @@ export function BossDuelStage({
       const critMult = isCrit ? (fighter.lineage === 'frost' ? 1.5 : 1.25) : 1.0;
 
       const baseKiAtk =
-        30 + fighter.stats.ki * 1.15 + fighter.stats.str * 0.35 + fighter.level * 5.2;
+        30 + fighterAttrs.ki * 1.15 + fighterAttrs.str * 0.35 + fighter.level * 5.2;
       const factor = 0.4 + move.powerMultiplier * 0.42;
       const raw = baseKiAtk * factor * formMult * focusMult * primalMult * critMult * guardReductMult;
-      const dmg = Math.max(28, Math.round(raw - boss.defense * 0.65));
+      const dmg = Math.max(28, Math.round(raw - bossDefense * 0.65));
 
       nextBossHp = Math.max(0, bossHp - dmg);
       nextPlayerKi = Math.max(0, playerKi - move.kiCost);
@@ -455,9 +465,9 @@ export function BossDuelStage({
         }
 
         let regenHp = nextPlayerHp;
-        if (fighter.lineage === 'veridian' && turn >= 2 && nextPlayerHp < fighter.stats.maxHp) {
-          const heal = Math.max(1, Math.round(fighter.stats.maxHp * 0.06));
-          regenHp = Math.min(fighter.stats.maxHp, nextPlayerHp + heal);
+        if (fighter.lineage === 'veridian' && turn >= 2 && nextPlayerHp < fighterMaxHp) {
+          const heal = Math.max(1, Math.round(fighterMaxHp * 0.06));
+          regenHp = Math.min(fighterMaxHp, nextPlayerHp + heal);
           setPlayerHp(regenHp);
           spawnPopup('player', `+${regenHp - nextPlayerHp} REGEN`, '#34d399');
           pushLog(`Veridian Regeneration restores +${regenHp - nextPlayerHp} HP.`);
@@ -625,7 +635,7 @@ export function BossDuelStage({
                 </span>
               </span>
               <span className="scouter-num hg-text-xs">
-                {playerHp}/{fighter.stats.maxHp}
+                {playerHp}/{fighterMaxHp}
               </span>
             </div>
             <div className="hg-bar-track" style={{ height: 12 }}>
@@ -670,7 +680,7 @@ export function BossDuelStage({
           <div className="hg-col" style={{ gap: 4 }}>
             <div className="hg-between" style={{ gap: 4, flexWrap: 'wrap' }}>
               <span className="scouter-num hg-text-xs">
-                {bossHp}/{boss.maxHp}
+                {bossHp}/{bossMaxHp}
               </span>
               <span
                 className="font-display"
@@ -922,7 +932,7 @@ export function BossDuelStage({
                 <Swords size={14} /> Strike
               </span>
               <span className="font-mono" style={{ fontSize: '0.67rem', opacity: 0.9 }}>
-                {STRIKE_BP} BP · +{fighter.lineage === 'terran' ? 21 : 18} Ki
+                {STRIKE_BP} BP · +18 Ki
               </span>
             </button>
 
@@ -952,7 +962,7 @@ export function BossDuelStage({
                 <Zap size={14} /> Ki Charge
               </span>
               <span className="font-mono" style={{ fontSize: '0.67rem', opacity: 0.9 }}>
-                {CHARGE_BP} BP · +{fighter.lineage === 'terran' ? 51 : 44} Ki
+                {CHARGE_BP} BP · +44 Ki
               </span>
             </button>
 

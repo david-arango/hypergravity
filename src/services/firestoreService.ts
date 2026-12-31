@@ -221,3 +221,19 @@ export async function createBattleLog(log: Omit<BattleLog, 'id'>): Promise<strin
     handleFirestoreError(err, OperationType.CREATE, COLLECTIONS.battles);
   }
 }
+
+export async function wipeLegacyUserData(uid: string): Promise<void> {
+  try {
+    const { getDocs, writeBatch } = await import('firebase/firestore');
+    const batch = writeBatch(db);
+    batch.delete(doc(db, COLLECTIONS.fighters, uid));
+    for (const colName of [COLLECTIONS.workouts, COLLECTIONS.routines, COLLECTIONS.battles] as const) {
+      const snap = await getDocs(query(collection(db, colName), where('ownerId', '==', uid)));
+      snap.docs.forEach((d) => batch.delete(d.ref));
+    }
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `clean-slate/${uid}`);
+  }
+}
+

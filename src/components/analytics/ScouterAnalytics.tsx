@@ -18,7 +18,7 @@ import {
 import { EXERCISE_LIBRARY } from '../../data/exerciseLibrary';
 import {
   LINEAGES,
-  calculateStreakMultiplier,
+  STREAK_XP_MULTIPLIER,
   formatDistance,
   formatWeight,
   getHistoricalExercisePRs,
@@ -73,9 +73,9 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
   const [prFilter, setPrFilter] = useState<'all' | ExerciseFormat>('all');
 
   const lineageDef = LINEAGES[fighter.lineage];
-  const streakMult = calculateStreakMultiplier(fighter.streakWeeks, fighter.lineage);
+  const streakMult = fighter.streakActive ? STREAK_XP_MULTIPLIER : 1.0;
   const zenkaiReady = fighter.zenkaiActive || fighter.level < fighter.peakLevel;
-  const zenkaiMultLabel = fighter.lineage === 'primal' ? '2.15×' : '2.0×';
+  const zenkaiMultLabel = '2.0×';
 
   // Power Level timeline points
   const powerPoints = useMemo(() => {
@@ -260,8 +260,7 @@ export const ScouterAnalytics: React.FC<ScouterAnalyticsProps> = ({
         return { label: 'SHIELDED', badge: 'hg-badge-cyan', color: 'var(--accent-sky)' };
       case 'warning':
         return { label: 'RUST WARNING', badge: 'hg-badge-amber', color: 'var(--accent-gold)' };
-      case 'early_decay':
-      case 'heavy_decay':
+      case 'decaying':
         return { label: 'RUST', badge: 'hg-badge-red', color: '#f87171' };
       default:
         return { label: 'PRIME', badge: 'hg-badge-emerald', color: 'var(--accent-emerald-bright)' };
