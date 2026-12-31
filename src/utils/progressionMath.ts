@@ -11,6 +11,8 @@ import {
   LoggedExercise,
   PhysiqueTierInfo,
   TransformationForm,
+  UnitDistance,
+  UnitWeight,
   WorkoutPRHighlight,
   WorkoutRewardCalculation,
   WorkoutSession,
@@ -583,6 +585,9 @@ export function createInitialFighter(params: {
   lineage: LineageId;
   appearance: FighterAppearance;
   weeklyTarget: number;
+  unitWeight?: UnitWeight;
+  unitDistance?: UnitDistance;
+  soundMuted?: boolean;
   nowMs?: number;
 }): FighterProfile {
   const nowMs = params.nowMs ?? Date.now();
@@ -654,9 +659,9 @@ export function createInitialFighter(params: {
     unlockedMoves: [starterTech.id],
     unlockedCosmetics: starterCosmetics,
     defeatedBossIds: [],
-    unitWeight: 'lbs',
-    unitDistance: 'mi',
-    soundMuted: false,
+    unitWeight: params.unitWeight ?? 'lbs',
+    unitDistance: params.unitDistance ?? 'mi',
+    soundMuted: params.soundMuted ?? false,
     lastWorkoutAtMs: nowMs,
     decayAppliedAtMs: nowMs,
     decayTicksApplied: 0,
