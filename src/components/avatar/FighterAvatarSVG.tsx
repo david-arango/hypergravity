@@ -4,12 +4,14 @@ import {
   getPhysiqueTier,
   getUnlockedTransformations,
 } from '../../utils/progressionMath';
+import { ActiveEquipmentLayer } from './ActiveEquipmentSVG';
 
 export interface FighterAvatarSVGProps {
   lineage: LineageId;
   appearance: FighterAppearance;
   level: number;
   activeFormIndex?: number;
+  activeEquipmentId?: string | null;
   isRusty?: boolean;
   consistencyState?: 'prime' | 'streak' | 'zenkai' | 'rusty';
   size?: number;
@@ -1246,6 +1248,7 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   appearance,
   level,
   activeFormIndex = 0,
+  activeEquipmentId = null,
   isRusty = false,
   consistencyState,
   size = 280,
@@ -1386,6 +1389,22 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
   const lForearm = limbPath(lElbow, lWrist, spec.forearmR * 1.06, spec.forearmR * 1.14, spec.forearmR * 0.76);
   const rUpperArm = limbPath(rShoulder, rElbow, spec.bicepR * 1.02, spec.bicepR * 1.12, spec.forearmR * 1.02);
   const rForearm = limbPath(rElbow, rWrist, spec.forearmR * 1.06, spec.forearmR * 1.14, spec.forearmR * 0.76);
+  const equipmentAnchors = {
+    cx: CX,
+    shY,
+    shX,
+    waistY,
+    faceW: spec.faceW,
+    forearmR: spec.forearmR,
+    fistR: spec.fistR,
+    calfW: spec.calfW,
+    lElbow,
+    rElbow,
+    lWrist,
+    rWrist,
+    lAnkle,
+    rAnkle,
+  };
 
   // Scouter appearance
   const hasScouter =
@@ -1776,6 +1795,14 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             </g>
           );
         })}
+
+        <ActiveEquipmentLayer
+          equipmentId={activeEquipmentId}
+          layer="legs"
+          anchors={equipmentAnchors}
+          actionState={actionState}
+          uid={uid}
+        />
 
         {/* =========================
             UPPER BODY (Slumps when Rusty)
@@ -2188,6 +2215,14 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
             )}
           </g>
 
+          <ActiveEquipmentLayer
+            equipmentId={activeEquipmentId}
+            layer="torso"
+            anchors={equipmentAnchors}
+            actionState={actionState}
+            uid={uid}
+          />
+
           {/* =========================
               ARMS (Dynamic Muscular Limbs)
              ========================= */}
@@ -2311,6 +2346,14 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
               </g>
             );
           })}
+
+          <ActiveEquipmentLayer
+            equipmentId={activeEquipmentId}
+            layer="arms"
+            anchors={equipmentAnchors}
+            actionState={actionState}
+            uid={uid}
+          />
 
           {/* Armored shoulder pauldrons (rendered in front of arms, anchored to lShoulder/rShoulder & deltR) */}
           {(appearance.topId === 'top_frost_lamellar' || appearance.topId === 'top_starforge_cuirass') && (
@@ -2753,6 +2796,13 @@ export const FighterAvatarSVG: React.FC<FighterAvatarSVGProps> = ({
                 />
               </g>
             )}
+            <ActiveEquipmentLayer
+              equipmentId={activeEquipmentId}
+              layer="head"
+              anchors={equipmentAnchors}
+              actionState={actionState}
+              uid={uid}
+            />
           </g>
         </g>
 

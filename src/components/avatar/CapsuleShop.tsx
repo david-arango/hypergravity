@@ -218,6 +218,7 @@ export const CapsuleShop: React.FC<CapsuleShopProps> = ({
               appearance={previewAppearance}
               level={fighter.level}
               activeFormIndex={0}
+              activeEquipmentId={fighter.activeEquipmentId}
               charging={Boolean(previewItem)}
               size={272}
             />

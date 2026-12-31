@@ -133,6 +133,7 @@ export const DeckLoadoutPanel: React.FC<DeckLoadoutPanelProps> = ({
               appearance={fighter.appearance}
               level={fighter.level}
               activeFormIndex={0}
+              activeEquipmentId={fighter.activeEquipmentId}
               size={220}
             />
           </div>

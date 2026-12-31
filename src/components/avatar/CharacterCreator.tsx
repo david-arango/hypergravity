@@ -330,6 +330,7 @@ export const CharacterCreator: React.FC<CharacterCreatorProps> = ({
                 appearance={appearance}
                 level={previewLevel}
                 activeFormIndex={safeFormIndex}
+                activeEquipmentId={mode === 'edit' ? fighter?.activeEquipmentId : null}
                 size={272}
               />
             </div>
