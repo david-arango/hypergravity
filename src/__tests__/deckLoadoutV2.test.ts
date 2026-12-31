@@ -1,4 +1,8 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { CharacterCreator } from '../components/avatar/CharacterCreator';
+import { DeckLoadoutPanel } from '../components/deck/DeckLoadoutPanel';
 import {
   applyRestyleCheckout,
   calculateRestyleCost,
@@ -181,5 +185,49 @@ describe('v2 Restyle Pricing, Lineage Switch & Deck Lockouts', () => {
       equippedMoveIds: [LINEAGES.primal.starterTechniqueId],
     });
     expect(cleared.valid).toBe(true);
+  });
+
+  it('renders Restyle with Lineage tab and without Weekly Target, and Loadout modal without Hair tab', () => {
+    const f = createInitialFighter({
+      uid: 'u_ssr_pr1',
+      name: 'Kael',
+      lineage: 'primal',
+      appearance: STARTER_APPEARANCE.primal,
+      weeklyTarget: 4,
+      nowMs: BASE_MS,
+    });
+
+    const restyleHtml = renderToStaticMarkup(
+      React.createElement(CharacterCreator, {
+        mode: 'edit',
+        fighter: f,
+        initialName: f.name,
+        initialLineage: f.lineage,
+        initialAppearance: f.appearance,
+        initialWeeklyTarget: f.weeklyTarget,
+        onSubmit: () => {},
+      })
+    );
+    expect(restyleHtml).toContain('>Lineage<');
+    expect(restyleHtml).not.toContain('>Profile<');
+    expect(restyleHtml).not.toContain('sessions / week');
+
+    const loadoutHtml = renderToStaticMarkup(
+      React.createElement(DeckLoadoutPanel, {
+        fighter: f,
+        onEquipEquipment: () => {},
+        onToggleEquipMove: () => {},
+        onEquipCosmetic: () => {},
+        onClose: () => {},
+      })
+    );
+    expect(loadoutHtml).toContain('creator-split');
+    expect(loadoutHtml).toContain('Loadout Preview');
+    expect(loadoutHtml).toContain('Active Gear');
+    expect(loadoutHtml).toContain('Techniques');
+    expect(loadoutHtml).toContain('Armor');
+    expect(loadoutHtml).not.toContain('Hair (Free)');
+    expect(loadoutHtml).not.toContain('Antennae (Free)');
+    expect(loadoutHtml).not.toContain('Horns (Free)');
   });
 });

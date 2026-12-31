@@ -13,7 +13,6 @@ import {
   LogIn,
   LogOut,
   Pencil,
-  Play,
   Shield,
   ShoppingBag,
   SlidersHorizontal,
@@ -22,6 +21,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -164,6 +164,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('deck');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isEditingFighter, setIsEditingFighter] = useState(false);
+  const [isLoadoutOpen, setIsLoadoutOpen] = useState(false);
+  const [beansModalOpen, setBeansModalOpen] = useState(false);
   const [isSavingFighter, setIsSavingFighter] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeletingFighter, setIsDeletingFighter] = useState(false);
@@ -1545,22 +1547,62 @@ export default function App() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                className="hg-btn hg-btn-ghost hg-btn-sm"
-                style={{ width: '100%' }}
-                aria-disabled={isBattleLocked || undefined}
-                onClick={() => {
-                  if (isBattleLocked) {
-                    showToast('Combat locked after Turn 1 — finish the battle before restyling!');
-                    return;
-                  }
-                  setSettingsOpen(false);
-                  setIsEditingFighter(true);
-                }}
-              >
-                <Pencil size={14} /> Restyle Fighter
-              </button>
+              <div className="hg-col" style={{ gap: 6 }}>
+                <div className="hg-between" style={{ gap: 6 }}>
+                  <span className="font-mono hg-text-xs hg-secondary">WEEKLY TARGET</span>
+                  <span className="font-mono hg-text-xs" style={{ color: 'var(--accent-gold)', fontWeight: 700 }}>
+                    {fighter.weeklyTarget}×/wk
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gap: 4,
+                  }}
+                >
+                  {([2, 3, 4, 5, 6] as const).map((t) => {
+                    const isActive = fighter.weeklyTarget === t;
+                    const isQueued =
+                      fighter.pendingWeeklyTarget !== null &&
+                      fighter.pendingWeeklyTarget !== fighter.weeklyTarget &&
+                      fighter.pendingWeeklyTarget === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        className={`hg-seg-btn ${isActive ? 'active' : ''}`}
+                        style={{
+                          flexDirection: 'column',
+                          lineHeight: 1.05,
+                          padding: '5px 2px',
+                          ...(isQueued
+                            ? {
+                                borderColor: 'var(--accent-sky)',
+                                color: 'var(--accent-sky)',
+                                background: 'rgba(56, 189, 248, 0.14)',
+                              }
+                            : undefined),
+                        }}
+                        onClick={() => handleUpdateWeeklyTarget(t)}
+                      >
+                        <span>{t}×</span>
+                        {isQueued && (
+                          <span className="font-mono" style={{ fontSize: '0.52rem', display: 'block' }}>
+                            NEXT
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {fighter.pendingWeeklyTarget !== null &&
+                  fighter.pendingWeeklyTarget !== fighter.weeklyTarget && (
+                    <span className="font-mono" style={{ fontSize: '0.66rem', color: 'var(--accent-sky)' }}>
+                      Queued: {fighter.pendingWeeklyTarget}× (applies Monday)
+                    </span>
+                  )}
+              </div>
 
               <div
                 className="hg-col"
@@ -1803,7 +1845,7 @@ export default function App() {
                         className={`power-readout-box ${evalState.isRusty ? 'rusty' : ''}`}
                       >
                         <div>
-                          <span className="hg-section-kicker">Overall Level (PL Tier)</span>
+                          <span className="hg-section-kicker">Power Level</span>
                           <div className="power-readout-value">
                             Lv {fighter.level}
                           </div>
@@ -1812,18 +1854,8 @@ export default function App() {
                           </div>
                         </div>
                         <div style={{ textAlign: 'right' }}>
-                          <span
-                            className={`hg-badge ${
-                              evalState.isRusty
-                                ? 'hg-badge-red'
-                                : fighter.zenkaiActive
-                                ? 'hg-badge-amber'
-                                : fighter.streakActive
-                                ? 'hg-badge-emerald'
-                                : 'hg-badge-cyan'
-                            }`}
-                          >
-                            {consistencyState.toUpperCase()}
+                          <span className={`hg-badge ${deckStatusBadge.cls}`}>
+                            {deckStatusBadge.label}
                           </span>
                           <div className="hg-text-xs hg-muted" style={{ marginTop: 3 }}>
                             T{physique.tier} · {physique.label}
@@ -1854,32 +1886,20 @@ export default function App() {
                       </div>
                       <div className="fighter-stage-ground" />
 
-                      <div
-                        className="hg-between"
-                        style={{ width: '100%', marginTop: 10, flexWrap: 'wrap' }}
-                      >
-                        <div>
-                          <h1
-                            className="font-display"
-                            style={{
-                              fontSize: '1.38rem',
-                              fontWeight: 700,
-                              textTransform: 'uppercase',
-                            }}
-                          >
-                            {fighter.name}
-                          </h1>
-                          <div className="hg-text-xs hg-secondary">
-                            {lineageDef.name} · {lineageDef.perkName}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="hg-btn hg-btn-ghost hg-btn-sm"
-                          onClick={() => setIsEditingFighter(true)}
+                      <div style={{ width: '100%', marginTop: 10 }}>
+                        <h1
+                          className="font-display"
+                          style={{
+                            fontSize: '1.38rem',
+                            fontWeight: 700,
+                            textTransform: 'uppercase',
+                          }}
                         >
-                          <Pencil size={14} /> Restyle / Lineage
-                        </button>
+                          {fighter.name}
+                        </h1>
+                        <div className="hg-text-xs hg-secondary">
+                          {lineageDef.name} · {lineageDef.perkName}
+                        </div>
                       </div>
 
                       {/* Level & XP Bar */}
@@ -1900,50 +1920,12 @@ export default function App() {
                           />
                         </div>
                       </div>
-                    </section>
 
-                    <div className="hg-col" style={{ gap: 14 }}>
-                      {/* Quick Action Deck */}
-                      <section className="hg-panel">
-                        <div className="hg-panel-header">
-                          <h2 className="hg-panel-title">
-                            <Flame size={18} color="#f59e0b" /> Command Deck
-                          </h2>
-                          <span className={`hg-badge ${deckStatusBadge.cls}`}>
-                            {deckStatusBadge.label}
-                          </span>
-                        </div>
-
-                        <div className="hg-grid-2" style={{ marginBottom: 14 }}>
-                          {activeDraft ? (
-                            <button
-                              type="button"
-                              className="hg-btn hg-btn-emerald"
-                              onClick={() => setShowActiveSession(true)}
-                            >
-                              <Play size={17} /> Resume Workout
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="hg-btn hg-btn-primary"
-                              onClick={() => setActiveTab('gym')}
-                            >
-                              <Dumbbell size={17} /> Start Workout
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="hg-btn hg-btn-cyan"
-                            onClick={() => setActiveTab('radar')}
-                          >
-                            <Swords size={17} /> Radar & Sagas ({fighter.battlePoints} BP)
-                          </button>
-                        </div>
-
+                      {/* Weekly Target Tracker */}
+                      <div style={{ width: '100%', marginTop: 10 }}>
                         <div className="hg-between hg-text-xs" style={{ marginBottom: 4, flexWrap: 'wrap' }}>
-                          <span>Weekly Target</span>
-                          <span className="font-mono">
+                          <span className="font-mono" style={{ fontWeight: 700 }}>Weekly Target</span>
+                          <span className="font-mono hg-secondary">
                             {fighter.workoutsThisWeek}/{fighter.weeklyTarget} Sessions ·{' '}
                             {fighter.streakWeeks}w ({streakMult.toFixed(2).replace(/\.00$/, '')}× XP)
                           </span>
@@ -1954,30 +1936,58 @@ export default function App() {
                             style={{ width: `${weeklyPct}%` }}
                           />
                         </div>
+                      </div>
 
-                        <div
-                          className="hg-between"
-                          style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border-steel)', flexWrap: 'wrap', gap: 8 }}
+                      {/* Character Card Action Row */}
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                          gap: 8,
+                          width: '100%',
+                          marginTop: 12,
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="hg-btn hg-btn-cyan hg-btn-sm"
+                          style={{ padding: '0 6px' }}
+                          onClick={() => {
+                            if (isBattleLocked) {
+                              showToast('Combat locked after Turn 1 — finish the battle before editing loadout!');
+                              return;
+                            }
+                            setIsLoadoutOpen(true);
+                          }}
                         >
-                          <span className="hg-stat-chip bean">
-                            <Leaf size={13} /> {fighter.recoveryBeans} Bean{fighter.recoveryBeans === 1 ? '' : 's'}
-                          </span>
-                          {fighter.recoveryBeans > 0 ? (
-                            <button
-                              type="button"
-                              className="hg-btn hg-btn-ghost hg-btn-sm"
-                              onClick={handleConsumeBean}
-                            >
-                              <Leaf size={13} /> Use Bean (+24h)
-                            </button>
-                          ) : (
-                            <span className="hg-text-xs hg-muted">
-                              Rare drops: Caches, Mini-Bosses, Boss Roll 1 & Merchants
-                            </span>
-                          )}
-                        </div>
-                      </section>
+                          <Shield size={14} /> Loadout
+                        </button>
+                        <button
+                          type="button"
+                          className="hg-btn hg-btn-ghost hg-btn-sm"
+                          style={{ padding: '0 6px' }}
+                          onClick={() => {
+                            if (isBattleLocked) {
+                              showToast('Combat locked after Turn 1 — finish the battle before restyling!');
+                              return;
+                            }
+                            setIsEditingFighter(true);
+                          }}
+                        >
+                          <Pencil size={14} /> Restyle
+                        </button>
+                        <button
+                          type="button"
+                          className="hg-btn hg-btn-ghost hg-btn-sm"
+                          style={{ padding: '0 6px' }}
+                          onClick={() => setBeansModalOpen(true)}
+                        >
+                          <Leaf size={14} /> Beans ({fighter.recoveryBeans})
+                        </button>
+                      </div>
+                    </section>
 
+                    <div className="hg-col" style={{ gap: 14 }}>
                       {/* 4 Attributes + Progress Bars + Derived Combat Stats */}
                       <section className="hg-panel">
                         <div className="hg-panel-header">
@@ -2093,13 +2103,6 @@ export default function App() {
                       </section>
                     </div>
                   </div>
-
-                  <DeckLoadoutPanel
-                    fighter={fighter}
-                    onEquipEquipment={handleEquipEquipment}
-                    onToggleEquipMove={handleToggleEquipMove}
-                    onEquipCosmetic={handleEquipCosmetic}
-                  />
                 </div>
               );
             })()}
@@ -2151,12 +2154,93 @@ export default function App() {
                 decayEval={evalState}
                 nowMs={nowTickMs}
                 onConsumeBean={handleConsumeBean}
-                onUpdateWeeklyTarget={handleUpdateWeeklyTarget}
               />
             )}
           </>
         )}
       </main>
+
+      {isLoadoutOpen && (
+        <div className="hg-modal-backdrop" onClick={() => setIsLoadoutOpen(false)}>
+          <div
+            className="hg-modal"
+            style={{ maxWidth: 960 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <DeckLoadoutPanel
+              fighter={fighter}
+              onEquipEquipment={handleEquipEquipment}
+              onToggleEquipMove={handleToggleEquipMove}
+              onEquipCosmetic={handleEquipCosmetic}
+              onClose={() => setIsLoadoutOpen(false)}
+            />
+          </div>
+        </div>
+      )}
+
+      {beansModalOpen && (
+        <div className="hg-modal-backdrop" onClick={() => setBeansModalOpen(false)}>
+          <div
+            className="hg-modal anim-slam-in"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Recovery Beans"
+            style={{ maxWidth: 380 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="hg-col" style={{ gap: 12 }}>
+              <div className="hg-between">
+                <h3 className="font-display" style={{ fontSize: '1.15rem', margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Leaf size={18} color="#34d399" /> Recovery Beans
+                </h3>
+                <button
+                  type="button"
+                  className="hg-btn-icon"
+                  aria-label="Close Recovery Beans"
+                  onClick={() => setBeansModalOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="hg-between" style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-input)', border: '1px solid var(--border-steel)' }}>
+                <span className="hg-text-xs hg-secondary">Status</span>
+                <span className={`hg-badge ${deckStatusBadge.cls}`}>{deckStatusBadge.label}</span>
+              </div>
+              <div className="hg-between" style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bg-input)', border: '1px solid var(--border-steel)' }}>
+                <span className="hg-text-xs hg-secondary">Freeze Stacks</span>
+                <span className="font-mono hg-text-xs" style={{ fontWeight: 700, color: 'var(--accent-sky)' }}>
+                  {evalState.freezeStacksActive}/3 (+24h per Bean)
+                </span>
+              </div>
+              {fighter.recoveryBeans <= 0 ? (
+                <p className="hg-text-xs hg-muted" style={{ margin: 0 }}>
+                  Rare drops: Loot Caches, Mini-Bosses, Saga Boss Roll 1 & Wandering Merchants.
+                </p>
+              ) : evalState.freezeStacksActive >= 3 ? (
+                <p className="hg-text-xs hg-muted" style={{ margin: 0 }}>
+                  Maximum freeze shield active (3/3 stacks). Wait for a stack to expire before using another Bean.
+                </p>
+              ) : (
+                <p className="hg-text-xs hg-secondary" style={{ margin: 0 }}>
+                  Consume 1 Recovery Bean to freeze Rust decay for +24 hours.
+                </p>
+              )}
+              <button
+                type="button"
+                className="hg-btn hg-btn-emerald"
+                disabled={fighter.recoveryBeans <= 0 || evalState.freezeStacksActive >= 3}
+                onClick={() => {
+                  handleConsumeBean();
+                  setBeansModalOpen(false);
+                }}
+              >
+                <Leaf size={15} />{' '}
+                {evalState.freezeStacksActive >= 3 ? 'Max Freeze (3/3)' : 'Use Bean (+24h)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isEditingFighter && (
         <div className="hg-modal-backdrop" onClick={() => setIsEditingFighter(false)}>
