@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -15,6 +16,9 @@ import {
 import {
   BattleLog,
   EncounterSlot,
+  EnemyArchetype,
+  EnemyModelVariant,
+  EnemyTier,
   FighterProfile,
   SagaBoss,
   ShopStockOffer,
@@ -25,7 +29,7 @@ import { getAttributeLevels } from '../../utils/progressionMath';
 import { validateCombatLoadout } from '../../utils/combatEngine';
 import { MODIFIER_DEFINITIONS } from '../../utils/combatEngine';
 import { BossAvatarSVG } from './BossAvatarSVG';
-import { ProceduralEnemySVG } from './ProceduralEnemySVG';
+import { PROCEDURAL_MODEL_NAMES, ProceduralEnemySVG } from './ProceduralEnemySVG';
 
 export interface RadarHubProps {
   fighter: FighterProfile;
@@ -59,6 +63,9 @@ export const RadarHub: React.FC<RadarHubProps> = ({
   onOpenDeck,
 }) => {
   const [openMerchantId, setOpenMerchantId] = useState<string | null>(null);
+  const [showDevGallery, setShowDevGallery] = useState(false);
+  const [devBanditMode, setDevBanditMode] = useState(false);
+  const [devGalleryTier, setDevGalleryTier] = useState<EnemyTier | 'all'>(2);
   const isFrost = fighter.lineage === 'frost';
   const defeatedSet = useMemo(() => new Set(fighter.defeatedBossIds || []), [fighter.defeatedBossIds]);
   const attrLevels = useMemo(() => getAttributeLevels(fighter.attributes), [fighter.attributes]);
@@ -106,9 +113,102 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                 PR Surge ×{fighter.prSurgeStacks} (+{fighter.prSurgeStacks * 50}%)
               </span>
             )}
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                className={`hg-btn hg-btn-sm ${showDevGallery ? 'hg-btn-primary' : 'hg-btn-cyan'}`}
+                onClick={() => setShowDevGallery((v) => !v)}
+              >
+                {showDevGallery ? 'Hide Enemy Gallery' : 'Dev: Enemy Gallery'}
+              </button>
+            )}
           </div>
         </div>
       </section>
+
+      {/* DEV-ONLY PROCEDURAL ENEMY GALLERY */}
+      {import.meta.env.DEV && showDevGallery && (
+        <section className="hg-panel">
+          <div className="hg-between" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+            <div>
+              <span className="hg-section-kicker">Dev Preview · 4 Archetypes × 4 Models × 4 Tiers (64)</span>
+              <h2 style={{ fontSize: '1.05rem', fontWeight: 700, textTransform: 'uppercase', marginTop: 2 }}>
+                Procedural Enemy Gallery
+              </h2>
+            </div>
+            <div className="hg-row-wrap" style={{ gap: 6 }}>
+              {(['all', 1, 2, 3, 4] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={`hg-btn hg-btn-sm ${devGalleryTier === t ? 'hg-btn-cyan' : 'hg-btn-ghost'}`}
+                  onClick={() => setDevGalleryTier(t)}
+                >
+                  {t === 'all' ? 'All Tiers (64)' : `Tier ${t}`}
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`hg-btn hg-btn-sm ${devBanditMode ? 'hg-btn-primary' : 'hg-btn-ghost'}`}
+                onClick={() => setDevBanditMode((v) => !v)}
+              >
+                <Skull size={14} /> {devBanditMode ? 'Bandit: ON' : 'Bandit: OFF'}
+              </button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+              gap: 10,
+            }}
+          >
+            {(['bruiser', 'speedster', 'tank', 'ki_caster'] as EnemyArchetype[]).flatMap(
+              (archetype) =>
+                ([0, 1, 2, 3] as EnemyModelVariant[]).flatMap((variant) => {
+                  const tiers: EnemyTier[] =
+                    devGalleryTier === 'all' ? [1, 2, 3, 4] : [devGalleryTier];
+                  return tiers.map((tier) => (
+                    <div
+                      key={`${archetype}-${variant}-${tier}`}
+                      style={{
+                        padding: 10,
+                        borderRadius: 10,
+                        border: '1px solid var(--border-bright)',
+                        background: 'var(--bg-input)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 4,
+                      }}
+                    >
+                      <ProceduralEnemySVG
+                        tier={tier}
+                        archetype={archetype}
+                        variant={variant}
+                        isBandit={devBanditMode}
+                        size={112}
+                      />
+                      <div
+                        className="font-display"
+                        style={{ fontSize: '0.82rem', fontWeight: 700, textAlign: 'center' }}
+                      >
+                        {PROCEDURAL_MODEL_NAMES[archetype][variant]}
+                      </div>
+                      <div
+                        className="font-mono hg-text-xs hg-muted"
+                        style={{ textTransform: 'uppercase' }}
+                      >
+                        {archetype.replace('_', ' ')} · T{tier} · M{variant + 1}
+                      </div>
+                    </div>
+                  ));
+                })
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Deck Lockout Guard */}
       {!loadoutCheck.valid && (
@@ -331,6 +431,7 @@ export const RadarHub: React.FC<RadarHubProps> = ({
                     <ProceduralEnemySVG
                       tier={enemy.tier}
                       archetype={enemy.archetype}
+                      variant={enemy.modelVariant}
                       isBandit={enemy.isBandit}
                       size={104}
                     />

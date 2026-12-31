@@ -5,6 +5,7 @@ import {
   CosmeticDropCandidate,
   ENEMY_DROP_WEIGHTS,
   generateEncounterSlot,
+  generateProceduralEnemy,
   generateWanderingMerchant,
   generateWeeklyCapsuleShop,
   getEnemyTierForPL,
@@ -199,5 +200,45 @@ describe('v2 Encounter, Loot & Vendor Engine', () => {
     expect(sagaBean.roll2.kind).toBe('equipment');
     expect(sagaBean.roll2.itemId).toBe('eq_boss_zeroth_singularity');
     expect(sagaBean.roll2.unrolledItemId).toBe('acc_weighted_cape');
+  });
+
+  it('aligns procedural enemy primary attributes, modifier pools, and 0..3 model variants with archetype', () => {
+    const allowedMods: Record<string, string[]> = {
+      bruiser: ['berserker_tempo', 'ruthless_precision', 'thorns_plating'],
+      speedster: ['overclocked_reflexes', 'phantom_reflex', 'ruthless_precision'],
+      tank: ['iron_shell', 'thorns_plating', 'berserker_tempo'],
+      ki_caster: ['ki_siphon', 'ruthless_precision', 'phantom_reflex'],
+    };
+
+    const seenVariants = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const seedRng = (() => {
+        let s = (i + 1) * 9301;
+        return () => {
+          s = (s * 49297 + 233280) % 233280;
+          return s / 233280;
+        };
+      })();
+      const enemy = generateProceduralEnemy({
+        id: `e_${i}`,
+        playerLevel: 5 + (i % 70),
+        isPrOverride: i % 5 === 0,
+        rng: seedRng,
+      });
+
+      expect([0, 1, 2, 3]).toContain(enemy.modelVariant);
+      seenVariants.add(enemy.modelVariant!);
+
+      const { str, spd, end, ki } = enemy.attributes;
+      if (enemy.archetype === 'bruiser') expect(str).toBeGreaterThan(Math.max(spd, end, ki));
+      if (enemy.archetype === 'speedster') expect(spd).toBeGreaterThan(Math.max(str, end, ki));
+      if (enemy.archetype === 'tank') expect(end).toBeGreaterThan(Math.max(str, spd, ki));
+      if (enemy.archetype === 'ki_caster') expect(ki).toBeGreaterThan(Math.max(str, spd, end));
+
+      for (const mod of enemy.modifiers) {
+        expect(allowedMods[enemy.archetype]).toContain(mod);
+      }
+    }
+    expect(seenVariants.size).toBe(4);
   });
 });

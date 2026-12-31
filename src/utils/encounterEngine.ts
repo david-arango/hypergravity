@@ -9,6 +9,7 @@ import {
   CapsuleShopSnapshot,
   EncounterSlot,
   EnemyArchetype,
+  EnemyModelVariant,
   EnemyTier,
   ItemRarity,
   LootCacheReward,
@@ -103,10 +104,17 @@ export const TACTICAL_MODIFIER_IDS: TacticalModifierId[] = Object.keys(
 const RARITY_ORDER: ItemRarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 
 const ARCHETYPE_WEIGHTS: Record<EnemyArchetype, AttributeValues> = {
-  bruiser: { str: 0.36, spd: 0.22, end: 0.26, ki: 0.16 },
-  speedster: { str: 0.2, spd: 0.38, end: 0.18, ki: 0.24 },
-  tank: { str: 0.24, spd: 0.16, end: 0.42, ki: 0.18 },
-  ki_caster: { str: 0.16, spd: 0.24, end: 0.2, ki: 0.4 },
+  bruiser: { str: 0.44, spd: 0.18, end: 0.26, ki: 0.12 },
+  speedster: { str: 0.18, spd: 0.46, end: 0.14, ki: 0.22 },
+  tank: { str: 0.24, spd: 0.12, end: 0.48, ki: 0.16 },
+  ki_caster: { str: 0.12, spd: 0.22, end: 0.18, ki: 0.48 },
+};
+
+const ARCHETYPE_MODIFIER_POOLS: Record<EnemyArchetype, TacticalModifierId[]> = {
+  bruiser: ['berserker_tempo', 'ruthless_precision', 'thorns_plating'],
+  speedster: ['overclocked_reflexes', 'phantom_reflex', 'ruthless_precision'],
+  tank: ['iron_shell', 'thorns_plating', 'berserker_tempo'],
+  ki_caster: ['ki_siphon', 'ruthless_precision', 'phantom_reflex'],
 };
 
 const TIER_NAMES: Record<EnemyTier, string[]> = {
@@ -208,16 +216,27 @@ function allocateEnemyAttributes(
   const w = ARCHETYPE_WEIGHTS[archetype];
   const jitter = () => 0.9 + rng() * 0.2;
 
-  const str = Math.max(1, Math.round(totalBudget * w.str * jitter()));
-  const spd = Math.max(1, Math.round(totalBudget * w.spd * jitter()));
-  const end = Math.max(1, Math.round(totalBudget * w.end * jitter()));
-  const ki = Math.max(1, Math.round(totalBudget * w.ki * jitter()));
+  let str = Math.max(1, Math.round(totalBudget * w.str * jitter()));
+  let spd = Math.max(1, Math.round(totalBudget * w.spd * jitter()));
+  let end = Math.max(1, Math.round(totalBudget * w.end * jitter()));
+  let ki = Math.max(1, Math.round(totalBudget * w.ki * jitter()));
+
+  // Guarantee the archetype's signature attribute is strictly its highest stat.
+  if (archetype === 'bruiser') str = Math.max(str, Math.max(spd, end, ki) + 1);
+  if (archetype === 'speedster') spd = Math.max(spd, Math.max(str, end, ki) + 1);
+  if (archetype === 'tank') end = Math.max(end, Math.max(str, spd, ki) + 1);
+  if (archetype === 'ki_caster') ki = Math.max(ki, Math.max(str, spd, end) + 1);
+
   return { str, spd, end, ki };
 }
 
-function pickModifiers(tier: EnemyTier, rng: () => number): TacticalModifierId[] {
+function pickModifiers(
+  archetype: EnemyArchetype,
+  tier: EnemyTier,
+  rng: () => number
+): TacticalModifierId[] {
   const count = tier <= 2 ? 1 : 2;
-  const pool = [...TACTICAL_MODIFIER_IDS];
+  const pool = [...(ARCHETYPE_MODIFIER_POOLS[archetype] ?? TACTICAL_MODIFIER_IDS)];
   const picked: TacticalModifierId[] = [];
   for (let i = 0; i < count && pool.length > 0; i++) {
     const idx = Math.floor(rng() * pool.length);
@@ -239,8 +258,9 @@ export function generateProceduralEnemy(params: {
 
   const archetypes: EnemyArchetype[] = ['bruiser', 'speedster', 'tank', 'ki_caster'];
   const archetype = archetypes[Math.floor(rng() * archetypes.length)];
+  const modelVariant = Math.floor(rng() * 4) as EnemyModelVariant;
   const attributes = allocateEnemyAttributes(powerLevel, archetype, rng);
-  const modifiers = pickModifiers(tier, rng);
+  const modifiers = pickModifiers(archetype, tier, rng);
   const isBandit = rng() < 0.25;
   const namePool = TIER_NAMES[tier];
   const baseName = namePool[Math.floor(rng() * namePool.length)];
@@ -253,6 +273,7 @@ export function generateProceduralEnemy(params: {
     tier,
     powerLevel,
     archetype,
+    modelVariant,
     attributes,
     modifiers,
     isBandit,
